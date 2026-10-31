@@ -1,0 +1,65 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+
+import { AuthProvider } from '@/context/AuthContext';
+import { LanguageProvider } from '@/context/LanguageContext';
+import { ThemeProvider } from '@/context/ThemeContext';
+import { Toaster } from '@/components/ui/sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
+import { DashboardPage } from '@/components/DashboardPage';
+import { PageTelemetry } from '@/components/PageTelemetry';
+import { ForgotPassword } from '@/pages/ForgotPassword';
+import { Landing } from '@/pages/Landing';
+import { Login } from '@/pages/Login';
+import { ResetPassword } from '@/pages/ResetPassword';
+import { Signup } from '@/pages/Signup';
+import { Dashboard } from '@/pages/Dashboard';
+import { Admin } from '@/pages/Admin';
+import { EmailVerifiedFail } from '@/pages/EmailVerifiedFail';
+import { EmailVerifiedSuccess } from '@/pages/EmailVerifiedSuccess';
+import { Settings } from '@/pages/Settings';
+
+// Every route pattern here must also be listed in ROUTE_PATTERNS in lib/telemetry.ts and
+// ALLOWED_ROUTES in server/src/routers/telemetry.ts, or its page views are not reported.
+function App() {
+    return (
+        <ThemeProvider>
+            <LanguageProvider>
+                <TooltipProvider>
+                    <Toaster position="bottom-right" />
+                    <BrowserRouter>
+                        <AuthProvider>
+                            {/* Inside AuthProvider so a page view knows whether it was logged in. */}
+                            <PageTelemetry />
+                            <Routes>
+                                <Route path="/" element={<Landing />} />
+                                <Route path="/login" element={<Login />} />
+                                <Route path="/signup" element={<Signup />} />
+                                <Route path="/forgot-password" element={<ForgotPassword />} />
+                                <Route path="/reset-password" element={<ResetPassword />} />
+                                <Route path="/verified/success" element={<EmailVerifiedSuccess />} />
+                                <Route path="/verified/fail" element={<EmailVerifiedFail />} />
+                                <Route
+                                    path="/dashboard"
+                                    element={
+                                        <ProtectedRoute>
+                                            <DashboardPage />
+                                        </ProtectedRoute>
+                                    }
+                                >
+                                    <Route index element={<Dashboard />} />
+                                    <Route path="settings" element={<Settings />} />
+                                    <Route path="admin" element={<Admin />} />
+                                    <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                                </Route>
+                                <Route path="*" element={<Navigate to="/" replace />} />
+                            </Routes>
+                        </AuthProvider>
+                    </BrowserRouter>
+                </TooltipProvider>
+            </LanguageProvider>
+        </ThemeProvider>
+    );
+}
+
+export default App;

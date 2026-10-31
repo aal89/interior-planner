@@ -1,0 +1,35 @@
+# Concourse pipeline that drives POST /api/cron/run every 10 minutes (see server/src/routers/cron.ts).
+resources:
+- name: every-10-minutes
+  type: time
+  icon: clock-outline
+  source:
+    interval: 10m
+
+jobs:
+- name: cron-run
+  public: false
+  build_log_retention:
+    builds: 50
+  plan:
+  - get: every-10-minutes
+    trigger: true
+  - task: call-cron-endpoint
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source:
+          repository: curlimages/curl
+          tag: latest
+      run:
+        path: sh
+        args:
+          - -ce
+          - |
+            curl --fail --silent --show-error \
+              -X POST \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              "https://www.example.com/api/cron/run" # TODO: your PUBLIC_URL
+      params:
+        CRON_SECRET: ((concourse.CRON_SECRET))

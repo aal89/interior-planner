@@ -1,0 +1,21 @@
+import { Router } from 'express';
+import { adminRouter } from './routers/admin';
+import { authRouter } from './routers/auth';
+import { cronRouter } from './routers/cron';
+import { publicRouter } from './routers/public';
+import { settingsRouter } from './routers/settings';
+import { telemetryRouter } from './routers/telemetry';
+
+const notFoundRouter = Router();
+notFoundRouter.use((_req, res) => res.status(404).json({ ok: false, message: 'Not found' }));
+
+// Every router is mounted under /api in app.ts. Add yours here; notFoundRouter must stay last.
+export const routes = [
+    authRouter,
+    adminRouter,
+    cronRouter,
+    settingsRouter,
+    publicRouter,
+    telemetryRouter,
+    notFoundRouter,
+];

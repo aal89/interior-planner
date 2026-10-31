@@ -1,0 +1,109 @@
+# Seed Project
+
+A barebones quick-starter for a full-stack web app. Clone it, rename it, and start building your
+product. The boring parts are already done.
+
+- **Client**: Vite + React 19 (React Compiler), React Router 7, TailwindCSS v4, shadcn/ui (Base UI),
+  Hugeicons, Sonner toasts, Recharts. Has light/dark/system theming and English/Dutch i18n.
+- **Server**: Bun + Express 5, SQLite through `bun:sqlite` with Knex migrations, an optional
+  Postgres pool, JWT auth with bcrypt, Nodemailer, Pino logging, and OpenTelemetry traces, metrics
+  and logs over OTLP.
+- **Tooling**: Biome (lint + format), TypeScript strict mode, Husky, a Dockerfile, and example
+  Concourse/Nomad deployment templates.
+
+## What's included
+
+| Area | Features |
+| --- | --- |
+| Auth | Signup, login, email verification, forgot/reset password, change password, delete account, ban/unban |
+| Pages | Landing, auth pages, dashboard shell with sidebar, settings, admin |
+| Admin | User management (role, name, language, ban, delete), site feature flags, SQLite backup/restore/upload/download |
+| Site flags | Registration on/off with a custom message, theme toggle on/off |
+| Mail | Branded HTML + text templates (registration, verification, password reset) with a dev preview at `/dev/mail` |
+| Cron | `POST /api/cron/run` (bearer secret) with a pluggable task list, plus backup endpoints |
+| Observability | Correlation IDs on every request and log line, manual spans, HTTP/page-view/session/auth metrics |
+| Telemetry | Anonymous SPA page views and session length via `/api/telemetry/*` |
+
+## Quick start
+
+Requires [Bun](https://bun.sh) ≥ 1.4.
+
+```sh
+bun run bootstrap                       # install root, client and server dependencies
+cp server/.env.example server/.env      # then set JWT_SECRET (openssl rand -hex 32)
+
+# in two terminals
+cd server && bun start                  # API on http://localhost:8080 (runs migrations on boot)
+cd client && bun start                  # app on http://localhost:5173 (proxies /api and /dev)
+```
+
+Sign up in the app, then set `ADMIN_USER=<your email>` in `server/.env` and restart the server to
+promote that account to admin. When `SMTP_HOST` is empty, mails are logged to the server console
+instead of being sent, so the verification and reset links show up there.
+
+Dev-only helpers (not mounted when `DEPLOYMENT_ENV=prod`):
+
+- `http://localhost:8080/dev/mail`: preview every mail template and send test mails
+- `http://localhost:8080/dev/cron`: trigger the cron tasks without the secret
+
+## Make it yours
+
+1. Rename the app: `APP_NAME` / `SERVICE_NAME` in `server/src/constants.ts`, `APP_NAME` in
+   `client/src/lib/app.ts`, `<title>` in `client/index.html`, and the `name` fields in the three
+   `package.json` files.
+2. Replace the placeholder logo in `client/src/components/AppLogo.tsx`,
+   `client/public/favicon.svg` and `server/src/mail/templates/layout.ts`.
+3. Rewrite the copy in `client/src/i18n/translations.ts` (`landing`, `dashboard`) and replace
+   `client/src/pages/Landing.tsx` and `Dashboard.tsx` with your product.
+4. Add your schema with `cd server && bun run migration:make <name>`.
+5. Fill in or delete the deployment templates in `ci/`.
+
+Read [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md) before adding routers, pages, accessors or
+migrations. It is the agreed way to do each recurring thing in this repo.
+
+## Project layout
+
+```
+client/                  Vite + React SPA
+  src/components/        App components (PascalCase); ui/ holds shadcn components (kebab-case)
+  src/context/           Auth, language and theme providers
+  src/i18n/              Translations (en + nl, structurally identical)
+  src/lib/               http wrapper, telemetry, app identity, utils
+  src/pages/             One file per route
+server/                  Bun + Express API (also serves the built client from public/)
+  src/routers/           One router per domain, registered in routes.ts
+  src/db/                SQLite handle, Knex adapter, migrations, data accessors (db/data/)
+  src/mail/              Mailer and templates
+  src/middlewares/       Auth, request context/tracing, error handler
+  src/services/          Domain logic and external clients (backup.ts)
+  src/utils/             Pure helpers (crypto, object paths, route templates)
+ci/                      Dockerfile and example Concourse/Nomad/compose files
+```
+
+## Scripts
+
+Root:
+
+| Command | Does |
+| --- | --- |
+| `bun run bootstrap` | Install all dependencies (frozen lockfiles) |
+| `bun run check` / `check:ci` | Biome lint + format (apply / verify) |
+| `bun run typecheck` | Typecheck server and client |
+| `bun run build` | Build client (`client/dist`) and server binary (`server/dist/seedapp`) |
+| `bun run build:ci` | Same, with a linux-x64 server binary for the Docker image |
+
+`server/`: `start`, `build`, `typecheck`, `check`, `migration:make <name>`, `migration:run`.
+`client/`: `start`, `build`, `preview`, `typecheck`, `check`.
+
+## Configuration
+
+All server configuration comes from environment variables, read only in `server/src/config.ts`.
+See [`server/.env.example`](server/.env.example) for the full list. Only `DEPLOYMENT_ENV` and
+`JWT_SECRET` are needed locally. In `prod` the three `OTEL_EXPORTER_OTLP_*_ENDPOINT` variables and
+`CRON_SECRET` are required too.
+
+## Production
+
+`bun run build:ci` produces `client/dist` and a self-contained `server/dist/seedapp-linux-x64`.
+`ci/Dockerfile` packages both into a slim Debian image. Mount a persistent volume at `/data` and
+point `SQLITE_PATH` at it (for example `/data/app.sqlite3`). Migrations run on boot.

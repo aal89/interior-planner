@@ -1,0 +1,14 @@
+# Run the production image on a single host.
+# Build first: `bun run build:ci` at the repo root, then `docker build -t seedapp -f ci/Dockerfile .`
+services:
+  seedapp:
+    image: seedapp
+    container_name: seedapp
+    environment:
+      PORT: 7080
+    ports:
+      - "7080:7080"
+    restart: always
+    volumes:
+      - ./.env:/server/.env
+      - ./data:/data

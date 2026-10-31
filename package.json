@@ -1,0 +1,24 @@
+{
+  "name": "seed-project",
+  "version": "1.0.0",
+  "description": "Seed project: a Vite + React client and a Bun + Express backend with auth, admin, i18n and observability wired up",
+  "scripts": {
+    "bootstrap": "bun install --frozen-lockfile && (cd client && bun install --frozen-lockfile) && (cd server && bun install --frozen-lockfile)",
+    "check": "biome check --write",
+    "check:ci": "biome check",
+    "format": "biome format --write",
+    "format:ci": "biome format",
+    "test": "(cd client && bun run test) && (cd server && bun run test)",
+    "build": "(cd client && bun run build) && (cd server && bun run build)",
+    "build:ci": "(cd client && bun run build) && (cd server && bun run build:linux)",
+    "typecheck": "(cd server && bun run typecheck) && (cd client && bun run typecheck)",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.7",
+    "husky": "^9.1.7"
+  },
+  "engines": {
+    "bun": ">=1.4.0"
+  }
+}

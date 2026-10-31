@@ -1,0 +1,150 @@
+# Concourse pipeline: build -> docker push -> nomad restart, with a Telegram ping on success.
+# Template only: replace every example.com / YOUR_* placeholder, or delete this file if you deploy
+# another way. Set with: fly -t <target> set-pipeline -p site_build -c ci/build.yml
+resources:
+- name: repo
+  type: git
+  icon: github
+  source:
+    uri: git@github.com:YOUR_ORG/YOUR_REPO.git # TODO: your repository
+    private_key: ((concourse.REPO_KEY))
+    branch: main
+
+- name: bun-image
+  type: registry-image
+  icon: docker
+  source:
+    repository: oven/bun
+    tag: 1.4-slim
+
+- name: docker-image
+  type: registry-image
+  icon: docker
+  source:
+    repository: aal89/concourse-dind
+    tag: latest
+
+- name: nomad-image
+  type: docker-image
+  icon: docker
+  source:
+    repository: hashicorp/nomad
+    tag: latest
+
+- name: curl-image
+  type: registry-image
+  icon: docker
+  source:
+    repository: curlimages/curl
+    tag: latest
+
+jobs:
+- name: build-publish-release
+  public: false
+  build_log_retention:
+    builds: 10
+  on_success:
+    task: notify-telegram
+    image: curl-image
+    params:
+      TELEGRAM_BOT_TOKEN: ((concourse.TELEGRAM_BOT_TOKEN))
+      TELEGRAM_CHAT_ID: ((concourse.TELEGRAM_CHAT_ID))
+      # Concourse only puts ATC_EXTERNAL_URL in a task container, the BUILD_*
+      # metadata vars are exposed to get/put steps only, so they arrive empty in
+      # a task. These mirror `fly set-pipeline -p build` and the team logged in
+      # to, and have to be kept in sync with them by hand.
+      TEAM_NAME: main
+      PIPELINE_NAME: site_build
+      JOB_NAME: build-publish-release
+    config:
+      platform: linux
+      inputs:
+      - name: repo
+      run:
+        path: sh
+        args:
+          # Deliberately no -x, it would echo the bot token into the build log.
+          - -ce
+          - |
+            REF=$(cat repo/.git/short_ref 2>/dev/null || echo unknown)
+            SUBJECT=$(head -n 1 repo/.git/commit_message 2>/dev/null || echo '')
+
+            # No build number, a task cannot see one, so this links to the job
+            # and lands on its most recent build.
+            TEXT="✅ ${PIPELINE_NAME}/${JOB_NAME} succeeded
+            Published seedapp image from ${REF} ${SUBJECT}
+            ${ATC_EXTERNAL_URL}/teams/${TEAM_NAME}/pipelines/${PIPELINE_NAME}/jobs/${JOB_NAME}"
+
+            # The response body is kept out of the log unless something went
+            # wrong, and curl never prints the token bearing URL itself.
+            STATUS=$(curl -sS -o /tmp/response.json -w '%{http_code}' \
+              -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=${TEXT}")
+
+            if [ "$STATUS" != "200" ]; then
+              echo "Telegram API returned ${STATUS}"
+              cat /tmp/response.json
+              exit 1
+            fi
+
+            echo "Notified Telegram chat ${TELEGRAM_CHAT_ID}"
+  plan:
+  - get: bun-image
+  - get: curl-image
+  - get: repo
+    trigger: true
+  - task: build
+    image: bun-image
+    config:
+      inputs:
+      - name: repo
+      outputs:
+      - name: installed-repo
+        path: repo
+      platform: linux
+      run:
+        path: bash
+        dir: repo
+        args:
+          - -cex
+          - |
+            bun run bootstrap
+            bun run check:ci
+            bun run format:ci
+            bun run test
+            bun run build:ci
+
+  - get: docker-image
+  - task: publish
+    privileged: true
+    image: docker-image
+    config:
+      inputs:
+      - name: installed-repo
+      platform: linux
+      run:
+        path: concourse-dind-entrypoint.sh
+        dir: installed-repo
+        args:
+          - bash
+          - -cex
+          - |
+            docker build -t registry.example.com/seedapp:latest -f ci/Dockerfile -q .
+            docker push registry.example.com/seedapp:latest
+
+  - get: nomad-image
+  - task: release
+    image: nomad-image
+    config:
+      platform: linux
+      run:
+        path: sh
+        args:
+          - -cex
+          - |
+            nomad job restart \
+              -tls-skip-verify \
+              -address="https://nomad.example.com" \
+              -group="seedapp-group" \
+              "seedapp"

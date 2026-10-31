@@ -1,0 +1,40 @@
+{
+  // Visit https://aka.ms/tsconfig to read more about this file
+  "compilerOptions": {
+    // Environment Settings
+    // Bun runs the TypeScript sources directly, in development and in the container alike, so tsc is
+    // only ever used as a typechecker (`bun run typecheck`) and never emits. There is no dist/.
+    "noEmit": true,
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "target": "ES2024",
+    // For bun (bun-types re-exports @types/node):
+    "lib": [
+      "ES2024"
+    ],
+    "types": [
+      "bun"
+    ],
+    // and bun add -d @types/bun
+    // Stricter Typechecking Options
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    // Style Options
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitAny": true,
+    // Recommended Options
+    "strict": true,
+    "verbatimModuleSyntax": false,
+    "isolatedModules": true,
+    "noUncheckedSideEffectImports": true,
+    "moduleDetection": "force",
+    "skipLibCheck": true
+  },
+  "exclude": ["./knexfile.ts", "./knex_stub.ts", "./dist", "./src/**/*.test.ts"],
+}

@@ -1,0 +1,168 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express from 'express';
+import config from './config';
+import path from 'node:path';
+
+import { attachOtelLogStream, log, nonCorrelatedLogger } from './log';
+import { contextMiddleware, correlationIdHeader } from './middlewares/context';
+import { errorHandlerMiddleware } from './middlewares/errors';
+import { healthCheckDb } from './db/sqlite';
+import { promoteUserToAdmin } from './db/data/users';
+import { initDbPool } from './db/pool';
+import { runPendingMigrations } from './db/migrate';
+import { routes } from './routes';
+import { devRouter } from './routers/dev';
+import { NodeSDK, api, logs, resources, tracing } from '@opentelemetry/sdk-node';
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
+import { otlpMetricReader, recordHttpRequest } from './metrics';
+import { routeTemplate } from './utils/route';
+import { SERVICE_NAME, SERVICE_VERSION } from './constants';
+
+process.on('uncaughtException', (err, origin) => {
+    try {
+        log().fatal({ err, origin }, `Uncaught Exception: ${err.message}`);
+    } catch {}
+
+    process.emit('beforeExit', 127);
+});
+process.on('unhandledRejection', (reason) => {
+    try {
+        // biome-ignore lint/suspicious/noExplicitAny: exceptional cases
+        log().fatal({ reason, stack: (reason as any).stack }, `Unhandled Rejection: ${reason}`);
+    } catch {}
+
+    process.emit('beforeExit', 127);
+});
+
+config.load();
+
+if (config.get('deploymentEnv') === 'prod') {
+    if (config.get('flags.debug')) {
+        api.diag.setLogger(new api.DiagConsoleLogger(), api.DiagLogLevel.ALL);
+    }
+
+    // No `instrumentations`: @opentelemetry/instrumentation patches modules through the CommonJS
+    // loader hooks that Bun does not implement, so auto-instrumentation reports nothing under this
+    // runtime and the package is not installed. Every span comes from the helpers in ./trace, which
+    // the request middleware, the pg pool and the outbound callers use explicitly.
+    //
+    // All three signals are built from one `resource` so that service.name is identical across them
+    // and the observability backend files traces, metrics and logs under a single service.
+    const sdk = new NodeSDK({
+        resource: resources.resourceFromAttributes({
+            'service.name': SERVICE_NAME,
+            'service.version': SERVICE_VERSION,
+            'deployment.environment': config.get('deploymentEnv'),
+        }),
+        spanProcessors: [new tracing.BatchSpanProcessor(new OTLPTraceExporter({ concurrencyLimit: 10 }))],
+        // Registers the global MeterProvider that metrics.ts takes its meter from. Without it the
+        // record helpers there resolve to a no-op meter, which is what every non-prod run gets.
+        metricReaders: [otlpMetricReader()],
+        // Likewise for logs: this is the provider log.ts emits pino records into, replacing the
+        // worker-thread pino-opentelemetry-transport that pino cannot construct in-process.
+        logRecordProcessors: [
+            new logs.BatchLogRecordProcessor({ exporter: new OTLPLogExporter({ concurrencyLimit: 10 }) }),
+        ],
+    });
+
+    sdk.start();
+
+    // Only after start(), the stream resolves its logger from the provider the SDK just registered.
+    attachOtelLogStream();
+}
+
+const app = express();
+
+app.set('trust proxy', true);
+
+app.use(cookieParser());
+app.use(
+    cors({
+        // Same-origin requests (the SPA served from public/) never need CORS. This only matters when
+        // the API is called from another origin; set PUBLIC_URL to allow it.
+        origin: config.get('publicUrl') || false,
+        credentials: true,
+        exposedHeaders: correlationIdHeader,
+    }),
+);
+
+app.get('/robots.txt', (_, res) => {
+    res.type('text/plain');
+    res.send('User-agent: *\nDisallow: /');
+});
+
+app.use(contextMiddleware);
+app.use(express.static('public'));
+app.use(
+    express.json({
+        limit: '2mb',
+    }),
+);
+
+app.use((req, res, next) => {
+    const start = Date.now();
+    res.on('finish', () => {
+        const ms = Date.now() - start;
+        log().info({ method: req.method, url: req.url, status: res.statusCode, ms }, 'Incoming request resolved');
+        // The log line keeps the full url; the metric only ever sees the route template.
+        recordHttpRequest(req.method, routeTemplate(req), res.statusCode, ms);
+    });
+    next();
+});
+
+app.use('/api', routes);
+
+if (config.get('deploymentEnv') !== 'prod') {
+    app.use('/dev', devRouter);
+}
+
+app.get(/(.*)/, (_, res) => {
+    res.sendFile(path.resolve('public', 'index.html'));
+});
+
+app.use(errorHandlerMiddleware);
+
+const main = async () => {
+    // Run pending SQLite migrations before accepting any traffic, in every environment, so a fresh
+    // checkout boots straight into a working database (the file is created if it does not exist).
+    // The migrations come from the generated manifest rather than a directory listing: production runs
+    // a `bun build --compile` binary, which has no migrations directory beside it and reports the build
+    // machine's path as __dirname. See ./db/bundledMigrationSource.ts. `bun start` and `bun run build`
+    // both regenerate the manifest first.
+    const { batchNo, ran } = await runPendingMigrations();
+    if (ran.length > 0) {
+        nonCorrelatedLogger().info({ batchNo, count: ran.length, ran }, 'SQLite migrations applied!');
+    } else {
+        nonCorrelatedLogger().info('SQLite migrations up to date! Nothing applied!');
+    }
+
+    healthCheckDb();
+    log().info('SQLite DB reachable');
+
+    const pgConnectionString = config.get('db.connectionString');
+    if (pgConnectionString) {
+        // Optional: only when PG_CONNECTION_STRING is set. Use getDbPool() from ./db/pool in accessors.
+        initDbPool(pgConnectionString, config.get('db.poolSize'), config.get('db.idleTimeoutMillis'));
+        nonCorrelatedLogger().info('PG pool initialized');
+    }
+
+    const adminEmail = config.get('adminUser');
+    if (adminEmail) {
+        if (promoteUserToAdmin(adminEmail)) {
+            nonCorrelatedLogger().info({ email: adminEmail }, 'User promoted to admin');
+        } else {
+            nonCorrelatedLogger().warn({ email: adminEmail }, 'ADMIN_USER set but no matching user found');
+        }
+    }
+
+    app.listen(config.get('port'), () => {
+        log().info({ port: config.get('port') }, 'Server running');
+    });
+};
+
+main().catch((err) => {
+    nonCorrelatedLogger().fatal({ err }, 'Bootstrap failed, exiting');
+    process.exit(1);
+});

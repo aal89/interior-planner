@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { storageKey } from '@/lib/app';
-import { EMPTY_PLAN, type FloorPlan, parsePlan } from '@/lib/floor-plan';
+import { EMPTY_PLAN, type FloorPlan, parsePlan, withoutOrphans } from '@/lib/floor-plan';
 
 const STORAGE_KEY = storageKey('floor_plan');
 const HISTORY_LIMIT = 200;
@@ -28,7 +28,9 @@ export const useFloorPlan = () => {
 
     const commit = useCallback((next: FloorPlan) => {
         setHistory((h) =>
-            next === h.present ? h : { past: [...h.past, h.present].slice(-HISTORY_LIMIT), present: next, future: [] },
+            next === h.present
+                ? h
+                : { past: [...h.past, h.present].slice(-HISTORY_LIMIT), present: withoutOrphans(next), future: [] },
         );
     }, []);
 

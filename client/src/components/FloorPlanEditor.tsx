@@ -2,21 +2,24 @@ import {
     BrickWallIcon,
     Cursor01Icon,
     Delete02Icon,
+    DoorOpenIcon,
+    GridViewIcon,
     HandGrabIcon,
     Image01Icon,
     ImageDelete01Icon,
     ImageUpload01Icon,
     MagnetIcon,
     Redo02Icon,
+    StairsIcon,
     Undo02Icon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { FloorPlanCanvas, type Tool } from '@/components/FloorPlanCanvas';
+import { FloorPlanCanvas, type Selection, type Tool } from '@/components/FloorPlanCanvas';
 import { FloorPlanImportDialog } from '@/components/FloorPlanImportDialog';
-import { CmField, FloorPlanInspector } from '@/components/FloorPlanInspector';
+import { CmField, OpeningInspector, StairInspector, WallInspector } from '@/components/FloorPlanInspector';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
@@ -26,12 +29,21 @@ import { useFloorPlan } from '@/hooks/use-floor-plan';
 import { type Underlay, useUnderlay } from '@/hooks/use-underlay';
 import {
     add,
+    DEFAULT_DOOR_WIDTH,
     DEFAULT_WALL_THICKNESS,
+    DEFAULT_WINDOW_WIDTH,
+    EMPTY_PLAN,
     endpointsAt,
+    type FloorPlan,
     MAX_WALL_THICKNESS,
+    MIN_OPENING_WIDTH,
     MIN_WALL_THICKNESS,
+    type Opening,
+    openingOverlaps,
+    type Stair,
     scale,
     setEndpoints,
+    stepsFor,
     sub,
     type Wall,
     wallLength,
@@ -40,6 +52,15 @@ import {
 const isTypingTarget = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+const TOOL_SHORTCUTS: Record<string, Tool> = {
+    v: 'select',
+    w: 'wall',
+    d: 'door',
+    f: 'window',
+    s: 'stairs',
+    h: 'pan',
+};
 
 const ToolbarButton = ({
     label,
@@ -65,34 +86,43 @@ export const FloorPlanEditor = () => {
     const [tool, setTool] = useState<Tool>('wall');
     const [snap, setSnap] = useState(true);
     const [thickness, setThickness] = useState(DEFAULT_WALL_THICKNESS);
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [doorWidth, setDoorWidth] = useState(DEFAULT_DOOR_WIDTH);
+    const [windowWidth, setWindowWidth] = useState(DEFAULT_WINDOW_WIDTH);
+    const [selection, setSelection] = useState<Selection>(null);
     const { underlay, setUnderlay, visible: underlayVisible, setVisible: setUnderlayVisible } = useUnderlay();
     const [importOpen, setImportOpen] = useState(false);
     const [fitRequest, setFitRequest] = useState(0);
 
     const walls = plan.walls;
-    const selected = walls.find((w) => w.id === selectedId) ?? null;
+    const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
+    const selectedOpening =
+        selection?.kind === 'opening' ? plan.openings.find((o) => o.id === selection.id) : undefined;
+    const selectedStair = selection?.kind === 'stair' ? plan.stairs.find((s) => s.id === selection.id) : undefined;
+    const isEmpty = walls.length === 0 && plan.stairs.length === 0;
 
     const commitWalls = (next: Wall[]) => commit({ ...plan, walls: next });
 
     const deleteSelected = () => {
-        if (!selected) return;
-        commitWalls(walls.filter((w) => w.id !== selected.id));
-        setSelectedId(null);
+        if (!selection) return;
+        if (selection.kind === 'wall') commitWalls(walls.filter((w) => w.id !== selection.id));
+        if (selection.kind === 'opening')
+            commit({ ...plan, openings: plan.openings.filter((o) => o.id !== selection.id) });
+        if (selection.kind === 'stair') commit({ ...plan, stairs: plan.stairs.filter((s) => s.id !== selection.id) });
+        setSelection(null);
     };
 
     const clearPlan = () => {
-        if (walls.length === 0) return;
+        if (isEmpty) return;
         clear();
-        setSelectedId(null);
+        setSelection(null);
         toast(t.editor.cleared, { action: { label: t.editor.undo, onClick: undo } });
     };
 
-    const importDrawing = (imported: Wall[], nextUnderlay: Underlay | null) => {
-        commit({ ...plan, walls: imported });
+    const importDrawing = (imported: Pick<FloorPlan, 'walls' | 'openings'>, nextUnderlay: Underlay | null) => {
+        commit({ ...EMPTY_PLAN, ...imported });
         setUnderlay(nextUnderlay);
         setUnderlayVisible(true);
-        setSelectedId(null);
+        setSelection(null);
         setTool('select');
         setImportOpen(false);
         setFitRequest((n) => n + 1);
@@ -108,9 +138,27 @@ export const FloorPlanEditor = () => {
     const setWallThickness = (wall: Wall, cm: number) =>
         commitWalls(walls.map((w) => (w.id === wall.id ? { ...w, thickness: cm } : w)));
 
+    const updateOpening = (opening: Opening, patch: Partial<Opening>) => {
+        const next = { ...opening, ...patch };
+        const wall = walls.find((w) => w.id === next.wallId);
+        if (!wall) return;
+        if (openingOverlaps(next, plan.openings, wall)) {
+            toast.error(t.editor.openingOverlap);
+            return;
+        }
+        commit({ ...plan, openings: plan.openings.map((o) => (o.id === opening.id ? next : o)) });
+    };
+
+    const updateStair = (stair: Stair, patch: Partial<Stair>) => {
+        // A new run length implies a new step count, unless the user is setting the steps themselves.
+        const steps = patch.length !== undefined && patch.steps === undefined ? stepsFor(patch.length) : stair.steps;
+        const next = { ...stair, steps, ...patch };
+        commit({ ...plan, stairs: plan.stairs.map((s) => (s.id === stair.id ? next : s)) });
+    };
+
     const changeTool = (next: Tool) => {
         setTool(next);
-        if (next !== 'select') setSelectedId(null);
+        if (next !== 'select') setSelection(null);
     };
 
     useEffect(() => {
@@ -130,10 +178,10 @@ export const FloorPlanEditor = () => {
                 return;
             }
             if (mod || e.altKey) return;
-            if (key === 'v') changeTool('select');
-            if (key === 'w') changeTool('wall');
-            if (key === 'h') changeTool('pan');
-            if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
+            const shortcut = TOOL_SHORTCUTS[key];
+            if (shortcut) changeTool(shortcut);
+            if (key === 'r' && selectedStair) updateStair(selectedStair, { angle: (selectedStair.angle + 90) % 360 });
+            if ((e.key === 'Delete' || e.key === 'Backspace') && selection) {
                 e.preventDefault();
                 deleteSelected();
             }
@@ -142,17 +190,55 @@ export const FloorPlanEditor = () => {
         return () => window.removeEventListener('keydown', onKeyDown);
     });
 
-    const tools: { value: Tool; label: string; shortcut: string; icon: typeof Cursor01Icon }[] = [
-        { value: 'select', label: t.editor.toolSelect, shortcut: 'V', icon: Cursor01Icon },
-        { value: 'wall', label: t.editor.toolWall, shortcut: 'W', icon: BrickWallIcon },
-        { value: 'pan', label: t.editor.toolPan, shortcut: 'H', icon: HandGrabIcon },
+    const tools: { value: Tool; label: string; icon: typeof Cursor01Icon }[] = [
+        { value: 'select', label: t.editor.toolSelect, icon: Cursor01Icon },
+        { value: 'wall', label: t.editor.toolWall, icon: BrickWallIcon },
+        { value: 'door', label: t.editor.toolDoor, icon: DoorOpenIcon },
+        { value: 'window', label: t.editor.toolWindow, icon: GridViewIcon },
+        { value: 'stairs', label: t.editor.toolStairs, icon: StairsIcon },
+        { value: 'pan', label: t.editor.toolPan, icon: HandGrabIcon },
     ];
+    const shortcutOf = (tool: Tool) =>
+        Object.entries(TOOL_SHORTCUTS)
+            .find(([, v]) => v === tool)?.[0]
+            .toUpperCase();
+
+    // The size field follows the tool: wall thickness, or the width of the next door or window.
+    const sizeField =
+        tool === 'wall'
+            ? {
+                  id: 'new-wall-thickness',
+                  label: t.editor.thickness,
+                  value: thickness,
+                  min: MIN_WALL_THICKNESS,
+                  max: MAX_WALL_THICKNESS,
+                  set: setThickness,
+              }
+            : tool === 'door'
+              ? {
+                    id: 'new-door-width',
+                    label: t.editor.doorWidth,
+                    value: doorWidth,
+                    min: MIN_OPENING_WIDTH,
+                    max: 500,
+                    set: setDoorWidth,
+                }
+              : tool === 'window'
+                ? {
+                      id: 'new-window-width',
+                      label: t.editor.windowWidth,
+                      value: windowWidth,
+                      min: MIN_OPENING_WIDTH,
+                      max: 1000,
+                      set: setWindowWidth,
+                  }
+                : null;
 
     return (
         <div className="flex h-full flex-col">
             <div className="flex h-12 shrink-0 items-center gap-2 overflow-x-auto border-b border-border bg-background px-3">
                 <div className="flex items-center gap-0.5" role="toolbar" aria-label={t.editor.toolWall}>
-                    {tools.map(({ value, label, shortcut, icon }) => (
+                    {tools.map(({ value, label, icon }) => (
                         <Tooltip key={value}>
                             <TooltipTrigger
                                 render={
@@ -169,7 +255,7 @@ export const FloorPlanEditor = () => {
                             </TooltipTrigger>
                             <TooltipContent side="bottom">
                                 {label}
-                                <span className="opacity-60">{shortcut}</span>
+                                <span className="opacity-60">{shortcutOf(value)}</span>
                             </TooltipContent>
                         </Tooltip>
                     ))}
@@ -177,15 +263,18 @@ export const FloorPlanEditor = () => {
 
                 <Separator orientation="vertical" className="my-3" />
 
-                <CmField
-                    id="new-wall-thickness"
-                    label={t.editor.thickness}
-                    value={thickness}
-                    min={MIN_WALL_THICKNESS}
-                    max={MAX_WALL_THICKNESS}
-                    onCommit={setThickness}
-                    className="flex w-48 shrink-0 items-center gap-2 [&>div]:w-20 [&>label]:mb-0 [&>label]:whitespace-nowrap"
-                />
+                {sizeField && (
+                    <CmField
+                        key={sizeField.id}
+                        id={sizeField.id}
+                        label={sizeField.label}
+                        value={sizeField.value}
+                        min={sizeField.min}
+                        max={sizeField.max}
+                        onCommit={sizeField.set}
+                        className="flex shrink-0 items-center gap-2 [&>div]:w-20 [&>label]:mb-0 [&>label]:whitespace-nowrap"
+                    />
+                )}
 
                 <Tooltip>
                     <TooltipTrigger
@@ -212,7 +301,7 @@ export const FloorPlanEditor = () => {
                 <ToolbarButton label={t.editor.redo} shortcut="⇧⌘Z" onClick={redo} disabled={!canRedo}>
                     <HugeiconsIcon icon={Redo02Icon} />
                 </ToolbarButton>
-                <ToolbarButton label={t.editor.clear} onClick={clearPlan} disabled={walls.length === 0}>
+                <ToolbarButton label={t.editor.clear} onClick={clearPlan} disabled={isEmpty}>
                     <HugeiconsIcon icon={Delete02Icon} />
                 </ToolbarButton>
 
@@ -253,23 +342,41 @@ export const FloorPlanEditor = () => {
 
             <div className="relative min-h-0 flex-1">
                 <FloorPlanCanvas
-                    walls={walls}
-                    onCommit={commitWalls}
+                    plan={plan}
+                    onCommit={commit}
                     tool={tool}
                     snap={snap}
                     thickness={thickness}
-                    selectedId={selectedId}
-                    onSelect={setSelectedId}
+                    openingWidth={tool === 'window' ? windowWidth : doorWidth}
+                    selection={selection}
+                    onSelect={setSelection}
                     underlay={underlay && underlayVisible ? underlay : null}
                     fitRequest={fitRequest}
                 />
-                {selected && tool === 'select' && (
-                    <FloorPlanInspector
-                        wall={selected}
-                        onLengthChange={(cm) => setLength(selected, cm)}
-                        onThicknessChange={(cm) => setWallThickness(selected, cm)}
+                {tool === 'select' && selectedWall && (
+                    <WallInspector
+                        wall={selectedWall}
+                        onLengthChange={(cm) => setLength(selectedWall, cm)}
+                        onThicknessChange={(cm) => setWallThickness(selectedWall, cm)}
                         onDelete={deleteSelected}
-                        onClose={() => setSelectedId(null)}
+                        onClose={() => setSelection(null)}
+                    />
+                )}
+                {tool === 'select' && selectedOpening && (
+                    <OpeningInspector
+                        opening={selectedOpening}
+                        maxWidth={wallLength(walls.find((w) => w.id === selectedOpening.wallId) ?? walls[0])}
+                        onChange={(patch) => updateOpening(selectedOpening, patch)}
+                        onDelete={deleteSelected}
+                        onClose={() => setSelection(null)}
+                    />
+                )}
+                {tool === 'select' && selectedStair && (
+                    <StairInspector
+                        stair={selectedStair}
+                        onChange={(patch) => updateStair(selectedStair, patch)}
+                        onDelete={deleteSelected}
+                        onClose={() => setSelection(null)}
                     />
                 )}
             </div>

@@ -15,19 +15,61 @@ export type Wall = {
     thickness: number;
 };
 
+export type OpeningKind = 'door' | 'window';
+
+/** A door or window cut into a wall. It lives on the wall, so it moves and is deleted with it. */
+export type Opening = {
+    id: string;
+    kind: OpeningKind;
+    wallId: string;
+    /** Distance in cm from the wall's `a` end to the opening's centre. */
+    offset: number;
+    width: number;
+    /** Doors: open towards the wall's right-hand side (looking from a to b) instead of its left. */
+    flip: boolean;
+    /** Doors: hinge at the end nearer `b` instead of the end nearer `a`. */
+    hingeEnd: boolean;
+};
+
+/** A straight flight of stairs, going up in the direction of `angle`. */
+export type Stair = {
+    id: string;
+    /** Centre. */
+    x: number;
+    y: number;
+    /** Across the flight, in cm. */
+    width: number;
+    /** Along the flight (its run), in cm. */
+    length: number;
+    /** Direction of travel going up, in degrees: 0 is +x, 90 is +y (down the screen). */
+    angle: number;
+    steps: number;
+};
+
 export type FloorPlan = {
     version: 1;
     walls: Wall[];
+    openings: Opening[];
+    stairs: Stair[];
 };
 
 export type WallEnd = 'a' | 'b';
 
-export const EMPTY_PLAN: FloorPlan = { version: 1, walls: [] };
+export const EMPTY_PLAN: FloorPlan = { version: 1, walls: [], openings: [], stairs: [] };
 
 export const DEFAULT_WALL_THICKNESS = 10;
 export const MIN_WALL_THICKNESS = 1;
 export const MAX_WALL_THICKNESS = 100;
 export const GRID_SNAP = 10;
+export const DEFAULT_DOOR_WIDTH = 85;
+export const DEFAULT_WINDOW_WIDTH = 120;
+export const MIN_OPENING_WIDTH = 20;
+export const DEFAULT_STAIR_WIDTH = 90;
+export const DEFAULT_STAIR_LENGTH = 300;
+/** Typical going (tread depth) used to derive a step count from a stair's length. */
+export const STAIR_TREAD = 25;
+/** Openings and stairs move in steps of this many cm when snapping is on. */
+export const ITEM_SNAP = 5;
 
 /** Two endpoints closer than this (cm) are treated as the same joint. */
 const JOINT_EPSILON = 0.5;
@@ -252,17 +294,18 @@ export const wallPolygons = (walls: Wall[]): { id: string; points: Point[] }[] =
     });
 };
 
-export const planBounds = (walls: Wall[]): { min: Point; max: Point } | null => {
-    if (walls.length === 0) return null;
+export const planBounds = (plan: FloorPlan): { min: Point; max: Point } | null => {
+    const points: { p: Point; pad: number }[] = [];
+    for (const w of plan.walls) points.push({ p: w.a, pad: w.thickness }, { p: w.b, pad: w.thickness });
+    for (const st of plan.stairs) for (const p of stairCorners(st)) points.push({ p, pad: 0 });
+    if (points.length === 0) return null;
     const min = { x: Infinity, y: Infinity };
     const max = { x: -Infinity, y: -Infinity };
-    for (const w of walls) {
-        for (const p of [w.a, w.b]) {
-            min.x = Math.min(min.x, p.x - w.thickness);
-            min.y = Math.min(min.y, p.y - w.thickness);
-            max.x = Math.max(max.x, p.x + w.thickness);
-            max.y = Math.max(max.y, p.y + w.thickness);
-        }
+    for (const { p, pad } of points) {
+        min.x = Math.min(min.x, p.x - pad);
+        min.y = Math.min(min.y, p.y - pad);
+        max.x = Math.max(max.x, p.x + pad);
+        max.y = Math.max(max.y, p.y + pad);
     }
     return { min, max };
 };
@@ -270,28 +313,240 @@ export const planBounds = (walls: Wall[]): { min: Point; max: Point } | null => 
 /** "3.45 m" for lengths of a metre or more, "85 cm" below. */
 export const formatLength = (cm: number) => (cm >= 100 ? `${(cm / 100).toFixed(2)} m` : `${Math.round(cm)} cm`);
 
+// ---------- openings ----------
+
+const wallFrame = (w: Wall) => {
+    const len = wallLength(w);
+    const d = normalize(sub(w.b, w.a));
+    return { len, d, n: leftNormal(d), half: w.thickness / 2 };
+};
+
+/** Where an opening actually sits on its wall: clamped inside it, or null when it no longer fits. */
+export const openingSpan = (o: Opening, w: Wall): { t0: number; t1: number } | null => {
+    const len = wallLength(w);
+    if (o.width > len) return null;
+    const c = Math.min(Math.max(o.offset, o.width / 2), len - o.width / 2);
+    return { t0: c - o.width / 2, t1: c + o.width / 2 };
+};
+
+/** The four corners of the hole an opening cuts: left face t0, left face t1, right face t1, right face t0. */
+export const openingCorners = (w: Wall, span: { t0: number; t1: number }): Point[] => {
+    const { d, n, half } = wallFrame(w);
+    const at = (t: number, side: number) => add(add(w.a, scale(d, t)), scale(n, side * half));
+    return [at(span.t0, 1), at(span.t1, 1), at(span.t1, -1), at(span.t0, -1)];
+};
+
+/** Split a wall's outline polygon ([a-left, b-left, b-right, a-right]) into the pieces between its openings. */
+export const wallPieces = (w: Wall, polygon: Point[], openings: Opening[]): Point[][] => {
+    const spans = openings
+        .filter((o) => o.wallId === w.id)
+        .map((o) => openingSpan(o, w))
+        .filter((sp): sp is { t0: number; t1: number } => sp !== null)
+        .sort((p, q) => p.t0 - q.t0);
+    if (spans.length === 0) return [polygon];
+    const [al, bl, br, ar] = polygon;
+    const pieces: Point[][] = [];
+    let left = al;
+    let right = ar;
+    for (const sp of spans) {
+        const [l0, l1, r1, r0] = openingCorners(w, sp);
+        pieces.push([left, l0, r0, right]);
+        left = l1;
+        right = r1;
+    }
+    pieces.push([left, bl, br, right]);
+    return pieces;
+};
+
+/** Door leaf and swing: the hinge, the leaf's open end, and the jamb the leaf closes onto. */
+export const doorSwing = (o: Opening, w: Wall) => {
+    const span = openingSpan(o, w);
+    if (!span) return null;
+    const { d, n, half } = wallFrame(w);
+    const side = o.flip ? -1 : 1;
+    const face = (t: number) => add(add(w.a, scale(d, t)), scale(n, side * half));
+    const hinge = face(o.hingeEnd ? span.t1 : span.t0);
+    const closed = face(o.hingeEnd ? span.t0 : span.t1);
+    const open = add(hinge, scale(n, side * o.width));
+    // SVG arc sweep: 1 when turning from `open` to `closed` is a positive angle (clockwise on screen).
+    const sweep = cross(sub(open, hinge), sub(closed, hinge)) > 0 ? 1 : 0;
+    return { hinge, open, closed, radius: o.width, sweep };
+};
+
+/** True if an opening would overlap another one on the same wall. */
+export const openingOverlaps = (candidate: Opening, openings: Opening[], w: Wall): boolean => {
+    const span = openingSpan(candidate, w);
+    if (!span) return true;
+    return openings.some((o) => {
+        if (o.id === candidate.id || o.wallId !== candidate.wallId) return false;
+        const other = openingSpan(o, w);
+        return other !== null && span.t0 < other.t1 && other.t0 < span.t1;
+    });
+};
+
+/**
+ * Where an opening would go for a cursor at `p`: on the nearest wall within reach, centred on the
+ * cursor's projection, and for doors opening towards the side the cursor is on.
+ */
+export const placeOpening = (
+    p: Point,
+    walls: Wall[],
+    tolerance: number,
+    base: Pick<Opening, 'id' | 'kind' | 'width'> & Partial<Pick<Opening, 'hingeEnd'>>,
+    snapStep: number | null,
+): Opening | null => {
+    const wall = hitWall(p, walls, tolerance);
+    if (!wall) return null;
+    const { len, d, n } = wallFrame(wall);
+    if (base.width > len) return null;
+    const rel = sub(p, wall.a);
+    let t = rel.x * d.x + rel.y * d.y;
+    if (snapStep) t = Math.round(t / snapStep) * snapStep;
+    const offset = Math.min(Math.max(t, base.width / 2), len - base.width / 2);
+    const side = rel.x * n.x + rel.y * n.y;
+    return { hingeEnd: false, ...base, wallId: wall.id, offset, flip: side < 0 };
+};
+
+export const hitOpening = (p: Point, plan: FloorPlan, tolerance: number): Opening | null => {
+    for (let i = plan.openings.length - 1; i >= 0; i--) {
+        const o = plan.openings[i];
+        const w = plan.walls.find((x) => x.id === o.wallId);
+        const span = w ? openingSpan(o, w) : null;
+        if (!w || !span) continue;
+        const { d, half } = wallFrame(w);
+        const rel = sub(p, w.a);
+        const t = rel.x * d.x + rel.y * d.y;
+        const off = Math.abs(cross(d, rel));
+        if (t >= span.t0 - tolerance && t <= span.t1 + tolerance && off <= half + tolerance) return o;
+    }
+    return null;
+};
+
+// ---------- stairs ----------
+
+const stairFrame = (s: Stair) => {
+    const rad = (s.angle * Math.PI) / 180;
+    const d = { x: Math.cos(rad), y: Math.sin(rad) };
+    return { d, n: leftNormal(d), c: { x: s.x, y: s.y } };
+};
+
+/** Corners in order: bottom-left, top-left, top-right, bottom-right ("bottom" being where you start climbing). */
+export const stairCorners = (s: Stair): Point[] => {
+    const { d, n, c } = stairFrame(s);
+    const at = (along: number, across: number) => add(add(c, scale(d, along)), scale(n, across));
+    const l = s.length / 2;
+    const w = s.width / 2;
+    return [at(-l, w), at(l, w), at(l, -w), at(-l, -w)];
+};
+
+/** Tread lines across the flight, and the walking-line arrow from bottom to top. */
+export const stairLines = (s: Stair) => {
+    const { d, n, c } = stairFrame(s);
+    const at = (along: number, across: number) => add(add(c, scale(d, along)), scale(n, across));
+    const l = s.length / 2;
+    const w = s.width / 2;
+    const going = s.length / Math.max(1, s.steps);
+    const treads: [Point, Point][] = [];
+    for (let i = 1; i < s.steps; i++) treads.push([at(-l + i * going, w), at(-l + i * going, -w)]);
+    const head = Math.min(w * 0.6, going * 1.2, 25);
+    const tip = at(l - Math.min(going / 2, 10), 0);
+    return {
+        treads,
+        arrow: { from: at(-l + Math.min(going / 2, 10), 0), to: tip },
+        arrowHead: [
+            add(add(tip, scale(d, -head)), scale(n, head * 0.6)),
+            tip,
+            add(add(tip, scale(d, -head)), scale(n, -head * 0.6)),
+        ],
+    };
+};
+
+export const hitStair = (p: Point, stairs: Stair[], tolerance: number): Stair | null => {
+    for (let i = stairs.length - 1; i >= 0; i--) {
+        const s = stairs[i];
+        const { d, n, c } = stairFrame(s);
+        const rel = sub(p, c);
+        const along = rel.x * d.x + rel.y * d.y;
+        const across = rel.x * n.x + rel.y * n.y;
+        if (Math.abs(along) <= s.length / 2 + tolerance && Math.abs(across) <= s.width / 2 + tolerance) return s;
+    }
+    return null;
+};
+
+/** A stair spanning the rectangle between two corners, climbing along its longer side in the drag direction. */
+export const stairFromDrag = (from: Point, to: Point, id: string): Stair => {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const alongX = Math.abs(dx) >= Math.abs(dy);
+    const length = alongX ? Math.abs(dx) : Math.abs(dy);
+    return {
+        id,
+        x: (from.x + to.x) / 2,
+        y: (from.y + to.y) / 2,
+        width: alongX ? Math.abs(dy) : Math.abs(dx),
+        length,
+        angle: alongX ? (dx >= 0 ? 0 : 180) : dy >= 0 ? 90 : 270,
+        steps: stepsFor(length),
+    };
+};
+
+export const stepsFor = (length: number) => Math.max(2, Math.round(length / STAIR_TREAD));
+
+// ---------- plan integrity ----------
+
+/** Drop openings whose wall is gone. Run on every commit so deleting a wall takes its doors with it. */
+export const withoutOrphans = (plan: FloorPlan): FloorPlan => {
+    const ids = new Set(plan.walls.map((w) => w.id));
+    const openings = plan.openings.filter((o) => ids.has(o.wallId));
+    return openings.length === plan.openings.length ? plan : { ...plan, openings };
+};
+
 // ---------- persistence ----------
 
 const isPoint = (v: unknown): v is Point =>
     typeof v === 'object' && v !== null && Number.isFinite((v as Point).x) && Number.isFinite((v as Point).y);
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
 /** Parse a stored plan, discarding anything malformed rather than throwing. */
 export const parsePlan = (raw: string | null): FloorPlan => {
     if (!raw) return EMPTY_PLAN;
     try {
-        const data = JSON.parse(raw) as { version?: unknown; walls?: unknown };
+        const data = JSON.parse(raw) as { version?: unknown; walls?: unknown; openings?: unknown; stairs?: unknown };
         if (data.version !== 1 || !Array.isArray(data.walls)) return EMPTY_PLAN;
         const walls = data.walls.filter(
             (w): w is Wall =>
-                typeof w === 'object' &&
-                w !== null &&
+                isObject(w) &&
                 typeof w.id === 'string' &&
                 isPoint(w.a) &&
                 isPoint(w.b) &&
-                Number.isFinite(w.thickness) &&
+                isNum(w.thickness) &&
                 w.thickness > 0,
         );
-        return { version: 1, walls };
+        // Plans saved before openings and stairs existed simply have none.
+        const openings = (Array.isArray(data.openings) ? data.openings : [])
+            .filter(
+                (o): o is Opening =>
+                    isObject(o) &&
+                    typeof o.id === 'string' &&
+                    (o.kind === 'door' || o.kind === 'window') &&
+                    typeof o.wallId === 'string' &&
+                    isNum(o.offset) &&
+                    isNum(o.width) &&
+                    o.width > 0,
+            )
+            .map((o) => ({ ...o, flip: o.flip === true, hingeEnd: o.hingeEnd === true }));
+        const stairs = (Array.isArray(data.stairs) ? data.stairs : []).filter(
+            (st): st is Stair =>
+                isObject(st) &&
+                typeof st.id === 'string' &&
+                [st.x, st.y, st.width, st.length, st.angle, st.steps].every(isNum) &&
+                (st.width as number) > 0 &&
+                (st.length as number) > 0 &&
+                (st.steps as number) >= 1,
+        );
+        return withoutOrphans({ version: 1, walls, openings, stairs });
     } catch {
         return EMPTY_PLAN;
     }

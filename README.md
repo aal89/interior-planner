@@ -16,8 +16,8 @@ done, so work can focus on the planner itself.
 
 | Area | Features |
 | --- | --- |
-| Floor plan editor | Top-down 2D wall drawing on the homepage, no account needed: snapping (end points, walls, 10 cm grid, Shift for 45°), drag to edit, length/thickness inspector, undo/redo, saved to localStorage |
-| Drawing import | Detects walls in an image of a floor plan (solid black walls, as in estate agent drawings) entirely in the browser; scale from a two-point measurement; the drawing stays as a faded background to check against |
+| Floor plan editor | Top-down 2D editor on the homepage, no account needed: walls (snapping to end points, walls, a 10 cm grid; Shift for 45°), doors and windows cut into walls (doors with swing side and hinge), straight stairs with treads and direction; drag to edit, an inspector per element, undo/redo, saved to localStorage |
+| Drawing import | Turns an image of a floor plan (solid black walls, as in estate agent drawings) into walls, doors and windows, entirely in the browser; scale from a two-point measurement; the drawing stays as a faded background to check against |
 | Auth | Signup, login, email verification, forgot/reset password, change password, delete account, ban/unban |
 | Pages | Editor (home), auth pages, dashboard shell with sidebar, settings, admin |
 | Admin | User management (role, name, language, ban, delete), site feature flags, SQLite backup/restore/upload/download |

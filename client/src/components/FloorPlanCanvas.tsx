@@ -7,37 +7,60 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLanguage } from '@/context/LanguageContext';
 import type { Underlay } from '@/hooks/use-underlay';
 import {
+    DEFAULT_STAIR_LENGTH,
+    DEFAULT_STAIR_WIDTH,
     dist,
+    doorSwing,
     endpointsAt,
+    type FloorPlan,
     formatLength,
+    hitOpening,
+    hitStair,
     hitWall,
+    ITEM_SNAP,
     newId,
+    type Opening,
+    type OpeningKind,
     offsetEndpoints,
+    openingCorners,
+    openingOverlaps,
+    openingSpan,
+    placeOpening,
     planBounds,
     type Point,
     pruneWalls,
     type SnapKind,
+    type Stair,
     samePoint,
     setEndpoints,
     snapPoint,
     snapToGrid,
+    stairCorners,
+    stairFromDrag,
+    stairLines,
+    stepsFor,
     sub,
     type Wall,
     type WallEnd,
     wallLength,
+    wallPieces,
     wallPolygons,
 } from '@/lib/floor-plan';
 import { cn } from '@/lib/utils';
 
-export type Tool = 'select' | 'wall' | 'pan';
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'pan';
+export type Selection = { kind: 'wall' | 'opening' | 'stair'; id: string } | null;
 
 /** Screen = world * s + t. `s` is pixels per centimetre. */
 type View = { tx: number; ty: number; s: number };
 
 type Drag =
     | { kind: 'pan'; startScreen: Point; startView: View }
-    | { kind: 'endpoint'; ends: { id: string; end: WallEnd }[]; anchor: Point; original: Wall[] }
-    | { kind: 'wall'; ends: { id: string; end: WallEnd }[]; startWorld: Point; original: Wall[] };
+    | { kind: 'endpoint'; ends: { id: string; end: WallEnd }[]; anchor: Point; original: FloorPlan }
+    | { kind: 'wall'; ends: { id: string; end: WallEnd }[]; startWorld: Point; original: FloorPlan }
+    | { kind: 'opening'; id: string; original: FloorPlan }
+    | { kind: 'stair'; id: string; startWorld: Point; original: FloorPlan }
+    | { kind: 'newStair'; from: Point };
 
 /** Walls being drawn: `origin` is the chain's first corner (clicking it again closes the room). */
 type Draft = { origin: Point; start: Point; count: number };
@@ -49,6 +72,10 @@ const MAX_SCALE = 8;
 const SNAP_PX = 10;
 const HANDLE_PX = 6;
 const FIT_PADDING_PX = 64;
+/** How far from a wall (screen px) the door/window tools still find it. */
+const OPENING_REACH_PX = 24;
+/** A stair drag smaller than this (cm) is treated as a click and places a default flight. */
+const MIN_STAIR_DRAG = 30;
 
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
 
@@ -67,24 +94,30 @@ const isTypingTarget = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
+const ACCENT = 'stroke-[#2dd4bf]';
+
 export const FloorPlanCanvas = ({
-    walls,
+    plan,
     onCommit,
     tool,
     snap,
     thickness,
-    selectedId,
+    openingWidth,
+    selection,
     onSelect,
     underlay,
     fitRequest,
 }: {
-    walls: Wall[];
-    onCommit: (walls: Wall[]) => void;
+    plan: FloorPlan;
+    onCommit: (plan: FloorPlan) => void;
     tool: Tool;
     snap: boolean;
+    /** Thickness for new walls. */
     thickness: number;
-    selectedId: string | null;
-    onSelect: (id: string | null) => void;
+    /** Width for new doors or windows, depending on the tool. */
+    openingWidth: number;
+    selection: Selection;
+    onSelect: (selection: Selection) => void;
     /** Reference drawing to show under the walls, or null to hide it. */
     underlay: Underlay | null;
     /** Bump to fit the view to the plan, e.g. after an import. */
@@ -99,23 +132,29 @@ export const FloorPlanCanvas = ({
     const [view, setView] = useState<View | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
     const [cursor, setCursor] = useState<{ point: Point; kind: SnapKind } | null>(null);
-    const [dragWalls, setDragWalls] = useState<Wall[] | null>(null);
-    const [hoverId, setHoverId] = useState<string | null>(null);
+    const [dragPlan, setDragPlan] = useState<FloorPlan | null>(null);
+    const [stairDraft, setStairDraft] = useState<Stair | null>(null);
+    const [openingPreview, setOpeningPreview] = useState<{ opening: Opening; valid: boolean } | null>(null);
+    const [hover, setHover] = useState<Selection>(null);
     const [panning, setPanning] = useState(false);
     const [spaceHeld, setSpaceHeld] = useState(false);
     const [shiftHeld, setShiftHeld] = useState(false);
 
-    // Abandon an unfinished chain when the user switches tools.
+    const walls = plan.walls;
+
+    // Abandon unfinished work when the user switches tools.
     const [prevTool, setPrevTool] = useState(tool);
     if (tool !== prevTool) {
         setPrevTool(tool);
         setDraft(null);
         setCursor(null);
+        setStairDraft(null);
+        setOpeningPreview(null);
     }
 
     const fitView = useCallback(
         (w: number, h: number): View => {
-            const bounds = planBounds(walls);
+            const bounds = planBounds(plan);
             if (!bounds || w === 0 || h === 0) return { tx: w / 2, ty: h / 2, s: DEFAULT_SCALE };
             const bw = bounds.max.x - bounds.min.x;
             const bh = bounds.max.y - bounds.min.y;
@@ -126,7 +165,7 @@ export const FloorPlanCanvas = ({
             const cy = (bounds.min.y + bounds.max.y) / 2;
             return { tx: w / 2 - cx * s, ty: h / 2 - cy * s, s };
         },
-        [walls],
+        [plan],
     );
 
     // Track the container size; the first measurement also sets the initial view.
@@ -225,7 +264,32 @@ export const FloorPlanCanvas = ({
             lockAngle: lockAngle && !!draft,
         });
 
-    const selected = walls.find((w) => w.id === selectedId) ?? null;
+    /** Where a door or window would go for the cursor, and whether it fits there. */
+    const previewOpening = (world: Point, kind: OpeningKind): { opening: Opening; valid: boolean } | null => {
+        const opening = placeOpening(
+            world,
+            walls,
+            OPENING_REACH_PX / v.s,
+            { id: '__preview__', kind, width: openingWidth },
+            snap ? ITEM_SNAP : null,
+        );
+        if (!opening) return null;
+        const wall = walls.find((w) => w.id === opening.wallId);
+        return { opening, valid: !!wall && !openingOverlaps(opening, plan.openings, wall) };
+    };
+
+    const hitAt = (world: Point): Selection => {
+        const tol = SNAP_PX / 2 / v.s;
+        const opening = hitOpening(world, plan, tol);
+        if (opening) return { kind: 'opening', id: opening.id };
+        const wall = hitWall(world, walls, tol);
+        if (wall) return { kind: 'wall', id: wall.id };
+        const stair = hitStair(world, plan.stairs, tol);
+        if (stair) return { kind: 'stair', id: stair.id };
+        return null;
+    };
+
+    const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
 
     const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
         const screen = screenPoint(e);
@@ -236,10 +300,11 @@ export const FloorPlanCanvas = ({
             return;
         }
 
+        const capture = () => e.currentTarget.setPointerCapture(e.pointerId);
         const startPan = () => {
             dragRef.current = { kind: 'pan', startScreen: screen, startView: v };
             setPanning(true);
-            e.currentTarget.setPointerCapture(e.pointerId);
+            capture();
         };
 
         if (e.button === 1 || spaceHeld || tool === 'pan') {
@@ -256,7 +321,7 @@ export const FloorPlanCanvas = ({
                 return;
             }
             if (samePoint(point, draft.start)) return; // second click of a double-click, or a stray click
-            onCommit([...walls, { id: newId(), a: draft.start, b: point, thickness }]);
+            onCommit({ ...plan, walls: [...walls, { id: newId(), a: draft.start, b: point, thickness }] });
             if (draft.count > 0 && samePoint(point, draft.origin)) {
                 finishDraft(); // closed the room
                 return;
@@ -265,36 +330,56 @@ export const FloorPlanCanvas = ({
             return;
         }
 
-        // Select tool: an end-point handle of the selected wall, then any wall body, else pan.
-        const tolerance = HANDLE_PX / v.s + 2 / v.s;
-        if (selected) {
+        if (tool === 'door' || tool === 'window') {
+            const preview = previewOpening(world, tool);
+            if (preview?.valid)
+                onCommit({ ...plan, openings: [...plan.openings, { ...preview.opening, id: newId() }] });
+            return;
+        }
+
+        if (tool === 'stairs') {
+            const { point } = snapPoint(world, walls, { tolerance: SNAP_PX / v.s, grid: snap });
+            dragRef.current = { kind: 'newStair', from: point };
+            capture();
+            return;
+        }
+
+        // Select tool: an end-point handle of the selected wall first, then whatever is under the cursor.
+        if (selectedWall) {
             for (const end of ['a', 'b'] as const) {
-                if (dist(selected[end], world) <= tolerance + 4 / v.s) {
+                if (dist(selectedWall[end], world) <= (HANDLE_PX + 6) / v.s) {
                     dragRef.current = {
                         kind: 'endpoint',
-                        ends: endpointsAt(walls, selected[end]),
-                        anchor: selected[end === 'a' ? 'b' : 'a'],
-                        original: walls,
+                        ends: endpointsAt(walls, selectedWall[end]),
+                        anchor: selectedWall[end === 'a' ? 'b' : 'a'],
+                        original: plan,
                     };
-                    e.currentTarget.setPointerCapture(e.pointerId);
+                    capture();
                     return;
                 }
             }
         }
-        const hit = hitWall(world, walls, SNAP_PX / 2 / v.s);
-        if (hit) {
-            onSelect(hit.id);
-            dragRef.current = {
-                kind: 'wall',
-                ends: [...endpointsAt(walls, hit.a), ...endpointsAt(walls, hit.b)],
-                startWorld: world,
-                original: walls,
-            };
-            e.currentTarget.setPointerCapture(e.pointerId);
+        const hit = hitAt(world);
+        onSelect(hit);
+        if (!hit) {
+            startPan();
             return;
         }
-        onSelect(null);
-        startPan();
+        if (hit.kind === 'wall') {
+            const wall = walls.find((w) => w.id === hit.id);
+            if (!wall) return;
+            dragRef.current = {
+                kind: 'wall',
+                ends: [...endpointsAt(walls, wall.a), ...endpointsAt(walls, wall.b)],
+                startWorld: world,
+                original: plan,
+            };
+        } else if (hit.kind === 'opening') {
+            dragRef.current = { kind: 'opening', id: hit.id, original: plan };
+        } else {
+            dragRef.current = { kind: 'stair', id: hit.id, startWorld: world, original: plan };
+        }
+        capture();
     };
 
     const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -302,35 +387,74 @@ export const FloorPlanCanvas = ({
         const world = toWorld(screen);
         const drag = dragRef.current;
 
-        if (drag?.kind === 'pan') {
-            setView({
-                ...drag.startView,
-                tx: drag.startView.tx + screen.x - drag.startScreen.x,
-                ty: drag.startView.ty + screen.y - drag.startScreen.y,
-            });
-            return;
-        }
-        if (drag?.kind === 'endpoint') {
-            const moving = new Set(drag.ends.map((x) => x.id));
-            const { point } = snapPoint(world, drag.original, {
-                tolerance: SNAP_PX / v.s,
-                grid: snap,
-                origin: drag.anchor,
-                lockAngle: e.shiftKey,
-                exclude: moving,
-            });
-            setDragWalls(setEndpoints(drag.original, drag.ends, point));
-            return;
-        }
-        if (drag?.kind === 'wall') {
-            const raw = sub(world, drag.startWorld);
-            const delta = snap ? snapToGrid(raw) : raw;
-            setDragWalls(offsetEndpoints(drag.original, drag.ends, delta));
-            return;
+        switch (drag?.kind) {
+            case 'pan':
+                setView({
+                    ...drag.startView,
+                    tx: drag.startView.tx + screen.x - drag.startScreen.x,
+                    ty: drag.startView.ty + screen.y - drag.startScreen.y,
+                });
+                return;
+            case 'endpoint': {
+                const { point } = snapPoint(world, drag.original.walls, {
+                    tolerance: SNAP_PX / v.s,
+                    grid: snap,
+                    origin: drag.anchor,
+                    lockAngle: e.shiftKey,
+                    exclude: new Set(drag.ends.map((x) => x.id)),
+                });
+                setDragPlan({ ...drag.original, walls: setEndpoints(drag.original.walls, drag.ends, point) });
+                return;
+            }
+            case 'wall': {
+                const raw = sub(world, drag.startWorld);
+                const delta = snap ? snapToGrid(raw) : raw;
+                setDragPlan({ ...drag.original, walls: offsetEndpoints(drag.original.walls, drag.ends, delta) });
+                return;
+            }
+            case 'opening': {
+                const current = drag.original.openings.find((o) => o.id === drag.id);
+                if (!current) return;
+                const placed = placeOpening(
+                    world,
+                    drag.original.walls,
+                    OPENING_REACH_PX / v.s,
+                    current,
+                    snap ? ITEM_SNAP : null,
+                );
+                const wall = placed && drag.original.walls.find((w) => w.id === placed.wallId);
+                if (!placed || !wall) return;
+                // Keep the swing the user chose; only the inspector flips it.
+                const moved = { ...placed, flip: placed.wallId === current.wallId ? current.flip : placed.flip };
+                if (openingOverlaps(moved, drag.original.openings, wall)) return;
+                setDragPlan({
+                    ...drag.original,
+                    openings: drag.original.openings.map((o) => (o.id === drag.id ? moved : o)),
+                });
+                return;
+            }
+            case 'stair': {
+                const raw = sub(world, drag.startWorld);
+                const delta = snap ? snapToGrid(raw, ITEM_SNAP) : raw;
+                setDragPlan({
+                    ...drag.original,
+                    stairs: drag.original.stairs.map((s) =>
+                        s.id === drag.id ? { ...s, x: s.x + delta.x, y: s.y + delta.y } : s,
+                    ),
+                });
+                return;
+            }
+            case 'newStair': {
+                const { point } = snapPoint(world, walls, { tolerance: SNAP_PX / v.s, grid: snap });
+                setStairDraft(stairFromDrag(drag.from, point, '__draft__'));
+                return;
+            }
         }
 
         if (tool === 'wall') setCursor(snapForDrawing(world, e.shiftKey));
-        else if (tool === 'select') setHoverId(hitWall(world, walls, SNAP_PX / 2 / v.s)?.id ?? null);
+        else if (tool === 'door' || tool === 'window') setOpeningPreview(previewOpening(world, tool));
+        else if (tool === 'stairs') setCursor(snapPoint(world, walls, { tolerance: SNAP_PX / v.s, grid: snap }));
+        else if (tool === 'select') setHover(hitAt(world));
     };
 
     const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -338,12 +462,35 @@ export const FloorPlanCanvas = ({
         dragRef.current = null;
         if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
         setPanning(false);
-        if (drag && drag.kind !== 'pan' && dragWalls) onCommit(pruneWalls(dragWalls));
-        setDragWalls(null);
+
+        if (drag?.kind === 'newStair') {
+            const big = stairDraft && stairDraft.width >= MIN_STAIR_DRAG && stairDraft.length >= MIN_STAIR_DRAG;
+            const stair: Stair = big
+                ? { ...stairDraft, id: newId() }
+                : {
+                      id: newId(),
+                      x: drag.from.x,
+                      y: drag.from.y,
+                      width: DEFAULT_STAIR_WIDTH,
+                      length: DEFAULT_STAIR_LENGTH,
+                      angle: 270,
+                      steps: stepsFor(DEFAULT_STAIR_LENGTH),
+                  };
+            onCommit({ ...plan, stairs: [...plan.stairs, stair] });
+            setStairDraft(null);
+            return;
+        }
+        if (drag && drag.kind !== 'pan' && dragPlan) onCommit({ ...dragPlan, walls: pruneWalls(dragPlan.walls) });
+        setDragPlan(null);
     };
 
-    const shownWalls = dragWalls ?? walls;
-    const polygons = wallPolygons(shownWalls);
+    const shown = dragPlan ?? plan;
+    const wallById = new Map(shown.walls.map((w) => [w.id, w]));
+    const polygons = wallPolygons(shown.walls);
+    const isSelected = (kind: NonNullable<Selection>['kind'], id: string) =>
+        selection?.kind === kind && selection.id === id;
+    const isHovered = (kind: NonNullable<Selection>['kind'], id: string) =>
+        tool === 'select' && hover?.kind === kind && hover.id === id;
 
     // Preview of the wall under construction, built as if it were already part of the plan so its
     // joint with the previous wall is mitred too.
@@ -352,7 +499,7 @@ export const FloorPlanCanvas = ({
             ? { id: '__preview__', a: draft.start, b: cursor.point, thickness }
             : null;
     const previewPolygon = previewWall
-        ? wallPolygons([...shownWalls, previewWall]).find((p) => p.id === previewWall.id)
+        ? wallPolygons([...shown.walls, previewWall]).find((p) => p.id === previewWall.id)
         : undefined;
 
     // Grid lines in screen space so they stay one pixel wide at every zoom.
@@ -371,43 +518,180 @@ export const FloorPlanCanvas = ({
         }
     }
 
-    const labelFor = (w: Wall) => {
-        const len = wallLength(w);
-        if (len * v.s < 48) return null;
-        const a = toScreen(w.a);
-        const b = toScreen(w.b);
-        let angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+    /** An upright label parallel to a→b, `offsetPx` to the side that reads as "above". */
+    const segmentLabel = (a: Point, b: Point, offsetPx: number, text: string) => {
+        const sa = toScreen(a);
+        const sb = toScreen(b);
+        let angle = (Math.atan2(sb.y - sa.y, sb.x - sa.x) * 180) / Math.PI;
         if (angle > 90) angle -= 180;
         if (angle <= -90) angle += 180;
-        // Offset to the wall's "above" side relative to the upright text.
         const rad = (angle * Math.PI) / 180;
-        const offset = (w.thickness / 2) * v.s + 10;
-        const x = (a.x + b.x) / 2 + Math.sin(rad) * offset;
-        const y = (a.y + b.y) / 2 - Math.cos(rad) * offset;
-        return { x, y, angle, text: formatLength(len) };
+        return {
+            x: (sa.x + sb.x) / 2 + Math.sin(rad) * offsetPx,
+            y: (sa.y + sb.y) / 2 - Math.cos(rad) * offsetPx,
+            angle,
+            text,
+        };
     };
 
-    const hint =
-        tool === 'wall'
-            ? draft
-                ? t.editor.hintWallDrawing
-                : t.editor.hintWallIdle
-            : tool === 'pan'
-              ? t.editor.hintPan
-              : t.editor.hintSelect;
+    const labels: { key: string; x: number; y: number; angle: number; text: string; strong: boolean }[] = [];
+    for (const w of [...shown.walls, ...(previewWall ? [previewWall] : [])]) {
+        const len = wallLength(w);
+        if (len * v.s < 48) continue;
+        labels.push({
+            key: w.id,
+            ...segmentLabel(w.a, w.b, (w.thickness / 2) * v.s + 10, formatLength(len)),
+            strong: w.id === previewWall?.id || isSelected('wall', w.id),
+        });
+    }
+    const labelledOpenings = [
+        ...shown.openings.filter((o) => isSelected('opening', o.id)),
+        ...(openingPreview ? [openingPreview.opening] : []),
+    ];
+    for (const o of labelledOpenings) {
+        const w = wallById.get(o.wallId);
+        const span = w && openingSpan(o, w);
+        if (!w || !span) continue;
+        const [l0, l1, r1, r0] = openingCorners(w, span);
+        // Put the width on the side away from a door's swing, where it does not collide with the arc.
+        const [p0, p1] = o.kind === 'door' && !o.flip ? [r0, r1] : [l0, l1];
+        const label = segmentLabel(p0, p1, 0, formatLength(o.width));
+        const mid = toScreen({ x: (l0.x + l1.x + r0.x + r1.x) / 4, y: (l0.y + l1.y + r0.y + r1.y) / 4 });
+        const away = { x: label.x - mid.x, y: label.y - mid.y };
+        const len = Math.hypot(away.x, away.y) || 1;
+        labels.push({
+            key: `o-${o.id}`,
+            ...label,
+            x: label.x + (away.x / len) * 10,
+            y: label.y + (away.y / len) * 10,
+            strong: true,
+        });
+    }
+    const labelledStair = stairDraft ?? shown.stairs.find((s) => isSelected('stair', s.id));
+    if (labelledStair) {
+        const [bl, tl] = stairCorners(labelledStair);
+        labels.push({
+            key: `s-${labelledStair.id}`,
+            ...segmentLabel(bl, tl, 12, `${formatLength(labelledStair.length)} · ${labelledStair.steps}`),
+            strong: true,
+        });
+    }
+
+    const renderOpening = (o: Opening, state: 'normal' | 'selected' | 'hover' | 'preview' | 'invalid') => {
+        const w = wallById.get(o.wallId);
+        const span = w && openingSpan(o, w);
+        if (!w || !span) return null;
+        const corners = openingCorners(w, span);
+        const [l0, l1, r1, r0] = corners;
+        const stroke =
+            state === 'selected'
+                ? ACCENT
+                : state === 'preview'
+                  ? 'stroke-[#38bdf8]'
+                  : state === 'invalid'
+                    ? 'stroke-destructive'
+                    : state === 'hover'
+                      ? 'stroke-muted-foreground'
+                      : 'stroke-foreground';
+        const ghost = state === 'preview' || state === 'invalid';
+        if (o.kind === 'window') {
+            const m0 = toScreen({ x: (l0.x + r0.x) / 2, y: (l0.y + r0.y) / 2 });
+            const m1 = toScreen({ x: (l1.x + r1.x) / 2, y: (l1.y + r1.y) / 2 });
+            return (
+                <g key={o.id} className={cn(stroke, ghost && 'opacity-70')}>
+                    <polygon points={pointsAttr(corners, toScreen)} className="fill-background" strokeWidth={1.25} />
+                    <line x1={m0.x} y1={m0.y} x2={m1.x} y2={m1.y} strokeWidth={1.25} />
+                </g>
+            );
+        }
+        const swing = doorSwing(o, w);
+        if (!swing) return null;
+        const h = toScreen(swing.hinge);
+        const op = toScreen(swing.open);
+        const cl = toScreen(swing.closed);
+        const r = swing.radius * v.s;
+        return (
+            <g key={o.id} className={cn(stroke, 'fill-none', ghost && 'opacity-70')}>
+                {ghost && (
+                    <polygon points={pointsAttr(corners, toScreen)} className="fill-[#38bdf8]/25" strokeWidth={1} />
+                )}
+                <line x1={h.x} y1={h.y} x2={op.x} y2={op.y} strokeWidth={2} strokeLinecap="round" />
+                <path
+                    d={`M ${op.x} ${op.y} A ${r} ${r} 0 0 ${swing.sweep} ${cl.x} ${cl.y}`}
+                    strokeWidth={1}
+                    strokeDasharray="4 3"
+                />
+            </g>
+        );
+    };
+
+    const renderStair = (s: Stair, state: 'normal' | 'selected' | 'hover' | 'preview') => {
+        const { treads, arrow, arrowHead } = stairLines(s);
+        const from = toScreen(arrow.from);
+        const to = toScreen(arrow.to);
+        const stroke =
+            state === 'selected'
+                ? ACCENT
+                : state === 'preview'
+                  ? 'stroke-[#38bdf8]'
+                  : state === 'hover'
+                    ? 'stroke-muted-foreground'
+                    : 'stroke-foreground/70';
+        return (
+            <g key={s.id} className={stroke}>
+                <polygon
+                    points={pointsAttr(stairCorners(s), toScreen)}
+                    className={state === 'preview' ? 'fill-[#38bdf8]/15' : 'fill-background/80'}
+                    strokeWidth={1.5}
+                />
+                {treads.map(([a, b], i) => {
+                    const sa = toScreen(a);
+                    const sb = toScreen(b);
+                    return <line key={i} x1={sa.x} y1={sa.y} x2={sb.x} y2={sb.y} strokeWidth={1} opacity={0.6} />;
+                })}
+                <circle cx={from.x} cy={from.y} r={3} className="fill-current" />
+                <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} strokeWidth={1.25} />
+                <polyline points={pointsAttr(arrowHead, toScreen)} className="fill-none" strokeWidth={1.25} />
+            </g>
+        );
+    };
+
+    const hint = (() => {
+        switch (tool) {
+            case 'wall':
+                return draft ? t.editor.hintWallDrawing : t.editor.hintWallIdle;
+            case 'door':
+                return t.editor.hintDoor;
+            case 'window':
+                return t.editor.hintWindow;
+            case 'stairs':
+                return t.editor.hintStairs;
+            case 'pan':
+                return t.editor.hintPan;
+            default:
+                return t.editor.hintSelect;
+        }
+    })();
 
     const cursorClass = panning
         ? 'cursor-grabbing'
         : spaceHeld || tool === 'pan'
           ? 'cursor-grab'
-          : tool === 'wall'
+          : tool === 'wall' || tool === 'stairs'
             ? 'cursor-crosshair'
-            : hoverId
-              ? 'cursor-move'
-              : 'cursor-default';
+            : tool === 'door' || tool === 'window'
+              ? openingPreview && !openingPreview.valid
+                  ? 'cursor-not-allowed'
+                  : openingPreview
+                    ? 'cursor-copy'
+                    : 'cursor-crosshair'
+              : hover
+                ? 'cursor-move'
+                : 'cursor-default';
 
     const center = { x: size.w / 2, y: size.h / 2 };
-    const selectedShown = shownWalls.find((w) => w.id === selectedId) ?? null;
+    const selectedShownWall = selection?.kind === 'wall' ? wallById.get(selection.id) : undefined;
+    const isEmpty = plan.walls.length === 0 && plan.stairs.length === 0;
 
     return (
         <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-muted/30 select-none">
@@ -422,7 +706,8 @@ export const FloorPlanCanvas = ({
                 onPointerCancel={onPointerUp}
                 onPointerLeave={() => {
                     setCursor(null);
-                    setHoverId(null);
+                    setHover(null);
+                    setOpeningPreview(null);
                 }}
                 onDoubleClick={() => finishDraft()}
                 onContextMenu={(e) => e.preventDefault()}
@@ -455,60 +740,77 @@ export const FloorPlanCanvas = ({
                     />
                 )}
 
-                {/* Walls. Opaque polygons inside a translucent group, with a hairline stroke of the same
-                    colour, so neighbouring polygons merge without seams or darker overlaps. */}
+                {/* Stairs sit under the walls they run along. */}
+                <g>
+                    {shown.stairs.map((s) =>
+                        renderStair(
+                            s,
+                            isSelected('stair', s.id) ? 'selected' : isHovered('stair', s.id) ? 'hover' : 'normal',
+                        ),
+                    )}
+                    {stairDraft && renderStair(stairDraft, 'preview')}
+                </g>
+
+                {/* Walls, cut where they have openings. Opaque polygons inside a translucent group, with a
+                    hairline stroke of the same colour, so neighbouring pieces merge without seams. */}
                 <g opacity={0.85} strokeWidth={1} strokeLinejoin="round">
-                    {polygons.map(({ id, points }) => (
-                        <polygon
-                            key={id}
-                            points={pointsAttr(points, toScreen)}
-                            className={cn(
-                                id === selectedId
-                                    ? 'fill-[#2dd4bf] stroke-[#2dd4bf]'
-                                    : id === hoverId && tool === 'select'
-                                      ? 'fill-muted-foreground stroke-muted-foreground'
-                                      : 'fill-foreground stroke-foreground',
-                            )}
-                        />
-                    ))}
+                    {polygons.map(({ id, points }) => {
+                        const wall = wallById.get(id);
+                        if (!wall) return null;
+                        const colour = isSelected('wall', id)
+                            ? 'fill-[#2dd4bf] stroke-[#2dd4bf]'
+                            : isHovered('wall', id)
+                              ? 'fill-muted-foreground stroke-muted-foreground'
+                              : 'fill-foreground stroke-foreground';
+                        return wallPieces(wall, points, shown.openings).map((piece, i) => (
+                            <polygon key={`${id}-${i}`} points={pointsAttr(piece, toScreen)} className={colour} />
+                        ));
+                    })}
                 </g>
                 {previewPolygon && (
                     <polygon points={pointsAttr(previewPolygon.points, toScreen)} className="fill-[#38bdf8]/50" />
                 )}
 
-                {/* Length labels */}
+                {/* Doors and windows */}
+                <g>
+                    {shown.openings.map((o) =>
+                        renderOpening(
+                            o,
+                            isSelected('opening', o.id) ? 'selected' : isHovered('opening', o.id) ? 'hover' : 'normal',
+                        ),
+                    )}
+                    {openingPreview &&
+                        !spaceHeld &&
+                        renderOpening(openingPreview.opening, openingPreview.valid ? 'preview' : 'invalid')}
+                </g>
+
+                {/* Labels */}
                 <g className="pointer-events-none">
-                    {[...shownWalls, ...(previewWall ? [previewWall] : [])].map((w) => {
-                        const label = labelFor(w);
-                        if (!label) return null;
-                        return (
-                            <text
-                                key={w.id}
-                                x={label.x}
-                                y={label.y}
-                                transform={`rotate(${label.angle} ${label.x} ${label.y})`}
-                                textAnchor="middle"
-                                dominantBaseline="middle"
-                                className={cn(
-                                    'stroke-background text-[11px] font-medium tabular-nums [paint-order:stroke]',
-                                    w.id === previewWall?.id || w.id === selectedId
-                                        ? 'fill-foreground'
-                                        : 'fill-muted-foreground',
-                                )}
-                                strokeWidth={3}
-                                strokeLinejoin="round"
-                            >
-                                {label.text}
-                            </text>
-                        );
-                    })}
+                    {labels.map((l) => (
+                        <text
+                            key={l.key}
+                            x={l.x}
+                            y={l.y}
+                            transform={`rotate(${l.angle} ${l.x} ${l.y})`}
+                            textAnchor="middle"
+                            dominantBaseline="middle"
+                            className={cn(
+                                'stroke-background text-[11px] font-medium tabular-nums [paint-order:stroke]',
+                                l.strong ? 'fill-foreground' : 'fill-muted-foreground',
+                            )}
+                            strokeWidth={3}
+                            strokeLinejoin="round"
+                        >
+                            {l.text}
+                        </text>
+                    ))}
                 </g>
 
                 {/* Handles of the selected wall */}
-                {tool === 'select' && selectedShown && (
+                {tool === 'select' && selectedShownWall && (
                     <g>
                         {(['a', 'b'] as const).map((end) => {
-                            const p = toScreen(selectedShown[end]);
+                            const p = toScreen(selectedShownWall[end]);
                             return (
                                 <circle
                                     key={end}
@@ -534,7 +836,7 @@ export const FloorPlanCanvas = ({
                         strokeDasharray="3 2"
                     />
                 )}
-                {tool === 'wall' && cursor && !spaceHeld && (
+                {(tool === 'wall' || (tool === 'stairs' && !stairDraft)) && cursor && !spaceHeld && (
                     <g className="pointer-events-none">
                         <circle
                             cx={toScreen(cursor.point).x}
@@ -552,7 +854,7 @@ export const FloorPlanCanvas = ({
             </svg>
 
             {/* Empty state */}
-            {walls.length === 0 && !draft && (
+            {isEmpty && !draft && !stairDraft && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
                     <div className="max-w-sm rounded-2xl border border-border bg-background/90 p-5 text-center shadow-sm backdrop-blur-sm">
                         <h2 className="mb-1 text-base font-semibold text-foreground">{t.editor.emptyTitle}</h2>

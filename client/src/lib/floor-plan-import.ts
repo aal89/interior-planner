@@ -14,17 +14,30 @@
 //
 // Coordinates are image pixels throughout; the caller applies the scale.
 
-import { newId, type Point, type Wall } from '@/lib/floor-plan';
+import { newId, type Opening, type Point, type Wall } from '@/lib/floor-plan';
 
 export type RasterImage = { width: number; height: number; data: Uint8ClampedArray };
 
 /** An axis-aligned wall in image pixels: centre-line a→b plus thickness. */
 export type PxWall = { a: Point; b: Point; thickness: number };
 
+/** A door or window found in a wall, as an interval along that wall's axis in image pixels. */
+export type PxOpening = {
+    wall: number;
+    kind: 'door' | 'window';
+    from: number;
+    to: number;
+    /** Doors: the hinge is at `to` rather than `from`. */
+    hingeAtEnd: boolean;
+    /** Doors: swings towards +x / +y (image axes) rather than −x / −y. */
+    towardsPositive: boolean;
+};
+
 export type Detection = {
     width: number;
     height: number;
     walls: PxWall[];
+    openings: PxOpening[];
     /** Bounding box of all walls including their thickness. */
     bounds: { min: Point; max: Point };
     /** Length-weighted 90th percentile wall thickness: in practice the exterior walls. */
@@ -355,6 +368,317 @@ const weightedPercentile = (segs: Segment[], p: number) => {
     return sorted.at(-1)?.t ?? 0;
 };
 
+// ---------- openings ----------
+//
+// In these drawings every opening, door or window, is drawn as a light "frame": thin grey lines
+// running along the wall inside the wall's width, where the solid black stops. Doors add a leaf (a
+// long thin line at right angles to the wall) and a swing arc. So:
+//
+//   1. From every free wall end, walk along the wall's axis to the next wall. If most of the way is
+//      framed, it is an opening: the wall is continued across it.
+//   2. Inside each opening, look for door leaves; whatever framed stretch is left is a window on an
+//      exterior wall, or a doorway on an interior one.
+
+const luminance = (img: RasterImage, x: number, y: number) => {
+    const xi = Math.round(x);
+    const yi = Math.round(y);
+    if (xi < 0 || yi < 0 || xi >= img.width || yi >= img.height) return 255;
+    const i = (yi * img.width + xi) * 4;
+    return 0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2];
+};
+
+/** A point on a segment's axis: `along` on its long axis, `across` on its short one. */
+const axisPoint = (o: 'h' | 'v', along: number, across: number) =>
+    o === 'h' ? { x: along, y: across } : { x: across, y: along };
+
+const insideRect = (p: Point, r: { x0: number; y0: number; x1: number; y1: number }, pad: number) =>
+    p.x >= r.x0 - pad && p.x <= r.x1 + pad && p.y >= r.y0 - pad && p.y <= r.y1 + pad;
+
+/** True where the wall band shows a frame: at least two thin dark lines across it. */
+const isFramed = (img: RasterImage, o: 'h' | 'v', along: number, c: number, t: number) => {
+    let runs = 0;
+    let inDark = false;
+    for (let q = Math.floor(c - t / 2); q <= Math.ceil(c + t / 2); q++) {
+        const p = axisPoint(o, along, q);
+        const dark = luminance(img, p.x, p.y) < 170;
+        if (dark && !inDark) runs++;
+        inDark = dark;
+    }
+    return runs >= 2;
+};
+
+/** Length of a thin dark line leaving the wall face at `along`, going `side` (±1) across the wall. */
+const leafLength = (img: RasterImage, s: Segment, along: number, side: number, max: number) => {
+    const start = s.c + side * (s.t / 2 + 2);
+    let len = 0;
+    let misses = 0;
+    for (let k = 0; k < max; k++) {
+        const across = start + side * k;
+        let dark = false;
+        for (const da of [-1, 0, 1]) {
+            const p = axisPoint(s.o, along + da, across);
+            if (luminance(img, p.x, p.y) < 150) dark = true;
+        }
+        if (dark) {
+            len = k + 1;
+            misses = 0;
+        } else if (++misses > 2) break;
+    }
+    return len;
+};
+
+/** Is there a swing arc from a leaf of length `len` at `hinge`, closing towards `dir` along the wall? */
+const hasArc = (img: RasterImage, s: Segment, hinge: number, side: number, dir: number, len: number) => {
+    const face = s.c + side * (s.t / 2 + 2);
+    let hits = 0;
+    const samples = [0.35, 0.5, 0.65];
+    for (const f of samples) {
+        const angle = (f * Math.PI) / 2;
+        const along = hinge + dir * len * Math.sin(angle);
+        const across = face + side * len * Math.cos(angle);
+        let dark = false;
+        for (let dy = -2; dy <= 2 && !dark; dy++) {
+            for (let dx = -2; dx <= 2 && !dark; dx++) {
+                const p = axisPoint(s.o, along + dx, across + dy);
+                if (luminance(img, p.x, p.y) < 190) dark = true;
+            }
+        }
+        if (dark) hits++;
+    }
+    return hits >= 2;
+};
+
+type Span = { o: 'h' | 'v'; c: number; t: number; from: number; to: number };
+
+/**
+ * Whether a span of wall has the outside on one of its sides. The paper around the building is pure
+ * white, where room floors are tinted; that tells a window in a façade from a doorway between rooms.
+ */
+const facesOutside = (img: RasterImage, s: Segment, sp: Span, ext: number) => {
+    for (const side of [-1, 1]) {
+        let white = 0;
+        let total = 0;
+        for (let along = sp.from; along <= sp.to; along += 2) {
+            for (const reach of [ext * 0.75, ext * 1.25, ext * 2]) {
+                const p = axisPoint(s.o, along, s.c + side * (s.t / 2 + reach));
+                total++;
+                if (luminance(img, p.x, p.y) >= 250) white++;
+            }
+        }
+        if (total > 0 && white / total >= 0.7) return true;
+    }
+    return false;
+};
+
+/**
+ * Find a frame band running sideways from a wall end: thin dark lines parallel to the would-be wall,
+ * just past the end's side. Returns its centre and width on `s`'s long axis, or null.
+ */
+const sideBand = (img: RasterImage, s: Segment, endAlong: number, side: number, ext: number) => {
+    const probe = s.c + side * (s.t / 2 + 4);
+    const runs: [number, number][] = [];
+    let runStart = -1;
+    const lo = Math.floor(endAlong - ext * 1.5);
+    const hi = Math.ceil(endAlong + ext * 1.5);
+    for (let a = lo; a <= hi + 1; a++) {
+        const p = axisPoint(s.o, a, probe);
+        const dark = a <= hi && luminance(img, p.x, p.y) < 170;
+        if (dark && runStart < 0) runStart = a;
+        if (!dark && runStart >= 0) {
+            runs.push([runStart, a - 1]);
+            runStart = -1;
+        }
+    }
+    // Frame lines are thin; anything thick here is a wall or furniture, not a frame.
+    const thin = runs.filter(([a, b]) => b - a + 1 <= 4);
+    if (thin.length < 2) return null;
+    // The band nearest the wall end.
+    const near = thin.filter(([a, b]) => Math.min(Math.abs(a - endAlong), Math.abs(b - endAlong)) <= ext);
+    if (near.length < 2) return null;
+    const b0 = near[0][0];
+    const b1 = near[near.length - 1][1] + 1;
+    const width = b1 - b0;
+    if (width < ext * 0.3 || width > ext * 1.6) return null;
+    return { c: (b0 + b1) / 2, t: width, probe };
+};
+
+/** Walk from `start` along `o` at cross-position `c` until another wall; null unless mostly framed. */
+const walkFramed = (
+    img: RasterImage,
+    o: 'h' | 'v',
+    c: number,
+    t: number,
+    start: number,
+    dir: number,
+    others: Segment[],
+    maxGap: number,
+) => {
+    let framed = 0;
+    for (let k = 1; k <= maxGap; k++) {
+        const p = axisPoint(o, start + dir * k, c);
+        const hit = others.find((x) => insideRect(p, segRect(x), 0));
+        if (hit) return { hit, k, framed };
+        if (isFramed(img, o, start + dir * k, c, Math.max(t, 6))) framed++;
+    }
+    return null;
+};
+
+/** Find framed gaps at wall ends, and continue (or create) walls across them. */
+const bridgeOpenings = (segs: Segment[], img: RasterImage, ext: number): { segs: Segment[]; spans: Span[] } => {
+    const out = segs.map((x) => ({ ...x }));
+    const spans: Span[] = [];
+    const minGap = ext * 1.2;
+    const maxGap = ext * 20;
+    // An interior opening wider than this without a wall beyond it is a counter or a pass-through.
+    const maxInteriorGap = ext * 4.5;
+    const covered = (sp: Span) =>
+        spans.some(
+            (q) => q.o === sp.o && Math.abs(q.c - sp.c) < Math.max(q.t, sp.t) && sp.from < q.to && q.from < sp.to,
+        );
+
+    for (let i = 0; i < out.length; i++) {
+        let restart = false;
+        for (const dir of [-1, 1]) {
+            const s = out[i];
+            const endAlong = dir < 0 ? s.s0 : s.s1;
+            const others = out.filter((_, j) => j !== i);
+
+            // 1. Along the wall. A joined end is walked through the wall it joins (a T-junction can
+            //    have an opening on its far side); a corner leads outside and fails the frame test.
+            let start = endAlong;
+            for (let k = 0; k < ext * 2; k++) {
+                const p = axisPoint(s.o, endAlong + dir * k, s.c);
+                if (!others.some((o) => insideRect(p, segRect(o), 1))) break;
+                start = endAlong + dir * (k + 1);
+            }
+            const free = start === endAlong;
+            const walk = walkFramed(img, s.o, s.c, s.t, start, dir, others, maxGap);
+            const interior = s.t < ext * 0.75;
+            if (walk && walk.k >= minGap && walk.framed >= walk.k * 0.6 && !(interior && walk.k > maxInteriorGap)) {
+                const span: Span = {
+                    o: s.o,
+                    c: s.c,
+                    t: s.t,
+                    from: Math.min(start, start + dir * walk.k),
+                    to: Math.max(start, start + dir * walk.k),
+                };
+                if (!covered(span)) {
+                    spans.push(span);
+                    const hit = walk.hit;
+                    if (hit.o === s.o && Math.abs(hit.c - s.c) < Math.max(hit.t, s.t) / 2) {
+                        out[i] = {
+                            o: s.o,
+                            c: s.s1 - s.s0 >= hit.s1 - hit.s0 ? s.c : hit.c,
+                            t: Math.max(s.t, hit.t),
+                            s0: Math.min(s.s0, hit.s0),
+                            s1: Math.max(s.s1, hit.s1),
+                        };
+                        out.splice(out.indexOf(hit), 1);
+                        restart = true;
+                        break;
+                    }
+                    if (dir < 0) s.s0 = hit.o === s.o ? hit.s1 : hit.c;
+                    else s.s1 = hit.o === s.o ? hit.s0 : hit.c;
+                    continue;
+                }
+            }
+
+            // 2. Sideways from a free end: a façade or doorway made entirely of frame, with no
+            //    black stub of its own to start from.
+            if (!free) continue;
+            const o2 = s.o === 'h' ? 'v' : 'h';
+            for (const side of [-1, 1]) {
+                const band = sideBand(img, s, endAlong, side, ext);
+                if (!band) continue;
+                const begin = s.c + side * (s.t / 2);
+                const w2 = walkFramed(img, o2, band.c, band.t, begin, side, others, maxGap);
+                if (!w2 || w2.k < minGap || w2.framed < w2.k * 0.6) continue;
+                if (band.t < ext * 0.75 && w2.k > maxInteriorGap) continue;
+                const far = w2.hit.o === o2 ? (side > 0 ? w2.hit.s0 : w2.hit.s1) : w2.hit.c;
+                const span: Span = {
+                    o: o2,
+                    c: band.c,
+                    t: band.t,
+                    from: Math.min(begin, begin + side * w2.k),
+                    to: Math.max(begin, begin + side * w2.k),
+                };
+                if (covered(span)) continue;
+                spans.push(span);
+                // The new wall runs from this wall's centre-line to the far wall, and this wall's
+                // end moves onto the new wall's centre-line so the two meet in a clean corner.
+                out.push({ o: o2, c: band.c, t: band.t, s0: Math.min(s.c, far), s1: Math.max(s.c, far) });
+                if (dir < 0) s.s0 = band.c;
+                else s.s1 = band.c;
+                break;
+            }
+        }
+        if (restart) i = -1;
+    }
+    return { segs: out, spans };
+};
+
+/** Split each framed span into doors (found by their leaf and arc) and windows or doorways. */
+const classifySpans = (spans: Span[], segs: Segment[], img: RasterImage, ext: number): PxOpening[] => {
+    const openings: PxOpening[] = [];
+    const minLeaf = ext * 1.5;
+    const maxLeaf = ext * 4.5;
+    for (const sp of spans) {
+        const wall = segs.findIndex(
+            (s) => s.o === sp.o && Math.abs(s.c - sp.c) <= s.t / 2 + 1 && sp.from >= s.s0 - 2 && sp.to <= s.s1 + 2,
+        );
+        if (wall < 0) continue;
+        const s = segs[wall];
+        const exterior = facesOutside(img, s, sp, ext);
+
+        // Door leaves: a long line straight off the wall face, with an arc swinging back to the wall.
+        const doors: PxOpening[] = [];
+        for (let along = Math.ceil(sp.from); along <= sp.to; along++) {
+            for (const side of [-1, 1]) {
+                const len = leafLength(img, s, along, side, Math.ceil(maxLeaf));
+                if (len < minLeaf || len > maxLeaf) continue;
+                for (const dir of [-1, 1]) {
+                    const other = along + dir * len;
+                    if (other < sp.from - 3 || other > sp.to + 3) continue;
+                    if (!hasArc(img, s, along, side, dir, len)) continue;
+                    const from = Math.max(sp.from, Math.min(along, other));
+                    const to = Math.min(sp.to, Math.max(along, other));
+                    if (doors.some((d) => from < d.to && d.from < to)) continue;
+                    doors.push({
+                        wall,
+                        kind: 'door',
+                        from,
+                        to,
+                        hingeAtEnd: dir < 0,
+                        towardsPositive: side > 0,
+                    });
+                }
+            }
+        }
+        openings.push(...doors);
+
+        // What is left of the span between doors.
+        doors.sort((a, b) => a.from - b.from);
+        let cursor = sp.from;
+        const rest: [number, number][] = [];
+        for (const d of doors) {
+            if (d.from - cursor >= ext) rest.push([cursor, d.from]);
+            cursor = Math.max(cursor, d.to);
+        }
+        if (sp.to - cursor >= ext) rest.push([cursor, sp.to]);
+        for (const [from, to] of rest) {
+            openings.push({
+                wall,
+                kind: exterior ? 'window' : 'door',
+                from,
+                to,
+                hingeAtEnd: false,
+                towardsPositive: true,
+            });
+        }
+    }
+    return openings;
+};
+
 export const detectWalls = (img: RasterImage): Detection => {
     const { width: w, height: h } = img;
     // Thinnest wall we accept, scaled to the drawing: ~6 px on a 2500 px drawing. Text strokes and
@@ -396,9 +720,15 @@ export const detectWalls = (img: RasterImage): Detection => {
     segs = segs.filter((s) => s.t <= exteriorThickness * 1.5);
     segs = dropSmallClusters(segs, minWallPx, exteriorThickness * 1.5);
     segs = joinEnds(segs, minWallPx);
+    const bridged = bridgeOpenings(segs, img, exteriorThickness);
+    segs = joinEnds(bridged.segs, minWallPx);
+    const kept = segs.map((s, i) => ({ s, i })).filter(({ s }) => s.s1 - s.s0 > 0.5);
+    const openings = classifySpans(bridged.spans, segs, img, exteriorThickness)
+        .map((o) => ({ ...o, wall: kept.findIndex((k) => k.i === o.wall) }))
+        .filter((o) => o.wall >= 0);
 
-    const walls: PxWall[] = segs
-        .filter((s) => s.s1 - s.s0 > 0.5)
+    const walls: PxWall[] = kept
+        .map(({ s }) => s)
         .map((s) =>
             s.o === 'h'
                 ? { a: { x: s.s0, y: s.c }, b: { x: s.s1, y: s.c }, thickness: s.t }
@@ -414,7 +744,7 @@ export const detectWalls = (img: RasterImage): Detection => {
         max.y = Math.max(max.y, r.y1);
     }
 
-    return { width: w, height: h, walls, bounds: { min, max }, exteriorThickness };
+    return { width: w, height: h, walls, openings, bounds: { min, max }, exteriorThickness };
 };
 
 /** The axis-aligned rectangle a detected wall covers. */
@@ -478,11 +808,27 @@ export const toPlan = (detection: Detection, cmPerPx: number) => {
         b: toCm(w.b),
         thickness: Math.max(1, Math.round(w.thickness * cmPerPx)),
     }));
+    const openings: Opening[] = detection.openings.map((o) => {
+        const pw = detection.walls[o.wall];
+        const horizontal = pw.a.y === pw.b.y;
+        const start = horizontal ? pw.a.x : pw.a.y; // walls run a→b along +x or +y
+        // A wall's left normal (flip = false) points to +y for a horizontal wall and −x for a vertical one.
+        const flip = horizontal ? !o.towardsPositive : o.towardsPositive;
+        return {
+            id: newId(),
+            kind: o.kind,
+            wallId: walls[o.wall].id,
+            offset: roundCm(((o.from + o.to) / 2 - start) * cmPerPx),
+            width: Math.max(1, Math.round((o.to - o.from) * cmPerPx)),
+            flip,
+            hingeEnd: o.hingeAtEnd,
+        };
+    });
     const imageRect = {
         x: -min.x * cmPerPx,
         y: -min.y * cmPerPx,
         width: detection.width * cmPerPx,
         height: detection.height * cmPerPx,
     };
-    return { walls, imageRect };
+    return { walls, openings, imageRect };
 };

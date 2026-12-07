@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useLanguage } from '@/context/LanguageContext';
 import type { Underlay } from '@/hooks/use-underlay';
-import { dist, formatLength, type Point, type Wall } from '@/lib/floor-plan';
+import { dist, type FloorPlan, formatLength, type Point } from '@/lib/floor-plan';
 import {
     ASSUMED_EXTERIOR_WALL_CM,
     type Detection,
@@ -120,7 +120,9 @@ const DropZone = ({ onFile, loading }: { onFile: (file: File) => void; loading: 
     );
 };
 
-const ImportBody = ({ onImport }: { onImport: (walls: Wall[], underlay: Underlay | null) => void }) => {
+type OnImport = (imported: Pick<FloorPlan, 'walls' | 'openings'>, underlay: Underlay | null) => void;
+
+const ImportBody = ({ onImport }: { onImport: OnImport }) => {
     const { t } = useLanguage();
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [loading, setLoading] = useState(false);
@@ -179,10 +181,12 @@ const ImportBody = ({ onImport }: { onImport: (walls: Wall[], underlay: Underlay
         return snapToWallFaces({ x: p.x, y: p.y }, detection.walls, SNAP_SCREEN_PX * u);
     };
 
+    const doors = detection.openings.filter((o) => o.kind === 'door').length;
+    const windows = detection.openings.length - doors;
     const lineEnd = points.length === 1 ? hover : points.length === 2 ? points[1] : null;
     const submit = () => {
-        const { walls, imageRect } = toPlan(detection, cmPerPx);
-        onImport(walls, keepUnderlay ? { src, ...imageRect } : null);
+        const { walls, openings, imageRect } = toPlan(detection, cmPerPx);
+        onImport({ walls, openings }, keepUnderlay ? { src, ...imageRect } : null);
     };
 
     return (
@@ -211,6 +215,23 @@ const ImportBody = ({ onImport }: { onImport: (walls: Wall[], underlay: Underlay
                                 height={r.y1 - r.y0}
                                 fill="#2dd4bf"
                                 fillOpacity={0.55}
+                            />
+                        );
+                    })}
+                    {detection.openings.map((o) => {
+                        const w = detection.walls[o.wall];
+                        const horizontal = w.a.y === w.b.y;
+                        const c = horizontal ? w.a.y : w.a.x;
+                        const half = w.thickness / 2 + 4 * unit;
+                        return (
+                            <rect
+                                key={`${o.wall}-${o.from}`}
+                                x={horizontal ? o.from : c - half}
+                                y={horizontal ? c - half : o.from}
+                                width={horizontal ? o.to - o.from : half * 2}
+                                height={horizontal ? half * 2 : o.to - o.from}
+                                fill={o.kind === 'door' ? '#f97316' : '#0ea5e9'}
+                                fillOpacity={0.6}
                             />
                         );
                     })}
@@ -243,10 +264,18 @@ const ImportBody = ({ onImport }: { onImport: (walls: Wall[], underlay: Underlay
             </div>
 
             <div className="flex w-full shrink-0 flex-col gap-4 md:w-64">
-                <p className="text-sm text-foreground">
-                    <span className="font-semibold tabular-nums">{detection.walls.length}</span>{' '}
-                    {t.importer.wallsDetected}
-                </p>
+                <ul className="flex flex-col gap-0.5 text-sm text-foreground">
+                    {[
+                        { n: detection.walls.length, label: t.importer.wallsDetected, swatch: 'bg-[#2dd4bf]' },
+                        { n: doors, label: t.importer.doorsDetected, swatch: 'bg-[#f97316]' },
+                        { n: windows, label: t.importer.windowsDetected, swatch: 'bg-[#0ea5e9]' },
+                    ].map(({ n, label, swatch }) => (
+                        <li key={label} className="flex items-center gap-2">
+                            <span className={cn('size-2.5 rounded-full', swatch)} />
+                            <span className="font-semibold tabular-nums">{n}</span> {label}
+                        </li>
+                    ))}
+                </ul>
 
                 <div className="flex flex-col gap-2">
                     <h3 className="text-sm font-semibold text-foreground">{t.importer.scale}</h3>
@@ -321,7 +350,7 @@ export const FloorPlanImportDialog = ({
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onImport: (walls: Wall[], underlay: Underlay | null) => void;
+    onImport: OnImport;
 }) => {
     const { t } = useLanguage();
 

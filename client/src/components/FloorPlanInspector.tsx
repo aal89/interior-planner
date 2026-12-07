@@ -1,13 +1,27 @@
-import { Cancel01Icon, Delete02Icon } from '@hugeicons/core-free-icons';
+import {
+    ArrowDataTransferHorizontalIcon,
+    Cancel01Icon,
+    Delete02Icon,
+    FlipHorizontalIcon,
+    RotateClockwiseIcon,
+} from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLanguage } from '@/context/LanguageContext';
-import { MAX_WALL_THICKNESS, MIN_WALL_THICKNESS, type Wall, wallLength } from '@/lib/floor-plan';
+import {
+    MAX_WALL_THICKNESS,
+    MIN_OPENING_WIDTH,
+    MIN_WALL_THICKNESS,
+    type Opening,
+    type Stair,
+    type Wall,
+    wallLength,
+} from '@/lib/floor-plan';
 
-/** A centimetre input that commits on blur or Enter and reverts on Escape or invalid input. */
+/** A numeric input that commits on blur or Enter and reverts on Escape or invalid input. */
 export const CmField = ({
     id,
     label,
@@ -16,6 +30,8 @@ export const CmField = ({
     max,
     onCommit,
     className,
+    suffix = 'cm',
+    integer = false,
 }: {
     id: string;
     label: string;
@@ -24,8 +40,10 @@ export const CmField = ({
     max?: number;
     onCommit: (value: number) => void;
     className?: string;
+    suffix?: string;
+    integer?: boolean;
 }) => {
-    const shown = String(Math.round(value * 10) / 10);
+    const shown = String(integer ? Math.round(value) : Math.round(value * 10) / 10);
     const [text, setText] = useState(shown);
     const [prevShown, setPrevShown] = useState(shown);
     if (shown !== prevShown) {
@@ -34,7 +52,8 @@ export const CmField = ({
     }
 
     const commit = () => {
-        const n = Number(text.replace(',', '.'));
+        const parsed = Number(text.replace(',', '.'));
+        const n = integer ? Math.round(parsed) : parsed;
         if (!Number.isFinite(n) || n < min || (max !== undefined && n > max)) {
             setText(shown);
             return;
@@ -50,7 +69,7 @@ export const CmField = ({
             <div className="relative">
                 <Input
                     id={id}
-                    inputMode="decimal"
+                    inputMode={integer ? 'numeric' : 'decimal'}
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     onBlur={commit}
@@ -63,15 +82,55 @@ export const CmField = ({
                     }}
                     className="h-8 pr-9 tabular-nums"
                 />
-                <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted-foreground">
-                    cm
-                </span>
+                {suffix && (
+                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted-foreground">
+                        {suffix}
+                    </span>
+                )}
             </div>
         </div>
     );
 };
 
-export const FloorPlanInspector = ({
+const Panel = ({
+    title,
+    onClose,
+    onDelete,
+    children,
+}: {
+    title: string;
+    onClose: () => void;
+    onDelete: () => void;
+    children: React.ReactNode;
+}) => {
+    const { t } = useLanguage();
+    return (
+        <div className="absolute top-3 right-3 w-60 rounded-2xl border border-border bg-background/95 p-3 shadow-sm backdrop-blur-sm">
+            <div className="mb-2 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+                <Button variant="ghost" size="icon-xs" aria-label={t.editor.close} onClick={onClose}>
+                    <HugeiconsIcon icon={Cancel01Icon} />
+                </Button>
+            </div>
+            <div className="flex flex-col gap-2.5">
+                {children}
+                <Button variant="destructive" size="sm" onClick={onDelete}>
+                    <HugeiconsIcon icon={Delete02Icon} data-icon="inline-start" />
+                    {t.editor.delete}
+                </Button>
+            </div>
+        </div>
+    );
+};
+
+const ActionButton = ({ icon, label, onClick }: { icon: typeof Delete02Icon; label: string; onClick: () => void }) => (
+    <Button variant="outline" size="sm" className="justify-start" onClick={onClick}>
+        <HugeiconsIcon icon={icon} data-icon="inline-start" />
+        {label}
+    </Button>
+);
+
+export const WallInspector = ({
     wall,
     onLengthChange,
     onThicknessChange,
@@ -85,36 +144,121 @@ export const FloorPlanInspector = ({
     onClose: () => void;
 }) => {
     const { t } = useLanguage();
-
     return (
-        <div className="absolute top-3 right-3 w-56 rounded-2xl border border-border bg-background/95 p-3 shadow-sm backdrop-blur-sm">
-            <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-foreground">{t.editor.wall}</h2>
-                <Button variant="ghost" size="icon-xs" aria-label={t.editor.close} onClick={onClose}>
-                    <HugeiconsIcon icon={Cancel01Icon} />
-                </Button>
-            </div>
-            <div className="flex flex-col gap-2.5">
+        <Panel title={t.editor.wall} onClose={onClose} onDelete={onDelete}>
+            <CmField
+                id="wall-length"
+                label={t.editor.length}
+                value={wallLength(wall)}
+                min={1}
+                onCommit={onLengthChange}
+            />
+            <CmField
+                id="wall-thickness"
+                label={t.editor.thickness}
+                value={wall.thickness}
+                min={MIN_WALL_THICKNESS}
+                max={MAX_WALL_THICKNESS}
+                onCommit={onThicknessChange}
+            />
+        </Panel>
+    );
+};
+
+export const OpeningInspector = ({
+    opening,
+    maxWidth,
+    onChange,
+    onDelete,
+    onClose,
+}: {
+    opening: Opening;
+    /** The wall's length: an opening cannot be wider. */
+    maxWidth: number;
+    onChange: (patch: Partial<Opening>) => void;
+    onDelete: () => void;
+    onClose: () => void;
+}) => {
+    const { t } = useLanguage();
+    const door = opening.kind === 'door';
+    return (
+        <Panel title={door ? t.editor.door : t.editor.window} onClose={onClose} onDelete={onDelete}>
+            <CmField
+                id="opening-width"
+                label={t.editor.width}
+                value={opening.width}
+                min={MIN_OPENING_WIDTH}
+                max={Math.floor(maxWidth)}
+                onCommit={(width) => onChange({ width })}
+            />
+            {door && (
+                <>
+                    <ActionButton
+                        icon={FlipHorizontalIcon}
+                        label={t.editor.flipSwing}
+                        onClick={() => onChange({ flip: !opening.flip })}
+                    />
+                    <ActionButton
+                        icon={ArrowDataTransferHorizontalIcon}
+                        label={t.editor.flipHinge}
+                        onClick={() => onChange({ hingeEnd: !opening.hingeEnd })}
+                    />
+                </>
+            )}
+        </Panel>
+    );
+};
+
+export const StairInspector = ({
+    stair,
+    onChange,
+    onDelete,
+    onClose,
+}: {
+    stair: Stair;
+    onChange: (patch: Partial<Stair>) => void;
+    onDelete: () => void;
+    onClose: () => void;
+}) => {
+    const { t } = useLanguage();
+    return (
+        <Panel title={t.editor.stairs} onClose={onClose} onDelete={onDelete}>
+            <div className="grid grid-cols-2 gap-2">
                 <CmField
-                    id="wall-length"
+                    id="stair-width"
+                    label={t.editor.width}
+                    value={stair.width}
+                    min={30}
+                    onCommit={(width) => onChange({ width })}
+                />
+                <CmField
+                    id="stair-length"
                     label={t.editor.length}
-                    value={wallLength(wall)}
-                    min={1}
-                    onCommit={onLengthChange}
+                    value={stair.length}
+                    min={30}
+                    onCommit={(length) => onChange({ length })}
                 />
-                <CmField
-                    id="wall-thickness"
-                    label={t.editor.thickness}
-                    value={wall.thickness}
-                    min={MIN_WALL_THICKNESS}
-                    max={MAX_WALL_THICKNESS}
-                    onCommit={onThicknessChange}
-                />
-                <Button variant="destructive" size="sm" onClick={onDelete}>
-                    <HugeiconsIcon icon={Delete02Icon} data-icon="inline-start" />
-                    {t.editor.deleteWall}
-                </Button>
             </div>
-        </div>
+            <CmField
+                id="stair-steps"
+                label={t.editor.steps}
+                value={stair.steps}
+                min={1}
+                max={60}
+                integer
+                suffix=""
+                onCommit={(steps) => onChange({ steps })}
+            />
+            <ActionButton
+                icon={RotateClockwiseIcon}
+                label={t.editor.rotate}
+                onClick={() => onChange({ angle: (stair.angle + 90) % 360 })}
+            />
+            <ActionButton
+                icon={ArrowDataTransferHorizontalIcon}
+                label={t.editor.reverse}
+                onClick={() => onChange({ angle: (stair.angle + 180) % 360 })}
+            />
+        </Panel>
     );
 };

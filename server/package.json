@@ -1,13 +1,13 @@
 {
-  "name": "seed-server",
+  "name": "interior-planner-server",
   "private": true,
   "version": "1.0.0",
   "scripts": {
     "start": "bun run migrations:manifest && bun --watch ./src/app.ts",
     "check": "biome check --write",
     "typecheck": "tsc --noEmit",
-    "build": "bun run migrations:manifest && bun run typecheck && bun build --compile --target=bun ./src/app.ts --outfile ./dist/seedapp --external sqlite3 --external better-sqlite3 --external mysql --external mysql2 --external oracledb --external tedious --external mariadb --external pg-query-stream --external pg-native",
-    "build:linux": "bun run migrations:manifest && bun run typecheck && bun build --compile --target=bun-linux-x64 ./src/app.ts --outfile ./dist/seedapp-linux-x64 --external sqlite3 --external better-sqlite3 --external mysql --external mysql2 --external oracledb --external tedious --external mariadb --external pg-query-stream --external pg-native",
+    "build": "bun run migrations:manifest && bun run typecheck && bun build --compile --target=bun ./src/app.ts --outfile ./dist/interior-planner --external sqlite3 --external better-sqlite3 --external mysql --external mysql2 --external oracledb --external tedious --external mariadb --external pg-query-stream --external pg-native",
+    "build:linux": "bun run migrations:manifest && bun run typecheck && bun build --compile --target=bun-linux-x64 ./src/app.ts --outfile ./dist/interior-planner-linux-x64 --external sqlite3 --external better-sqlite3 --external mysql --external mysql2 --external oracledb --external tedious --external mariadb --external pg-query-stream --external pg-native",
     "test": "echo 'Testing not implemented yet'; exit 0;",
     "migrations:manifest": "bun run ./scripts/generateMigrationManifest.ts",
     "migration:make": "bunx --bun knex migrate:make",

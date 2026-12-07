@@ -17,11 +17,11 @@ WORKDIR /server
 
 RUN mkdir -p /data
 
-COPY server/dist/seedapp-linux-x64 /usr/local/bin/seedapp
+COPY server/dist/interior-planner-linux-x64 /usr/local/bin/interior-planner
 COPY client/dist ./public
 
 # The server takes no arguments, so this is a plain CMD rather than an ENTRYPOINT: ci/site.hcl passes no
 # `args`, and a CMD stays overridable from the docker driver for one-off debugging.
 # The working directory matters — app.ts resolves the client build as the relative path `public`, and the
 # rendered .env is mounted at /server/.env, which Bun loads from the working directory.
-CMD ["/usr/local/bin/seedapp"]
+CMD ["/usr/local/bin/interior-planner"]

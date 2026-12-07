@@ -1,9 +1,9 @@
 # Run the production image on a single host.
-# Build first: `bun run build:ci` at the repo root, then `docker build -t seedapp -f ci/Dockerfile .`
+# Build first: `bun run build:ci` at the repo root, then `docker build -t interior-planner -f ci/Dockerfile .`
 services:
-  seedapp:
-    image: seedapp
-    container_name: seedapp
+  interior-planner:
+    image: interior-planner
+    container_name: interior-planner
     environment:
       PORT: 7080
     ports:

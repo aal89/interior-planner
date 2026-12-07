@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 
-// The seed schema: accounts, per-user preferences and admin-toggleable site flags. Everything else
+// The base schema: accounts, per-user preferences and admin-toggleable site flags. Everything else
 // is yours to add with `bun run migration:make <name>`.
 export const up = async (knex: Knex): Promise<void> => {
     await knex.schema.createTable('users', (t) => {

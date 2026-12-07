@@ -7,7 +7,7 @@ currently disagrees with a rule below, **the rule wins** — the known disagreem
 [Refactor backlog](#refactor-backlog) so they can be cleaned up as those files are touched. Do not
 "fix" surrounding code to match an old pattern just because it is what the file already does.
 
-These conventions were carried over with the seed. Keep this file up to date as your project
+These conventions were set when the project was scaffolded. Keep this file up to date as the project
 settles its own rules.
 
 ## Quick reference
@@ -500,7 +500,7 @@ see: SQL strings, unit conversions, and behaviour behind a feature flag.
 
 ## Refactor backlog
 
-Where the seed code still disagrees with this document. None is urgent; fix them as you touch these
+Where the existing code still disagrees with this document. None is urgent; fix them as you touch these
 files.
 
 | Rule | Outstanding |

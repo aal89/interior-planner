@@ -1,10 +1,10 @@
 # Nomad job for the production container. Template only: replace the example.com placeholders and
 # the Vault path, or delete this file if you deploy another way.
-job "seedapp" {
+job "interior-planner" {
   datacenters = ["dc1"]
   type = "service"
 
-  group "seedapp-group" {
+  group "interior-planner-group" {
     count = 1
 
     network {
@@ -18,15 +18,15 @@ job "seedapp" {
       driver = "docker"
 
       vault {
-        policies = ["seedapp"]
+        policies = ["interior-planner"]
       }
 
       config {
-        image    = "registry.example.com/seedapp:latest"
-        hostname = "seedapp"
+        image    = "registry.example.com/interior-planner:latest"
+        hostname = "interior-planner"
         ports    = ["http"]
         # The SQLite database and its backups live on /data; mount a persistent host path there.
-        volumes  = ["local/.env:/server/.env", "/srv/seedapp/data/:/data"]
+        volumes  = ["local/.env:/server/.env", "/srv/interior-planner/data/:/data"]
       }
 
       restart {
@@ -44,7 +44,7 @@ job "seedapp" {
       # Rendered from Vault into the .env Bun loads at boot. See server/.env.example for every key.
       template {
         data = <<EOF
-{{ with secret "secret/data/seedapp" }}
+{{ with secret "secret/data/interior-planner" }}
 DEPLOYMENT_ENV=prod
 PORT=7080
 PUBLIC_URL=https://www.example.com

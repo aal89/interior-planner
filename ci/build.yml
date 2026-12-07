@@ -72,7 +72,7 @@ jobs:
             # No build number, a task cannot see one, so this links to the job
             # and lands on its most recent build.
             TEXT="✅ ${PIPELINE_NAME}/${JOB_NAME} succeeded
-            Published seedapp image from ${REF} ${SUBJECT}
+            Published interior-planner image from ${REF} ${SUBJECT}
             ${ATC_EXTERNAL_URL}/teams/${TEAM_NAME}/pipelines/${PIPELINE_NAME}/jobs/${JOB_NAME}"
 
             # The response body is kept out of the log unless something went
@@ -130,8 +130,8 @@ jobs:
           - bash
           - -cex
           - |
-            docker build -t registry.example.com/seedapp:latest -f ci/Dockerfile -q .
-            docker push registry.example.com/seedapp:latest
+            docker build -t registry.example.com/interior-planner:latest -f ci/Dockerfile -q .
+            docker push registry.example.com/interior-planner:latest
 
   - get: nomad-image
   - task: release
@@ -146,5 +146,5 @@ jobs:
             nomad job restart \
               -tls-skip-verify \
               -address="https://nomad.example.com" \
-              -group="seedapp-group" \
-              "seedapp"
+              -group="interior-planner-group" \
+              "interior-planner"

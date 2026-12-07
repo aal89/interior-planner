@@ -1,7 +1,8 @@
-# Seed Project
+# Interior Planner
 
-A barebones quick-starter for a full-stack web app. Clone it, rename it, and start building your
-product. The boring parts are already done.
+Interior Planner (working title) is a web app for planning room layouts and interiors. It is built on a
+full-stack foundation where the boring parts (auth, admin, i18n, mail, observability) are already
+done, so work can focus on the planner itself.
 
 - **Client**: Vite + React 19 (React Compiler), React Router 7, TailwindCSS v4, shadcn/ui (Base UI),
   Hugeicons, Sonner toasts, Recharts. Has light/dark/system theming and English/Dutch i18n.
@@ -46,17 +47,18 @@ Dev-only helpers (not mounted when `DEPLOYMENT_ENV=prod`):
 - `http://localhost:8080/dev/mail`: preview every mail template and send test mails
 - `http://localhost:8080/dev/cron`: trigger the cron tasks without the secret
 
-## Make it yours
+## Still to do
 
-1. Rename the app: `APP_NAME` / `SERVICE_NAME` in `server/src/constants.ts`, `APP_NAME` in
-   `client/src/lib/app.ts`, `<title>` in `client/index.html`, and the `name` fields in the three
-   `package.json` files.
-2. Replace the placeholder logo in `client/src/components/AppLogo.tsx`,
+The app name lives in `APP_NAME` / `SERVICE_NAME` in `server/src/constants.ts`, `APP_NAME` in
+`client/src/lib/app.ts`, `<title>` in `client/index.html`, and the `name` fields in the three
+`package.json` files. Change all of them together if the working title changes.
+
+1. Replace the placeholder logo in `client/src/components/AppLogo.tsx`,
    `client/public/favicon.svg` and `server/src/mail/templates/layout.ts`.
-3. Rewrite the copy in `client/src/i18n/translations.ts` (`landing`, `dashboard`) and replace
-   `client/src/pages/Landing.tsx` and `Dashboard.tsx` with your product.
-4. Add your schema with `cd server && bun run migration:make <name>`.
-5. Fill in or delete the deployment templates in `ci/`.
+2. Rewrite the copy in `client/src/i18n/translations.ts` (`landing`, `dashboard`) and replace
+   `client/src/pages/Landing.tsx` and `Dashboard.tsx` with the planner.
+3. Add the schema with `cd server && bun run migration:make <name>`.
+4. Fill in or delete the deployment templates in `ci/`.
 
 Read [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md) before adding routers, pages, accessors or
 migrations. It is the agreed way to do each recurring thing in this repo.
@@ -89,7 +91,7 @@ Root:
 | `bun run bootstrap` | Install all dependencies (frozen lockfiles) |
 | `bun run check` / `check:ci` | Biome lint + format (apply / verify) |
 | `bun run typecheck` | Typecheck server and client |
-| `bun run build` | Build client (`client/dist`) and server binary (`server/dist/seedapp`) |
+| `bun run build` | Build client (`client/dist`) and server binary (`server/dist/interior-planner`) |
 | `bun run build:ci` | Same, with a linux-x64 server binary for the Docker image |
 
 `server/`: `start`, `build`, `typecheck`, `check`, `migration:make <name>`, `migration:run`.
@@ -104,6 +106,6 @@ See [`server/.env.example`](server/.env.example) for the full list. Only `DEPLOY
 
 ## Production
 
-`bun run build:ci` produces `client/dist` and a self-contained `server/dist/seedapp-linux-x64`.
+`bun run build:ci` produces `client/dist` and a self-contained `server/dist/interior-planner-linux-x64`.
 `ci/Dockerfile` packages both into a slim Debian image. Mount a persistent volume at `/data` and
 point `SQLITE_PATH` at it (for example `/data/app.sqlite3`). Migrations run on boot.

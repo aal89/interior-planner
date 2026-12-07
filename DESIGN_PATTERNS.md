@@ -438,6 +438,7 @@ and `x-correlation-id` are unprefixed by convention.
 | `app_lang` | `'en-US'` \| `'nl-NL'` |
 | `app_theme` | `'light'` \| `'dark'`; absent means follow the OS |
 | `app_theme_toggle` | Cached `theme_toggle_enabled` flag |
+| `app_floor_plan` | The editor's current plan (`FloorPlan` JSON from `lib/floor-plan.ts`), so anonymous users keep their work |
 | `app_session_*` | Per-tab telemetry state (sessionStorage) |
 
 `index.html` reads `app_theme` and `app_theme_toggle` in its inline pre-paint script — keep it in

@@ -16,8 +16,9 @@ done, so work can focus on the planner itself.
 
 | Area | Features |
 | --- | --- |
+| Floor plan editor | Top-down 2D wall drawing on the homepage, no account needed: snapping (end points, walls, 10 cm grid, Shift for 45°), drag to edit, length/thickness inspector, undo/redo, saved to localStorage |
 | Auth | Signup, login, email verification, forgot/reset password, change password, delete account, ban/unban |
-| Pages | Landing, auth pages, dashboard shell with sidebar, settings, admin |
+| Pages | Editor (home), auth pages, dashboard shell with sidebar, settings, admin |
 | Admin | User management (role, name, language, ban, delete), site feature flags, SQLite backup/restore/upload/download |
 | Site flags | Registration on/off with a custom message, theme toggle on/off |
 | Mail | Branded HTML + text templates (registration, verification, password reset) with a dev preview at `/dev/mail` |
@@ -55,8 +56,8 @@ The app name lives in `APP_NAME` / `SERVICE_NAME` in `server/src/constants.ts`, 
 
 1. Replace the placeholder logo in `client/src/components/AppLogo.tsx`,
    `client/public/favicon.svg` and `server/src/mail/templates/layout.ts`.
-2. Rewrite the copy in `client/src/i18n/translations.ts` (`landing`, `dashboard`) and replace
-   `client/src/pages/Landing.tsx` and `Dashboard.tsx` with the planner.
+2. Rewrite the `dashboard` copy in `client/src/i18n/translations.ts` and replace
+   `client/src/pages/Dashboard.tsx` with the planner.
 3. Add the schema with `cd server && bun run migration:make <name>`.
 4. Fill in or delete the deployment templates in `ci/`.
 

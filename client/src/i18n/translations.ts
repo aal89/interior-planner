@@ -1,6 +1,7 @@
 export const en = {
     nav: {
         login: 'Login →',
+        dashboard: 'Dashboard →',
     },
     theme: {
         label: 'Theme',
@@ -8,22 +9,32 @@ export const en = {
         dark: 'Dark',
         system: 'System',
     },
-    landing: {
-        headline1: 'Your next idea,',
-        headline2: 'ready to ship.',
-        subheadline:
-            'A production-ready starter with authentication, an admin panel, i18n, theming and observability already wired up. Replace this copy with your own.',
-        ctaPrimary: 'Create an account',
-        ctaSecondary: 'Log in',
-        ctaDashboard: 'Go to dashboard',
-        feature1Title: 'Fast by default',
-        feature1Body: 'Bun on the server, Vite and React 19 on the client.',
-        feature2Title: 'Auth included',
-        feature2Body: 'Signup, login, email verification and password reset.',
-        feature3Title: 'Admin panel',
-        feature3Body: 'Manage users, site flags and database backups.',
-        feature4Title: 'Built to extend',
-        feature4Body: 'Clear patterns for routers, pages, migrations and copy.',
+    editor: {
+        toolSelect: 'Select',
+        toolWall: 'Draw walls',
+        toolPan: 'Pan',
+        undo: 'Undo',
+        redo: 'Redo',
+        clear: 'Clear plan',
+        cleared: 'Plan cleared',
+        snap: 'Snap to grid',
+        thickness: 'Wall thickness',
+        zoomIn: 'Zoom in',
+        zoomOut: 'Zoom out',
+        fit: 'Fit plan to screen',
+        savedLocally: 'Saved in this browser',
+        emptyTitle: 'Draw your floor plan',
+        emptyBody:
+            'Pick the wall tool (W) and click to place the first corner. No account needed: your plan is saved in this browser.',
+        hintSelect: 'Click a wall to select it. Drag a wall or its end points to move it. Drag empty space to pan.',
+        hintWallIdle: 'Click to place the first corner.',
+        hintWallDrawing:
+            'Click to place the next corner. Double-click, Enter or Esc to finish. Hold Shift to lock to 45°.',
+        hintPan: 'Drag to move around. Scroll to zoom.',
+        wall: 'Wall',
+        length: 'Length',
+        deleteWall: 'Delete wall',
+        close: 'Close',
     },
     login: {
         title: 'Sign in',
@@ -147,6 +158,7 @@ export const en = {
 export const nl: typeof en = {
     nav: {
         login: 'Inloggen →',
+        dashboard: 'Dashboard →',
     },
     theme: {
         label: 'Thema',
@@ -154,22 +166,33 @@ export const nl: typeof en = {
         dark: 'Donker',
         system: 'Systeem',
     },
-    landing: {
-        headline1: 'Jouw volgende idee,',
-        headline2: 'klaar om te lanceren.',
-        subheadline:
-            'Een productierijpe starter met authenticatie, een beheerpaneel, i18n, thema’s en observability al ingericht. Vervang deze tekst door je eigen.',
-        ctaPrimary: 'Account aanmaken',
-        ctaSecondary: 'Inloggen',
-        ctaDashboard: 'Naar dashboard',
-        feature1Title: 'Standaard snel',
-        feature1Body: 'Bun op de server, Vite en React 19 in de client.',
-        feature2Title: 'Inclusief authenticatie',
-        feature2Body: 'Registreren, inloggen, e-mailverificatie en wachtwoordherstel.',
-        feature3Title: 'Beheerpaneel',
-        feature3Body: 'Beheer gebruikers, site-instellingen en databaseback-ups.',
-        feature4Title: 'Gemaakt om uit te breiden',
-        feature4Body: 'Duidelijke patronen voor routers, pagina’s, migraties en teksten.',
+    editor: {
+        toolSelect: 'Selecteren',
+        toolWall: 'Muren tekenen',
+        toolPan: 'Verschuiven',
+        undo: 'Ongedaan maken',
+        redo: 'Opnieuw',
+        clear: 'Plattegrond wissen',
+        cleared: 'Plattegrond gewist',
+        snap: 'Uitlijnen op raster',
+        thickness: 'Muurdikte',
+        zoomIn: 'Inzoomen',
+        zoomOut: 'Uitzoomen',
+        fit: 'Plattegrond passend maken',
+        savedLocally: 'Opgeslagen in deze browser',
+        emptyTitle: 'Teken je plattegrond',
+        emptyBody:
+            'Kies het muurgereedschap (W) en klik om de eerste hoek te plaatsen. Geen account nodig: je plattegrond wordt in deze browser bewaard.',
+        hintSelect:
+            'Klik op een muur om hem te selecteren. Sleep een muur of de eindpunten om hem te verplaatsen. Sleep over een leeg vlak om te verschuiven.',
+        hintWallIdle: 'Klik om de eerste hoek te plaatsen.',
+        hintWallDrawing:
+            'Klik om de volgende hoek te plaatsen. Dubbelklik, Enter of Esc om te stoppen. Houd Shift ingedrukt voor hoeken van 45°.',
+        hintPan: 'Sleep om te verschuiven. Scroll om te zoomen.',
+        wall: 'Muur',
+        length: 'Lengte',
+        deleteWall: 'Muur verwijderen',
+        close: 'Sluiten',
     },
     login: {
         title: 'Inloggen',

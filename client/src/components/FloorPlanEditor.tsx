@@ -3,6 +3,9 @@ import {
     Cursor01Icon,
     Delete02Icon,
     HandGrabIcon,
+    Image01Icon,
+    ImageDelete01Icon,
+    ImageUpload01Icon,
     MagnetIcon,
     Redo02Icon,
     Undo02Icon,
@@ -12,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { FloorPlanCanvas, type Tool } from '@/components/FloorPlanCanvas';
+import { FloorPlanImportDialog } from '@/components/FloorPlanImportDialog';
 import { CmField, FloorPlanInspector } from '@/components/FloorPlanInspector';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -19,6 +23,7 @@ import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
 import { useFloorPlan } from '@/hooks/use-floor-plan';
+import { type Underlay, useUnderlay } from '@/hooks/use-underlay';
 import {
     add,
     DEFAULT_WALL_THICKNESS,
@@ -61,6 +66,9 @@ export const FloorPlanEditor = () => {
     const [snap, setSnap] = useState(true);
     const [thickness, setThickness] = useState(DEFAULT_WALL_THICKNESS);
     const [selectedId, setSelectedId] = useState<string | null>(null);
+    const { underlay, setUnderlay, visible: underlayVisible, setVisible: setUnderlayVisible } = useUnderlay();
+    const [importOpen, setImportOpen] = useState(false);
+    const [fitRequest, setFitRequest] = useState(0);
 
     const walls = plan.walls;
     const selected = walls.find((w) => w.id === selectedId) ?? null;
@@ -80,6 +88,17 @@ export const FloorPlanEditor = () => {
         toast(t.editor.cleared, { action: { label: t.editor.undo, onClick: undo } });
     };
 
+    const importDrawing = (imported: Wall[], nextUnderlay: Underlay | null) => {
+        commit({ ...plan, walls: imported });
+        setUnderlay(nextUnderlay);
+        setUnderlayVisible(true);
+        setSelectedId(null);
+        setTool('select');
+        setImportOpen(false);
+        setFitRequest((n) => n + 1);
+        toast.success(t.importer.imported);
+    };
+
     const setLength = (wall: Wall, cm: number) => {
         // Keep `a` fixed and slide `b` (and anything joined to it) along the wall's direction.
         const dir = scale(sub(wall.b, wall.a), 1 / wallLength(wall));
@@ -96,7 +115,7 @@ export const FloorPlanEditor = () => {
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            if (isTypingTarget(e.target)) return;
+            if (isTypingTarget(e.target) || importOpen) return;
             const mod = e.metaKey || e.ctrlKey;
             const key = e.key.toLowerCase();
             if (mod && key === 'z') {
@@ -197,6 +216,36 @@ export const FloorPlanEditor = () => {
                     <HugeiconsIcon icon={Delete02Icon} />
                 </ToolbarButton>
 
+                <Separator orientation="vertical" className="my-3" />
+
+                <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="shrink-0">
+                    <HugeiconsIcon icon={ImageUpload01Icon} data-icon="inline-start" />
+                    {t.importer.open}
+                </Button>
+                {underlay && (
+                    <>
+                        <Tooltip>
+                            <TooltipTrigger
+                                render={
+                                    <Toggle
+                                        size="sm"
+                                        aria-label={t.importer.showUnderlay}
+                                        pressed={underlayVisible}
+                                        onPressedChange={setUnderlayVisible}
+                                        className="aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
+                                    />
+                                }
+                            >
+                                <HugeiconsIcon icon={Image01Icon} />
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom">{t.importer.showUnderlay}</TooltipContent>
+                        </Tooltip>
+                        <ToolbarButton label={t.importer.removeUnderlay} onClick={() => setUnderlay(null)}>
+                            <HugeiconsIcon icon={ImageDelete01Icon} />
+                        </ToolbarButton>
+                    </>
+                )}
+
                 <span className="ml-auto hidden shrink-0 text-xs text-muted-foreground sm:inline">
                     {t.editor.savedLocally}
                 </span>
@@ -211,6 +260,8 @@ export const FloorPlanEditor = () => {
                     thickness={thickness}
                     selectedId={selectedId}
                     onSelect={setSelectedId}
+                    underlay={underlay && underlayVisible ? underlay : null}
+                    fitRequest={fitRequest}
                 />
                 {selected && tool === 'select' && (
                     <FloorPlanInspector
@@ -222,6 +273,8 @@ export const FloorPlanEditor = () => {
                     />
                 )}
             </div>
+
+            <FloorPlanImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importDrawing} />
         </div>
     );
 };

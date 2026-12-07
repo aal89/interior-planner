@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
+import type { Underlay } from '@/hooks/use-underlay';
 import {
     dist,
     endpointsAt,
@@ -74,6 +75,8 @@ export const FloorPlanCanvas = ({
     thickness,
     selectedId,
     onSelect,
+    underlay,
+    fitRequest,
 }: {
     walls: Wall[];
     onCommit: (walls: Wall[]) => void;
@@ -82,6 +85,10 @@ export const FloorPlanCanvas = ({
     thickness: number;
     selectedId: string | null;
     onSelect: (id: string | null) => void;
+    /** Reference drawing to show under the walls, or null to hide it. */
+    underlay: Underlay | null;
+    /** Bump to fit the view to the plan, e.g. after an import. */
+    fitRequest: number;
 }) => {
     const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -135,6 +142,11 @@ export const FloorPlanCanvas = ({
     }, []);
 
     if (view === null && size.w > 0) setView(fitView(size.w, size.h));
+    const [prevFitRequest, setPrevFitRequest] = useState(fitRequest);
+    if (fitRequest !== prevFitRequest) {
+        setPrevFitRequest(fitRequest);
+        if (size.w > 0) setView(fitView(size.w, size.h));
+    }
     const v = view ?? { tx: size.w / 2, ty: size.h / 2, s: DEFAULT_SCALE };
 
     const toScreen = (p: Point): Point => ({ x: p.x * v.s + v.tx, y: p.y * v.s + v.ty });
@@ -428,6 +440,20 @@ export const FloorPlanCanvas = ({
                         />
                     ))}
                 </g>
+
+                {/* Reference drawing. Inverted in dark mode so its white paper does not glare. */}
+                {underlay && (
+                    <image
+                        href={underlay.src}
+                        x={underlay.x * v.s + v.tx}
+                        y={underlay.y * v.s + v.ty}
+                        width={underlay.width * v.s}
+                        height={underlay.height * v.s}
+                        preserveAspectRatio="none"
+                        opacity={0.4}
+                        className="pointer-events-none dark:hue-rotate-180 dark:invert"
+                    />
+                )}
 
                 {/* Walls. Opaque polygons inside a translucent group, with a hairline stroke of the same
                     colour, so neighbouring polygons merge without seams or darker overlaps. */}

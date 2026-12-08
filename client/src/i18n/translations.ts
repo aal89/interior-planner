@@ -137,6 +137,21 @@ export const en = {
             floorLamp: 'Floor lamp',
         },
     },
+    notes: {
+        tool: 'Notes',
+        note: 'Note',
+        hint: 'Drag from what you want to point at to where the text goes, then type. Click to write text only. Enter to finish, Shift+Enter for a new line.',
+        placeholder: 'Write a note…',
+        text: 'Note text',
+        color: 'Colour',
+        smooth: 'Smooth curve',
+        colors: {
+            pencil: 'Pencil',
+            teal: 'Teal',
+            blue: 'Blue',
+            red: 'Red',
+        },
+    },
     importer: {
         open: 'Import drawing',
         title: 'Import a floor plan drawing',
@@ -424,6 +439,21 @@ export const nl: typeof en = {
             runner: 'Loper',
             plant: 'Plant',
             floorLamp: 'Vloerlamp',
+        },
+    },
+    notes: {
+        tool: 'Notities',
+        note: 'Notitie',
+        hint: 'Sleep van wat je wilt aanwijzen naar waar de tekst moet komen, en typ. Klik voor alleen tekst. Enter om af te ronden, Shift+Enter voor een nieuwe regel.',
+        placeholder: 'Schrijf een notitie…',
+        text: 'Tekst van de notitie',
+        color: 'Kleur',
+        smooth: 'Vloeiende curve',
+        colors: {
+            pencil: 'Potlood',
+            teal: 'Turquoise',
+            blue: 'Blauw',
+            red: 'Rood',
         },
     },
     importer: {

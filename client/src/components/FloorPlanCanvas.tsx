@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { FurnitureSymbol } from '@/components/FurnitureSymbol';
 import { Button } from '@/components/ui/button';
+import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
 import type { Underlay } from '@/hooks/use-underlay';
@@ -24,6 +25,8 @@ import {
     hitWall,
     ITEM_SNAP,
     newId,
+    type Note,
+    type NoteColor,
     type Opening,
     type OpeningKind,
     offsetEndpoints,
@@ -54,10 +57,52 @@ import {
     wallPolygons,
 } from '@/lib/floor-plan';
 import { catalogItem, placeFurniture } from '@/lib/furniture';
+import { cubicPath, distToPolyline, endDirection, fitCubic, sampleCubic, simplify, smoothPath } from '@/lib/notes';
 import { cn } from '@/lib/utils';
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture' | 'pan';
-export type Selection = { kind: 'wall' | 'opening' | 'stair' | 'furniture'; id: string } | null;
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture' | 'note' | 'pan';
+export type Selection = { kind: 'wall' | 'opening' | 'stair' | 'furniture' | 'note'; id: string } | null;
+
+/** Pencil colours: stroke and text classes, darker on light paper and lighter on dark. */
+export const NOTE_COLOR_CLASS: Record<NoteColor, string> = {
+    pencil: 'stroke-foreground/85 fill-foreground/85',
+    teal: 'stroke-[#0d9488] fill-[#0d9488] dark:stroke-[#2dd4bf] dark:fill-[#2dd4bf]',
+    blue: 'stroke-[#0284c7] fill-[#0284c7] dark:stroke-[#38bdf8] dark:fill-[#38bdf8]',
+    red: 'stroke-destructive fill-destructive',
+};
+/** A wobbly stroke beside a clean one: the "smooth curve" option. */
+export const SmoothCurveIcon = () => (
+    <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
+        <path
+            d="M3 17 C 5 15, 6 19, 8 16 S 10 13, 12 14 S 15 9, 17 10"
+            className="fill-none stroke-current opacity-40"
+            strokeWidth={1.5}
+            strokeLinecap="round"
+        />
+        <path
+            d="M3 20 C 9 20, 15 14, 21 5"
+            className="fill-none stroke-current"
+            strokeWidth={2}
+            strokeLinecap="round"
+        />
+    </svg>
+);
+
+/** Width (px) of a line of handwriting; measured with a canvas, estimated where that is unavailable. */
+let measureContext: CanvasRenderingContext2D | null | undefined;
+const handwritingWidth = (line: string) => {
+    if (measureContext === undefined) measureContext = document.createElement('canvas').getContext('2d');
+    if (!measureContext) return line.length * NOTE_FONT_PX * 0.38;
+    measureContext.font = `${NOTE_FONT_PX}px 'Caveat Variable', cursive`;
+    return measureContext.measureText(line).width;
+};
+
+const NOTE_TEXT_CLASS: Record<NoteColor, string> = {
+    pencil: 'text-foreground/85',
+    teal: 'text-[#0d9488] dark:text-[#2dd4bf]',
+    blue: 'text-[#0284c7] dark:text-[#38bdf8]',
+    red: 'text-destructive',
+};
 
 /** Drag-and-drop type for furniture dragged in from the library. */
 export const FURNITURE_DRAG_TYPE = 'application/x-interior-planner-furniture';
@@ -87,6 +132,8 @@ type Drag =
     | { kind: 'stair'; id: string; startWorld: Point; original: FloorPlan }
     | { kind: 'furniture'; id: string; grab: Point; original: FloorPlan }
     | { kind: 'rotateFurniture'; id: string; original: FloorPlan }
+    | { kind: 'newNote'; points: Point[]; lastScreen: Point }
+    | { kind: 'note'; id: string; startWorld: Point; original: FloorPlan }
     | { kind: 'newStair'; from: Point };
 
 /** Walls being drawn: `origin` is the chain's first corner (clicking it again closes the room). */
@@ -107,6 +154,12 @@ const MIN_STAIR_DRAG = 30;
 const ROTATE_HANDLE_PX = 22;
 /** Rotation steps (degrees) while dragging the rotation handle with snapping on. */
 const ROTATE_STEP = 15;
+/** Notes: handwriting size and line height (px), and how close (px) a click must be to pick one. */
+const NOTE_FONT_PX = 22;
+const NOTE_LINE_PX = 22;
+const NOTE_HIT_PX = 8;
+/** A note stroke shorter than this (px) is a click: a note with text only. */
+const NOTE_MIN_STROKE_PX = 12;
 
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
 
@@ -141,6 +194,9 @@ export const FloorPlanCanvas = ({
     rotation,
     placing,
     onPlaced,
+    noteColor,
+    smoothNotes,
+    onSmoothNotesChange,
 }: {
     plan: FloorPlan;
     onCommit: (plan: FloorPlan) => void;
@@ -162,6 +218,11 @@ export const FloorPlanCanvas = ({
     placing: string | null;
     /** An item was placed; `more` when the user wants to place another (Shift-click). */
     onPlaced: (id: string, more: boolean) => void;
+    /** Colour for new notes. */
+    noteColor: NoteColor;
+    /** Whether new notes start with a smoothed curve; the last choice made while writing one. */
+    smoothNotes: boolean;
+    onSmoothNotesChange: (smooth: boolean) => void;
 }) => {
     const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -182,6 +243,9 @@ export const FloorPlanCanvas = ({
     const [furniturePreview, setFurniturePreview] = useState<FurnitureItem | null>(null);
     /** Turn (R) of free-standing items being placed, kept between placements so chairs all face one way. */
     const [placeAngle, setPlaceAngle] = useState(0);
+    const [noteDraft, setNoteDraft] = useState<Point[] | null>(null);
+    /** The note whose text is being typed; a new one is only committed once its text is done. */
+    const [editing, setEditing] = useState<{ note: Note; isNew: boolean; text: string } | null>(null);
 
     const walls = plan.walls;
 
@@ -380,6 +444,15 @@ export const FloorPlanCanvas = ({
 
     const hitAt = (world: Point): Selection => {
         const tol = SNAP_PX / 2 / v.s;
+        // Notes lie on top of everything.
+        const screen = toScreen(world);
+        const note = [...plan.notes].reverse().find((n) => {
+            const layout = noteLayout(n);
+            const b = layout.textBox;
+            const inText = b && screen.x >= b.x && screen.x <= b.x + b.w && screen.y >= b.y && screen.y <= b.y + b.h;
+            return inText || (n.points.length > 1 && distToPolyline(screen, layout.screen) <= NOTE_HIT_PX);
+        });
+        if (note) return { kind: 'note', id: note.id };
         const opening = hitOpening(world, plan, tol);
         if (opening) return { kind: 'opening', id: opening.id };
         const wall = hitWall(world, walls, tol);
@@ -466,6 +539,14 @@ export const FloorPlanCanvas = ({
             return;
         }
 
+        if (tool === 'note') {
+            if (editing) return; // the click blurs the text box, which finishes it
+            dragRef.current = { kind: 'newNote', points: [world], lastScreen: screen };
+            setNoteDraft([world]);
+            capture();
+            return;
+        }
+
         // Select tool: the rotation handle of the selected item first.
         const selectedItem =
             selection?.kind === 'furniture' ? plan.furniture.find((f) => f.id === selection.id) : undefined;
@@ -506,6 +587,8 @@ export const FloorPlanCanvas = ({
             };
         } else if (hit.kind === 'opening') {
             dragRef.current = { kind: 'opening', id: hit.id, original: plan };
+        } else if (hit.kind === 'note') {
+            dragRef.current = { kind: 'note', id: hit.id, startWorld: world, original: plan };
         } else if (hit.kind === 'furniture') {
             const item = plan.furniture.find((f) => f.id === hit.id);
             if (!item) return;
@@ -593,6 +676,24 @@ export const FloorPlanCanvas = ({
                 });
                 return;
             }
+            case 'newNote': {
+                // Sample the stroke every few pixels.
+                if (dist(screen, drag.lastScreen) < 3) return;
+                drag.points.push(world);
+                drag.lastScreen = screen;
+                setNoteDraft([...drag.points]);
+                return;
+            }
+            case 'note': {
+                const delta = sub(world, drag.startWorld);
+                setDragPlan({
+                    ...drag.original,
+                    notes: drag.original.notes.map((n) =>
+                        n.id === drag.id ? { ...n, points: n.points.map((p) => add(p, delta)) } : n,
+                    ),
+                });
+                return;
+            }
             case 'rotateFurniture': {
                 const item = drag.original.furniture.find((f) => f.id === drag.id);
                 if (!item) return;
@@ -620,6 +721,18 @@ export const FloorPlanCanvas = ({
         if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
         setPanning(false);
 
+        if (drag?.kind === 'newNote') {
+            const start = drag.points[0];
+            const long = drag.points.some((p) => dist(toScreen(p), toScreen(start)) >= NOTE_MIN_STROKE_PX);
+            const points = long ? simplify(drag.points, 1.5 / v.s) : [start];
+            setNoteDraft(null);
+            setEditing({
+                note: { id: newId(), points, text: '', color: noteColor, smooth: smoothNotes },
+                isNew: true,
+                text: '',
+            });
+            return;
+        }
         if (drag?.kind === 'newStair') {
             const big = stairDraft && stairDraft.width >= MIN_STAIR_DRAG && stairDraft.length >= MIN_STAIR_DRAG;
             const stair: Stair = big
@@ -833,6 +946,135 @@ export const FloorPlanCanvas = ({
         );
     };
 
+    /** Where a note's stroke, arrowhead and text go on screen. */
+    function noteLayout(n: Note, text = n.text) {
+        // Bézier curves survive the (affine) world-to-screen mapping, so fit once and map the controls.
+        const curve = n.smooth ? fitCubic(n.points) : null;
+        const pts = (curve ? sampleCubic(curve) : n.points).map(toScreen);
+        const end = pts[pts.length - 1];
+        const lines = text.split('\n');
+        let arrow: Point[] | null = null;
+        if (pts.length > 1) {
+            const tip = pts[0];
+            const dir = endDirection(pts, 'start', 16);
+            const wing = (deg: number) => {
+                const r = (deg * Math.PI) / 180;
+                const back = { x: -dir.x, y: -dir.y };
+                const rot = {
+                    x: back.x * Math.cos(r) - back.y * Math.sin(r),
+                    y: back.x * Math.sin(r) + back.y * Math.cos(r),
+                };
+                return { x: tip.x + rot.x * 13, y: tip.y + rot.y * 13 };
+            };
+            arrow = [wing(-30), tip, wing(26)];
+        }
+        // Text continues the way the line was heading at its end: beside it, or above or below.
+        const out = pts.length > 1 ? endDirection(pts, 'end', 16) : { x: 1, y: 0 };
+        const height = lines.length * NOTE_LINE_PX;
+        const width = Math.max(...lines.map(handwritingWidth));
+        let anchor: 'start' | 'middle' | 'end';
+        let x: number;
+        let top: number;
+        if (pts.length === 1 || Math.abs(out.x) >= Math.abs(out.y) * 0.6) {
+            anchor = out.x >= 0 ? 'start' : 'end';
+            x = end.x + (pts.length === 1 ? 0 : out.x >= 0 ? 8 : -8);
+            top = end.y - height / 2;
+        } else {
+            anchor = 'middle';
+            x = end.x;
+            top = out.y > 0 ? end.y + 6 : end.y - 6 - height;
+        }
+        const left = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2;
+        return {
+            screen: pts,
+            path: curve ? cubicPath(curve.map(toScreen) as typeof curve) : smoothPath(pts),
+            arrow,
+            lines,
+            anchor,
+            x,
+            top,
+            textBox: text.trim() ? { x: left - 4, y: top - 2, w: width + 8, h: height + 4 } : null,
+        };
+    }
+
+    const renderNote = (n: Note, state: 'normal' | 'selected' | 'hover' | 'editing') => {
+        const layout = noteLayout(n);
+        const highlight = state === 'selected' || state === 'hover';
+        return (
+            <g key={n.id} className={NOTE_COLOR_CLASS[n.color]}>
+                {highlight && n.points.length > 1 && (
+                    <path
+                        d={layout.path}
+                        className={cn(
+                            'fill-none',
+                            state === 'selected' ? 'stroke-[#2dd4bf]/35' : 'stroke-foreground/10',
+                        )}
+                        strokeWidth={10}
+                        strokeLinecap="round"
+                    />
+                )}
+                {highlight && layout.textBox && (
+                    <rect
+                        x={layout.textBox.x}
+                        y={layout.textBox.y}
+                        width={layout.textBox.w}
+                        height={layout.textBox.h}
+                        rx={6}
+                        className={cn('stroke-none', state === 'selected' ? 'fill-[#2dd4bf]/20' : 'fill-foreground/5')}
+                    />
+                )}
+                {n.points.length > 1 && (
+                    <g filter="url(#pencil)" className="fill-none" strokeLinecap="round" strokeLinejoin="round">
+                        <path d={layout.path} strokeWidth={2.2} opacity={0.9} />
+                        {/* A second, fainter pass makes it look sketched rather than plotted. */}
+                        <path d={layout.path} strokeWidth={0.9} opacity={0.45} transform="translate(0.8 0.6)" />
+                        {layout.arrow && <polyline points={pointsAttr(layout.arrow, (p) => p)} strokeWidth={2.2} />}
+                    </g>
+                )}
+                {state !== 'editing' && (
+                    <text
+                        x={layout.x}
+                        y={layout.top + NOTE_LINE_PX / 2}
+                        textAnchor={layout.anchor}
+                        dominantBaseline="central"
+                        className="stroke-background font-hand [paint-order:stroke]"
+                        style={{ fontSize: NOTE_FONT_PX }}
+                        strokeWidth={4}
+                        strokeLinejoin="round"
+                    >
+                        {layout.lines.map((line, i) => (
+                            <tspan key={i} x={layout.x} dy={i === 0 ? 0 : NOTE_LINE_PX}>
+                                {line || ' '}
+                            </tspan>
+                        ))}
+                    </text>
+                )}
+            </g>
+        );
+    };
+
+    /** Finish typing: a new note is committed with its text, an existing one gets the new text. */
+    const finishEditing = (keep: boolean) => {
+        if (!editing) return;
+        const text = keep ? editing.text.trim() : editing.note.text;
+        setEditing(null);
+        const note = { ...editing.note, text };
+        if (editing.isNew) {
+            // A click without a line and without text leaves nothing behind.
+            if (note.points.length === 1 && !text) return;
+            onCommit({ ...plan, notes: [...plan.notes, note] });
+            return;
+        }
+        const original = plan.notes.find((x) => x.id === note.id);
+        if (!keep || !original || (text === original.text && note.smooth === original.smooth)) return;
+        if (note.points.length === 1 && !text) {
+            onCommit({ ...plan, notes: plan.notes.filter((x) => x.id !== note.id) });
+            onSelect(null);
+            return;
+        }
+        onCommit({ ...plan, notes: plan.notes.map((x) => (x.id === note.id ? note : x)) });
+    };
+
     const renderFurniture = (item: FurnitureItem, state: 'normal' | 'selected' | 'hover' | 'preview') => {
         const c = toScreen(item);
         const stroke =
@@ -873,6 +1115,8 @@ export const FloorPlanCanvas = ({
                 return t.editor.hintStairs;
             case 'furniture':
                 return t.furniture.hintPlace;
+            case 'note':
+                return t.notes.hint;
             case 'pan':
                 return t.editor.hintPan;
             default:
@@ -888,19 +1132,22 @@ export const FloorPlanCanvas = ({
             ? 'cursor-crosshair'
             : tool === 'furniture'
               ? 'cursor-copy'
-              : tool === 'door' || tool === 'window'
-                ? openingPreview && !openingPreview.valid
-                    ? 'cursor-not-allowed'
-                    : openingPreview
-                      ? 'cursor-copy'
-                      : 'cursor-crosshair'
-                : hover
-                  ? 'cursor-move'
-                  : 'cursor-default';
+              : tool === 'note'
+                ? 'cursor-crosshair'
+                : tool === 'door' || tool === 'window'
+                  ? openingPreview && !openingPreview.valid
+                      ? 'cursor-not-allowed'
+                      : openingPreview
+                        ? 'cursor-copy'
+                        : 'cursor-crosshair'
+                  : hover
+                    ? 'cursor-move'
+                    : 'cursor-default';
 
     const center = { x: size.w / 2, y: size.h / 2 };
     const selectedShownWall = selection?.kind === 'wall' ? wallById.get(selection.id) : undefined;
-    const isEmpty = plan.walls.length === 0 && plan.stairs.length === 0 && plan.furniture.length === 0;
+    const isEmpty =
+        plan.walls.length === 0 && plan.stairs.length === 0 && plan.furniture.length === 0 && plan.notes.length === 0;
 
     // Furniture dragged in from the library: preview while over the canvas, place on drop.
     const draggingFurniture = (e: React.DragEvent) => !!placing && e.dataTransfer.types.includes(FURNITURE_DRAG_TYPE);
@@ -940,7 +1187,13 @@ export const FloorPlanCanvas = ({
                     setOpeningPreview(null);
                     if (tool === 'furniture') setFurniturePreview(null);
                 }}
-                onDoubleClick={() => finishDraft()}
+                onDoubleClick={(e) => {
+                    finishDraft();
+                    if (tool !== 'select') return;
+                    const hit = hitAt(toWorld(screenPoint(e)));
+                    const note = hit?.kind === 'note' ? plan.notes.find((n) => n.id === hit.id) : undefined;
+                    if (note) setEditing({ note, isNew: false, text: note.text });
+                }}
                 onContextMenu={(e) => e.preventDefault()}
             >
                 <g>
@@ -1066,6 +1319,36 @@ export const FloorPlanCanvas = ({
                     </g>
                 )}
 
+                {/* Notes, on top of everything they point at */}
+                <defs>
+                    {/* Roughens strokes like graphite on paper. */}
+                    <filter id="pencil" filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+                        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="3" result="grain" />
+                        <feDisplacementMap in="SourceGraphic" in2="grain" scale="2.2" />
+                    </filter>
+                </defs>
+                <g>
+                    {shown.notes.map((n) =>
+                        editing && !editing.isNew && editing.note.id === n.id
+                            ? renderNote(editing.note, 'editing')
+                            : renderNote(
+                                  n,
+                                  isSelected('note', n.id) ? 'selected' : isHovered('note', n.id) ? 'hover' : 'normal',
+                              ),
+                    )}
+                    {editing?.isNew && renderNote(editing.note, 'editing')}
+                    {noteDraft && noteDraft.length > 1 && (
+                        <path
+                            d={smoothPath(noteDraft.map(toScreen))}
+                            filter="url(#pencil)"
+                            className={cn('fill-none', NOTE_COLOR_CLASS[noteColor])}
+                            strokeWidth={2.2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        />
+                    )}
+                </g>
+
                 {/* Rotation handle of the selected item */}
                 {tool === 'select' &&
                     selectedShownItem &&
@@ -1122,8 +1405,67 @@ export const FloorPlanCanvas = ({
                 )}
             </svg>
 
+            {/* Text box for the note being written, where its text will appear */}
+            {editing &&
+                (() => {
+                    const layout = noteLayout(editing.note, editing.text || ' ');
+                    const shift = layout.anchor === 'start' ? '0' : layout.anchor === 'end' ? '-100%' : '-50%';
+                    return (
+                        <div
+                            className="absolute flex flex-col items-start gap-1"
+                            style={{ left: layout.x, top: layout.top - 3, transform: `translateX(${shift})` }}
+                        >
+                            <textarea
+                                autoFocus
+                                value={editing.text}
+                                placeholder={t.notes.placeholder}
+                                aria-label={t.notes.text}
+                                rows={Math.max(1, editing.text.split('\n').length)}
+                                onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                                onBlur={() => finishEditing(true)}
+                                onKeyDown={(e) => {
+                                    e.stopPropagation();
+                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                        e.preventDefault();
+                                        finishEditing(true);
+                                    }
+                                    if (e.key === 'Escape') finishEditing(false);
+                                }}
+                                className={cn(
+                                    'resize-none overflow-hidden rounded-lg border border-[#2dd4bf] bg-background/90 px-1.5 font-hand leading-[22px] shadow-sm outline-none',
+                                    NOTE_TEXT_CLASS[editing.note.color],
+                                )}
+                                style={
+                                    {
+                                        fontSize: NOTE_FONT_PX,
+                                        minWidth: '12rem',
+                                        fieldSizing: 'content',
+                                    } as React.CSSProperties
+                                }
+                            />
+                            {editing.note.points.length > 2 && (
+                                <Toggle
+                                    size="sm"
+                                    variant="outline"
+                                    pressed={editing.note.smooth}
+                                    // Keep the text box focused: losing focus would finish the note.
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onPressedChange={(smooth) => {
+                                        setEditing({ ...editing, note: { ...editing.note, smooth } });
+                                        onSmoothNotesChange(smooth);
+                                    }}
+                                    className="h-7 bg-background/90 px-2.5 text-xs shadow-sm aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                                >
+                                    <SmoothCurveIcon />
+                                    {t.notes.smooth}
+                                </Toggle>
+                            )}
+                        </div>
+                    );
+                })()}
+
             {/* Empty state */}
-            {isEmpty && !draft && !stairDraft && (
+            {isEmpty && !draft && !stairDraft && !editing && !noteDraft && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
                     <div className="max-w-sm rounded-2xl border border-border bg-background/90 p-5 text-center shadow-sm backdrop-blur-sm">
                         <h2 className="mb-1 text-base font-semibold text-foreground">{t.editor.emptyTitle}</h2>

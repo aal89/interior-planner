@@ -12,6 +12,7 @@ import {
     Redo02Icon,
     StairsIcon,
     ArmchairIcon,
+    PencilEdit02Icon,
     RotateLeft01Icon,
     RotateRight01Icon,
     Undo02Icon,
@@ -25,6 +26,8 @@ import { FloorPlanImportDialog } from '@/components/FloorPlanImportDialog';
 import {
     CmField,
     FurnitureInspector,
+    NoteColorPicker,
+    NoteInspector,
     OpeningInspector,
     StairInspector,
     WallInspector,
@@ -52,6 +55,8 @@ import {
     MIN_OPENING_WIDTH,
     MIN_WALL_THICKNESS,
     newId,
+    type Note,
+    type NoteColor,
     type Opening,
     openingOverlaps,
     type Stair,
@@ -74,6 +79,7 @@ const TOOL_SHORTCUTS: Record<string, Tool> = {
     d: 'door',
     f: 'window',
     s: 'stairs',
+    n: 'note',
     h: 'pan',
 };
 
@@ -111,6 +117,8 @@ export const FloorPlanEditor = () => {
     const [libraryOpen, setLibraryOpen] = useState(false);
     /** Catalogue type being placed with the furniture tool or dragged in from the library. */
     const [placing, setPlacing] = useState<string | null>(null);
+    const [noteColor, setNoteColor] = useState<NoteColor>('pencil');
+    const [smoothNotes, setSmoothNotes] = useState(false);
 
     const walls = plan.walls;
     const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
@@ -119,7 +127,9 @@ export const FloorPlanEditor = () => {
     const selectedStair = selection?.kind === 'stair' ? plan.stairs.find((s) => s.id === selection.id) : undefined;
     const selectedItem =
         selection?.kind === 'furniture' ? plan.furniture.find((f) => f.id === selection.id) : undefined;
-    const isEmpty = walls.length === 0 && plan.stairs.length === 0 && plan.furniture.length === 0;
+    const selectedNote = selection?.kind === 'note' ? plan.notes.find((n) => n.id === selection.id) : undefined;
+    const isEmpty =
+        walls.length === 0 && plan.stairs.length === 0 && plan.furniture.length === 0 && plan.notes.length === 0;
 
     const commitWalls = (next: Wall[]) => commit({ ...plan, walls: next });
 
@@ -131,6 +141,7 @@ export const FloorPlanEditor = () => {
         if (selection.kind === 'stair') commit({ ...plan, stairs: plan.stairs.filter((s) => s.id !== selection.id) });
         if (selection.kind === 'furniture')
             commit({ ...plan, furniture: plan.furniture.filter((f) => f.id !== selection.id) });
+        if (selection.kind === 'note') commit({ ...plan, notes: plan.notes.filter((n) => n.id !== selection.id) });
         setSelection(null);
     };
 
@@ -187,6 +198,18 @@ export const FloorPlanEditor = () => {
 
     const updateItem = (item: FurnitureItem, patch: Partial<FurnitureItem>) =>
         commit({ ...plan, furniture: plan.furniture.map((f) => (f.id === item.id ? { ...f, ...patch } : f)) });
+
+    const updateNote = (note: Note, patch: Partial<Note>) => {
+        const next = { ...note, ...patch };
+        // A note without a line is only its text: clearing the text removes it.
+        if (next.points.length === 1 && !next.text) {
+            deleteSelected();
+            return;
+        }
+        if (patch.color) setNoteColor(patch.color);
+        if (patch.smooth !== undefined) setSmoothNotes(patch.smooth);
+        commit({ ...plan, notes: plan.notes.map((n) => (n.id === note.id ? next : n)) });
+    };
 
     const duplicateItem = (item: FurnitureItem) => {
         const copy = { ...item, id: newId(), x: item.x + 20, y: item.y + 20 };
@@ -255,6 +278,7 @@ export const FloorPlanEditor = () => {
         { value: 'door', label: t.editor.toolDoor, icon: DoorOpenIcon },
         { value: 'window', label: t.editor.toolWindow, icon: GridViewIcon },
         { value: 'stairs', label: t.editor.toolStairs, icon: StairsIcon },
+        { value: 'note', label: t.notes.tool, icon: PencilEdit02Icon },
         { value: 'pan', label: t.editor.toolPan, icon: HandGrabIcon },
     ];
     const shortcutOf = (tool: Tool) =>
@@ -334,6 +358,8 @@ export const FloorPlanEditor = () => {
                         className="flex shrink-0 items-center gap-2 [&>div]:w-20 [&>label]:mb-0 [&>label]:whitespace-nowrap"
                     />
                 )}
+
+                {tool === 'note' && <NoteColorPicker value={noteColor} onChange={setNoteColor} className="shrink-0" />}
 
                 <Tooltip>
                     <TooltipTrigger
@@ -455,6 +481,9 @@ export const FloorPlanEditor = () => {
                         rotation={rotation}
                         placing={placing}
                         onPlaced={placedFurniture}
+                        noteColor={noteColor}
+                        smoothNotes={smoothNotes}
+                        onSmoothNotesChange={setSmoothNotes}
                     />
                     {tool === 'select' && selectedWall && (
                         <WallInspector
@@ -479,6 +508,14 @@ export const FloorPlanEditor = () => {
                         <StairInspector
                             stair={selectedStair}
                             onChange={(patch) => updateStair(selectedStair, patch)}
+                            onDelete={deleteSelected}
+                            onClose={() => setSelection(null)}
+                        />
+                    )}
+                    {tool === 'select' && selectedNote && (
+                        <NoteInspector
+                            note={selectedNote}
+                            onChange={(patch) => updateNote(selectedNote, patch)}
                             onDelete={deleteSelected}
                             onClose={() => setSelection(null)}
                         />

@@ -72,17 +72,36 @@ export type FurnitureItem = {
     angle: number;
 };
 
+export const NOTE_COLORS = ['pencil', 'teal', 'blue', 'red'] as const;
+export type NoteColor = (typeof NOTE_COLORS)[number];
+
+/**
+ * A hand-drawn pointer with a remark, for showing a customer what they are looking at. The line
+ * starts at the thing pointed at (where the arrowhead goes) and the text sits at its last point.
+ * A note with a single point is just text.
+ */
+export type Note = {
+    id: string;
+    /** The stroke as drawn, simplified; drawn smoothed. */
+    points: Point[];
+    text: string;
+    color: NoteColor;
+    /** Draw the stroke as one clean curve through its general shape instead of as drawn. */
+    smooth: boolean;
+};
+
 export type FloorPlan = {
     version: 1;
     walls: Wall[];
     openings: Opening[];
     stairs: Stair[];
     furniture: FurnitureItem[];
+    notes: Note[];
 };
 
 export type WallEnd = 'a' | 'b';
 
-export const EMPTY_PLAN: FloorPlan = { version: 1, walls: [], openings: [], stairs: [], furniture: [] };
+export const EMPTY_PLAN: FloorPlan = { version: 1, walls: [], openings: [], stairs: [], furniture: [], notes: [] };
 
 export const DEFAULT_WALL_THICKNESS = 10;
 export const MIN_WALL_THICKNESS = 1;
@@ -328,6 +347,7 @@ export const planBounds = (plan: FloorPlan): { min: Point; max: Point } | null =
     for (const w of plan.walls) points.push({ p: w.a, pad: w.thickness }, { p: w.b, pad: w.thickness });
     for (const st of plan.stairs) for (const p of stairCorners(st)) points.push({ p, pad: 0 });
     for (const f of plan.furniture) for (const p of furnitureCorners(f)) points.push({ p, pad: 0 });
+    for (const n of plan.notes) for (const p of n.points) points.push({ p, pad: 0 });
     if (points.length === 0) return null;
     const min = { x: Infinity, y: Infinity };
     const max = { x: -Infinity, y: -Infinity };
@@ -761,6 +781,7 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             openings?: unknown;
             stairs?: unknown;
             furniture?: unknown;
+            notes?: unknown;
         };
         if (data.version !== 1 || !Array.isArray(data.walls)) return EMPTY_PLAN;
         const walls = data.walls.filter(
@@ -811,7 +832,22 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                 (f.width as number) > 0 &&
                 (f.depth as number) > 0,
         );
-        return withoutOrphans({ version: 1, walls, openings, stairs, furniture });
+        const notes = (Array.isArray(data.notes) ? data.notes : [])
+            .filter(
+                (n): n is Note =>
+                    isObject(n) &&
+                    typeof n.id === 'string' &&
+                    Array.isArray(n.points) &&
+                    n.points.length > 0 &&
+                    n.points.every(isPoint) &&
+                    typeof n.text === 'string',
+            )
+            .map((n) => ({
+                ...n,
+                color: (NOTE_COLORS as readonly unknown[]).includes(n.color) ? n.color : 'pencil',
+                smooth: n.smooth === true,
+            }));
+        return withoutOrphans({ version: 1, walls, openings, stairs, furniture, notes });
     } catch {
         return EMPTY_PLAN;
     }

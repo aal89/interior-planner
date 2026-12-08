@@ -11,7 +11,9 @@ import { useState } from 'react';
 
 import { furnitureName } from '@/components/FurnitureLibrary';
 import { Button } from '@/components/ui/button';
+import { NOTE_COLOR_CLASS, SmoothCurveIcon } from '@/components/FloorPlanCanvas';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
 import {
@@ -19,12 +21,16 @@ import {
     MAX_WALL_THICKNESS,
     MIN_OPENING_WIDTH,
     MIN_WALL_THICKNESS,
+    NOTE_COLORS,
+    type Note,
+    type NoteColor,
     type Opening,
     type Stair,
     type StairTurn,
     type Wall,
     wallLength,
 } from '@/lib/floor-plan';
+import { cn } from '@/lib/utils';
 
 /** A numeric input that commits on blur or Enter and reverts on Escape or invalid input. */
 export const CmField = ({
@@ -367,6 +373,96 @@ export const FurnitureInspector = ({
                 onClick={() => onChange({ angle: (Math.round(item.angle) + 90) % 360 })}
             />
             <ActionButton icon={Copy01Icon} label={t.furniture.duplicate} onClick={onDuplicate} />
+        </Panel>
+    );
+};
+
+/** Pencil colour swatches, for new notes (toolbar) or the selected one. */
+export const NoteColorPicker = ({
+    value,
+    onChange,
+    className,
+}: {
+    value: NoteColor;
+    onChange: (color: NoteColor) => void;
+    className?: string;
+}) => {
+    const { t } = useLanguage();
+    return (
+        <div className={cn('flex items-center gap-1', className)} role="group" aria-label={t.notes.color}>
+            {NOTE_COLORS.map((c) => (
+                <Toggle
+                    key={c}
+                    size="sm"
+                    pressed={value === c}
+                    onPressedChange={() => onChange(c)}
+                    aria-label={t.notes.colors[c]}
+                    title={t.notes.colors[c]}
+                    className="size-7 min-w-0 p-0 aria-pressed:bg-[#2dd4bf]/15"
+                >
+                    <svg viewBox="0 0 20 20" className="size-5" aria-hidden="true">
+                        <path
+                            d="M3 14 C 7 4, 12 18, 17 6"
+                            className={cn('fill-none', NOTE_COLOR_CLASS[c])}
+                            strokeWidth={2.5}
+                            strokeLinecap="round"
+                        />
+                    </svg>
+                </Toggle>
+            ))}
+        </div>
+    );
+};
+
+export const NoteInspector = ({
+    note,
+    onChange,
+    onDelete,
+    onClose,
+}: {
+    note: Note;
+    onChange: (patch: Partial<Note>) => void;
+    onDelete: () => void;
+    onClose: () => void;
+}) => {
+    const { t } = useLanguage();
+    const [text, setText] = useState(note.text);
+    const [prev, setPrev] = useState(note.text);
+    if (note.text !== prev) {
+        setPrev(note.text);
+        setText(note.text);
+    }
+    return (
+        <Panel title={t.notes.note} onClose={onClose} onDelete={onDelete}>
+            <div>
+                <label htmlFor="note-text" className="mb-1 block text-xs text-muted-foreground">
+                    {t.notes.text}
+                </label>
+                <Textarea
+                    id="note-text"
+                    value={text}
+                    rows={3}
+                    onChange={(e) => setText(e.target.value)}
+                    onBlur={() => text !== note.text && onChange({ text: text.trim() })}
+                    className="font-hand text-xl md:text-xl"
+                />
+            </div>
+            <div>
+                <span className="mb-1 block text-xs text-muted-foreground">{t.notes.color}</span>
+                <NoteColorPicker value={note.color} onChange={(color) => onChange({ color })} />
+            </div>
+            {note.points.length > 2 && (
+                <Toggle
+                    size="sm"
+                    variant="outline"
+                    pressed={note.smooth}
+                    onPressedChange={(smooth) => onChange({ smooth })}
+                    className="justify-start aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                >
+                    <SmoothCurveIcon />
+                    {t.notes.smooth}
+                </Toggle>
+            )}
         </Panel>
     );
 };

@@ -34,6 +34,7 @@ import {
     DEFAULT_WINDOW_WIDTH,
     EMPTY_PLAN,
     endpointsAt,
+    innerLength,
     type FloorPlan,
     MAX_WALL_THICKNESS,
     MIN_OPENING_WIDTH,
@@ -47,6 +48,7 @@ import {
     sub,
     type Wall,
     wallLength,
+    wallMeasurements,
 } from '@/lib/floor-plan';
 
 const isTypingTarget = (target: EventTarget | null) =>
@@ -129,10 +131,15 @@ export const FloorPlanEditor = () => {
         toast.success(t.importer.imported);
     };
 
-    const setLength = (wall: Wall, cm: number) => {
-        // Keep `a` fixed and slide `b` (and anything joined to it) along the wall's direction.
+    const { labelled } = wallMeasurements(walls);
+
+    const setInnerLength = (wall: Wall, cm: number) => {
+        // The inner length changes by as much as the centre-line: keep `a` fixed and slide `b` (and
+        // anything joined to it) along the wall's direction.
+        const centre = wallLength(wall) + cm - innerLength(wall, labelled);
+        if (centre <= 0) return;
         const dir = scale(sub(wall.b, wall.a), 1 / wallLength(wall));
-        commitWalls(setEndpoints(walls, endpointsAt(walls, wall.b), add(wall.a, scale(dir, cm))));
+        commitWalls(setEndpoints(walls, endpointsAt(walls, wall.b), add(wall.a, scale(dir, centre))));
     };
 
     const setWallThickness = (wall: Wall, cm: number) =>
@@ -150,9 +157,10 @@ export const FloorPlanEditor = () => {
     };
 
     const updateStair = (stair: Stair, patch: Partial<Stair>) => {
-        // A new run length implies a new step count, unless the user is setting the steps themselves.
-        const steps = patch.length !== undefined && patch.steps === undefined ? stepsFor(patch.length) : stair.steps;
-        const next = { ...stair, steps, ...patch };
+        // A new size or turn implies a new step count, unless the user is setting the steps themselves.
+        const next = { ...stair, ...patch };
+        const reshaped = ['length', 'width', 'bottomTurn', 'topTurn'].some((k) => k in patch);
+        if (reshaped && patch.steps === undefined) next.steps = stepsFor(next);
         commit({ ...plan, stairs: plan.stairs.map((s) => (s.id === stair.id ? next : s)) });
     };
 
@@ -356,7 +364,8 @@ export const FloorPlanEditor = () => {
                 {tool === 'select' && selectedWall && (
                     <WallInspector
                         wall={selectedWall}
-                        onLengthChange={(cm) => setLength(selectedWall, cm)}
+                        innerLength={innerLength(selectedWall, labelled)}
+                        onLengthChange={(cm) => setInnerLength(selectedWall, cm)}
                         onThicknessChange={(cm) => setWallThickness(selectedWall, cm)}
                         onDelete={deleteSelected}
                         onClose={() => setSelection(null)}

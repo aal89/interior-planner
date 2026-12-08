@@ -37,12 +37,12 @@ import {
     snapToGrid,
     stairCorners,
     stairFromDrag,
-    stairLines,
+    stairGeometry,
     stepsFor,
     sub,
     type Wall,
     type WallEnd,
-    wallLength,
+    wallMeasurements,
     wallPieces,
     wallPolygons,
 } from '@/lib/floor-plan';
@@ -474,7 +474,14 @@ export const FloorPlanCanvas = ({
                       width: DEFAULT_STAIR_WIDTH,
                       length: DEFAULT_STAIR_LENGTH,
                       angle: 270,
-                      steps: stepsFor(DEFAULT_STAIR_LENGTH),
+                      steps: stepsFor({
+                          length: DEFAULT_STAIR_LENGTH,
+                          width: DEFAULT_STAIR_WIDTH,
+                          bottomTurn: 'none',
+                          topTurn: 'none',
+                      }),
+                      bottomTurn: 'none',
+                      topTurn: 'none',
                   };
             onCommit({ ...plan, stairs: [...plan.stairs, stair] });
             setStairDraft(null);
@@ -535,13 +542,17 @@ export const FloorPlanCanvas = ({
     };
 
     const labels: { key: string; x: number; y: number; angle: number; text: string; strong: boolean }[] = [];
-    for (const w of [...shown.walls, ...(previewWall ? [previewWall] : [])]) {
-        const len = wallLength(w);
-        if (len * v.s < 48) continue;
+    // Inner lengths, one per visible stretch of wall face, written just inside the room.
+    const { labelled } = wallMeasurements([...shown.walls, ...(previewWall ? [previewWall] : [])]);
+    for (const run of labelled) {
+        if (run.length * v.s < 40) continue;
+        const label = segmentLabel(run.a, run.b, 0, formatLength(run.length));
         labels.push({
-            key: w.id,
-            ...segmentLabel(w.a, w.b, (w.thickness / 2) * v.s + 10, formatLength(len)),
-            strong: w.id === previewWall?.id || isSelected('wall', w.id),
+            key: `${run.wallId}-${run.side}-${run.a.x.toFixed(1)}-${run.a.y.toFixed(1)}`,
+            ...label,
+            x: label.x + run.outward.x * 9,
+            y: label.y + run.outward.y * 9,
+            strong: run.wallId === previewWall?.id || isSelected('wall', run.wallId),
         });
     }
     const labelledOpenings = [
@@ -626,9 +637,8 @@ export const FloorPlanCanvas = ({
     };
 
     const renderStair = (s: Stair, state: 'normal' | 'selected' | 'hover' | 'preview') => {
-        const { treads, arrow, arrowHead } = stairLines(s);
-        const from = toScreen(arrow.from);
-        const to = toScreen(arrow.to);
+        const { treads, walk, arrowHead } = stairGeometry(s);
+        const from = toScreen(walk[0]);
         const stroke =
             state === 'selected'
                 ? ACCENT
@@ -650,7 +660,7 @@ export const FloorPlanCanvas = ({
                     return <line key={i} x1={sa.x} y1={sa.y} x2={sb.x} y2={sb.y} strokeWidth={1} opacity={0.6} />;
                 })}
                 <circle cx={from.x} cy={from.y} r={3} className="fill-current" />
-                <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} strokeWidth={1.25} />
+                <polyline points={pointsAttr(walk, toScreen)} className="fill-none" strokeWidth={1.25} />
                 <polyline points={pointsAttr(arrowHead, toScreen)} className="fill-none" strokeWidth={1.25} />
             </g>
         );

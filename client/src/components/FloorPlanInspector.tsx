@@ -10,6 +10,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
 import {
     MAX_WALL_THICKNESS,
@@ -17,6 +18,7 @@ import {
     MIN_WALL_THICKNESS,
     type Opening,
     type Stair,
+    type StairTurn,
     type Wall,
     wallLength,
 } from '@/lib/floor-plan';
@@ -132,12 +134,15 @@ const ActionButton = ({ icon, label, onClick }: { icon: typeof Delete02Icon; lab
 
 export const WallInspector = ({
     wall,
+    innerLength,
     onLengthChange,
     onThicknessChange,
     onDelete,
     onClose,
 }: {
     wall: Wall;
+    /** Measured along the inside face; editing it moves the wall's `b` end. */
+    innerLength: number;
     onLengthChange: (cm: number) => void;
     onThicknessChange: (cm: number) => void;
     onDelete: () => void;
@@ -146,13 +151,18 @@ export const WallInspector = ({
     const { t } = useLanguage();
     return (
         <Panel title={t.editor.wall} onClose={onClose} onDelete={onDelete}>
-            <CmField
-                id="wall-length"
-                label={t.editor.length}
-                value={wallLength(wall)}
-                min={1}
-                onCommit={onLengthChange}
-            />
+            <div>
+                <CmField
+                    id="wall-length"
+                    label={t.editor.innerLength}
+                    value={innerLength}
+                    min={1}
+                    onCommit={onLengthChange}
+                />
+                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                    {t.editor.centreLength}: {Math.round(wallLength(wall) * 10) / 10} cm
+                </p>
+            </div>
             <CmField
                 id="wall-thickness"
                 label={t.editor.thickness}
@@ -209,6 +219,42 @@ export const OpeningInspector = ({
     );
 };
 
+/** None / left / right, for one end of a stair. */
+const TurnPicker = ({
+    label,
+    value,
+    onChange,
+}: {
+    label: string;
+    value: StairTurn;
+    onChange: (turn: StairTurn) => void;
+}) => {
+    const { t } = useLanguage();
+    const options: { value: StairTurn; label: string }[] = [
+        { value: 'none', label: t.editor.turnNone },
+        { value: 'left', label: t.editor.turnLeft },
+        { value: 'right', label: t.editor.turnRight },
+    ];
+    return (
+        <div>
+            <span className="mb-1 block text-xs text-muted-foreground">{label}</span>
+            <div className="flex rounded-4xl border border-border p-0.5" role="group" aria-label={label}>
+                {options.map((o) => (
+                    <Toggle
+                        key={o.value}
+                        size="sm"
+                        pressed={value === o.value}
+                        onPressedChange={() => onChange(o.value)}
+                        className="h-7 flex-1 text-xs aria-pressed:bg-[#2dd4bf]/15"
+                    >
+                        {o.label}
+                    </Toggle>
+                ))}
+            </div>
+        </div>
+    );
+};
+
 export const StairInspector = ({
     stair,
     onChange,
@@ -249,6 +295,12 @@ export const StairInspector = ({
                 suffix=""
                 onCommit={(steps) => onChange({ steps })}
             />
+            <TurnPicker
+                label={t.editor.bottomTurn}
+                value={stair.bottomTurn}
+                onChange={(bottomTurn) => onChange({ bottomTurn })}
+            />
+            <TurnPicker label={t.editor.topTurn} value={stair.topTurn} onChange={(topTurn) => onChange({ topTurn })} />
             <ActionButton
                 icon={RotateClockwiseIcon}
                 label={t.editor.rotate}

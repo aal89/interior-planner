@@ -31,7 +31,14 @@ export type Opening = {
     hingeEnd: boolean;
 };
 
-/** A straight flight of stairs, going up in the direction of `angle`. */
+/** Which way a stair turns at one of its ends, seen by someone walking up. */
+export type StairTurn = 'none' | 'left' | 'right';
+
+/**
+ * A flight of stairs in a rectangular footprint, going up in the direction of `angle`. Either end
+ * can turn a quarter to the left or right through winders, which occupy a square at that end:
+ * a turn at the bottom means you step on from the side, at the top that you step off to the side.
+ */
 export type Stair = {
     id: string;
     /** Centre. */
@@ -44,6 +51,8 @@ export type Stair = {
     /** Direction of travel going up, in degrees: 0 is +x, 90 is +y (down the screen). */
     angle: number;
     steps: number;
+    bottomTurn: StairTurn;
+    topTurn: StairTurn;
 };
 
 export type FloorPlan = {
@@ -68,6 +77,8 @@ export const DEFAULT_STAIR_WIDTH = 90;
 export const DEFAULT_STAIR_LENGTH = 300;
 /** Typical going (tread depth) used to derive a step count from a stair's length. */
 export const STAIR_TREAD = 25;
+/** Winder treads in each quarter turn. */
+export const WINDERS_PER_TURN = 4;
 /** Openings and stairs move in steps of this many cm when snapping is on. */
 export const ITEM_SNAP = 5;
 
@@ -313,6 +324,127 @@ export const planBounds = (plan: FloorPlan): { min: Point; max: Point } | null =
 /** "3.45 m" for lengths of a metre or more, "85 cm" below. */
 export const formatLength = (cm: number) => (cm >= 100 ? `${(cm / 100).toFixed(2)} m` : `${Math.round(cm)} cm`);
 
+// ---------- measurements ----------
+
+/**
+ * The part of segment p→q inside a convex polygon, as parameters [t0, t1] ⊂ [0, 1], or null.
+ * Points on the polygon's boundary count as outside, so faces that merely touch are not trimmed.
+ */
+const clipToConvex = (p: Point, q: Point, poly: Point[]): [number, number] | null => {
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) area += cross(poly[i], poly[(i + 1) % poly.length]);
+    const d = sub(q, p);
+    let t0 = 0;
+    let t1 = 1;
+    for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const e = sub(poly[(i + 1) % poly.length], a);
+        const inward = area > 0 ? { x: -e.y, y: e.x } : { x: e.y, y: -e.x };
+        const num = inward.x * (p.x - a.x) + inward.y * (p.y - a.y);
+        const den = inward.x * d.x + inward.y * d.y;
+        if (Math.abs(den) < 1e-9) {
+            if (num <= 1e-6) return null;
+            continue;
+        }
+        const t = -num / den;
+        if (den > 0) t0 = Math.max(t0, t);
+        else t1 = Math.min(t1, t);
+        if (t1 - t0 <= 1e-6) return null;
+    }
+    return [t0, t1];
+};
+
+/** One measurable stretch of a wall face: what you would put a tape measure against. */
+export type FaceRun = {
+    wallId: string;
+    /** +1: the face on the wall's left-normal side; −1: the other face. */
+    side: 1 | -1;
+    a: Point;
+    b: Point;
+    length: number;
+    /** Unit normal pointing away from the wall, into the room (or outside). */
+    outward: Point;
+    /** Nothing lies beyond this face: it is the outside of the building. */
+    exterior: boolean;
+    /** Another wall is right in front of this face: a cavity or duct, not a room. */
+    cavity: boolean;
+};
+
+/** How far (cm) to look past a face for another wall before calling it the outside. */
+const EXTERIOR_REACH = 100_000;
+/** A face closer than this (cm) to the next wall looks at a cavity, not into a room. */
+const CAVITY_DEPTH = 25;
+
+/**
+ * Inner lengths: each wall face, trimmed where other walls cover it and split where a wall joins
+ * it, so a long wall shared by two rooms gives one length per room. `labelled` holds the runs worth
+ * showing: the faces with something beyond them, or (for a wall that has none, such as a lone wall
+ * or a room still being drawn) its shortest face, which is the inside of its corners.
+ */
+export const wallMeasurements = (walls: Wall[]): { runs: FaceRun[]; labelled: FaceRun[] } => {
+    const polygons = wallPolygons(walls);
+    const runs: FaceRun[] = [];
+    for (const { id, points } of polygons) {
+        const wall = walls.find((w) => w.id === id);
+        if (!wall || wallLength(wall) === 0) continue;
+        const n = leftNormal(normalize(sub(wall.b, wall.a)));
+        const others = polygons.filter((p) => p.id !== id);
+        // Polygon order is [a-left, b-left, b-right, a-right]; both faces run from a to b.
+        for (const [side, p, q] of [
+            [1, points[0], points[1]],
+            [-1, points[3], points[2]],
+        ] as const) {
+            const covered = others
+                .map((o) => clipToConvex(p, q, o.points))
+                .filter((x): x is [number, number] => x !== null)
+                .sort((x, y) => x[0] - y[0]);
+            const outward = scale(n, side);
+            let t = 0;
+            const free: [number, number][] = [];
+            for (const [c0, c1] of covered) {
+                if (c0 > t) free.push([t, c0]);
+                t = Math.max(t, c1);
+            }
+            if (t < 1) free.push([t, 1]);
+            for (const [f0, f1] of free) {
+                const a = add(p, scale(sub(q, p), f0));
+                const b = add(p, scale(sub(q, p), f1));
+                const length = dist(a, b);
+                if (length < 1) continue;
+                const mid = scale(add(a, b), 0.5);
+                const probe = add(mid, scale(outward, 0.5));
+                const far = add(mid, scale(outward, EXTERIOR_REACH));
+                const hits = others
+                    .map((o) => clipToConvex(probe, far, o.points))
+                    .filter((x): x is [number, number] => x !== null);
+                const nearest = Math.min(...hits.map(([t0]) => t0 * EXTERIOR_REACH));
+                runs.push({
+                    wallId: id,
+                    side,
+                    a,
+                    b,
+                    length,
+                    outward,
+                    exterior: hits.length === 0,
+                    cavity: nearest < CAVITY_DEPTH,
+                });
+            }
+        }
+    }
+    const labelled: FaceRun[] = [];
+    for (const wall of walls) {
+        const own = runs.filter((r) => r.wallId === wall.id && !r.cavity);
+        const inner = own.filter((r) => !r.exterior);
+        if (inner.length > 0) labelled.push(...inner);
+        else if (own.length > 0) labelled.push(own.reduce((m, r) => (r.length < m.length ? r : m)));
+    }
+    return { runs, labelled };
+};
+
+/** A wall's inner length: its longest labelled face run, or the centre-line if it has none. */
+export const innerLength = (wall: Wall, labelled: FaceRun[]) =>
+    labelled.filter((r) => r.wallId === wall.id).reduce((m, r) => Math.max(m, r.length), 0) || wallLength(wall);
+
 // ---------- openings ----------
 
 const wallFrame = (w: Wall) => {
@@ -439,26 +571,75 @@ export const stairCorners = (s: Stair): Point[] => {
     return [at(-l, w), at(l, w), at(l, -w), at(-l, -w)];
 };
 
-/** Tread lines across the flight, and the walking-line arrow from bottom to top. */
-export const stairLines = (s: Stair) => {
+const turnCount = (s: Pick<Stair, 'bottomTurn' | 'topTurn'>) =>
+    (s.bottomTurn !== 'none' ? 1 : 0) + (s.topTurn !== 'none' ? 1 : 0);
+
+/**
+ * Everything needed to draw a stair: tread lines (straight treads and winders), and the walking
+ * line from the first step to the last as a polyline, with an arrowhead at the top.
+ */
+export const stairGeometry = (s: Stair) => {
     const { d, n, c } = stairFrame(s);
     const at = (along: number, across: number) => add(add(c, scale(d, along)), scale(n, across));
     const l = s.length / 2;
     const w = s.width / 2;
-    const going = s.length / Math.max(1, s.steps);
+    // In screen space (y down) the walker's left is −n.
+    const sideOf = (turn: StairTurn) => (turn === 'left' ? -1 : 1);
+
+    // The straight part between the turn squares (collapsed if the turns do not fit).
+    let a0 = -l + (s.bottomTurn !== 'none' ? s.width : 0);
+    let a1 = l - (s.topTurn !== 'none' ? s.width : 0);
+    if (a1 < a0) a0 = a1 = (a0 + a1) / 2;
+    const straightSteps = Math.max(1, s.steps - WINDERS_PER_TURN * turnCount(s));
+    const going = (a1 - a0) / straightSteps;
+
     const treads: [Point, Point][] = [];
-    for (let i = 1; i < s.steps; i++) treads.push([at(-l + i * going, w), at(-l + i * going, -w)]);
-    const head = Math.min(w * 0.6, going * 1.2, 25);
-    const tip = at(l - Math.min(going / 2, 10), 0);
-    return {
-        treads,
-        arrow: { from: at(-l + Math.min(going / 2, 10), 0), to: tip },
-        arrowHead: [
-            add(add(tip, scale(d, -head)), scale(n, head * 0.6)),
-            tip,
-            add(add(tip, scale(d, -head)), scale(n, -head * 0.6)),
-        ],
+    const first = s.bottomTurn !== 'none' ? 0 : 1;
+    const last = s.topTurn !== 'none' ? straightSteps : straightSteps - 1;
+    if (a1 > a0) for (let i = first; i <= last; i++) treads.push([at(a0 + i * going, w), at(a0 + i * going, -w)]);
+
+    /** A quarter turn's square: newel post `newel`, `u` along the side edge, `v` across the flight. */
+    const turnSquare = (newel: Point, u: Point, v: Point) => {
+        const point = (theta: number, radius: number) =>
+            add(newel, scale(add(scale(u, Math.cos(theta)), scale(v, Math.sin(theta))), radius));
+        for (let i = 1; i < WINDERS_PER_TURN; i++) {
+            const theta = ((i / WINDERS_PER_TURN) * Math.PI) / 2;
+            // Rays from the newel to the square's far edges.
+            treads.push([newel, point(theta, s.width / Math.max(Math.cos(theta), Math.sin(theta)))]);
+        }
+        return point;
     };
+
+    const walk: Point[] = [];
+    const arcSteps = 10;
+    if (s.bottomTurn !== 'none') {
+        const side = sideOf(s.bottomTurn);
+        const point = turnSquare(at(a0, side * w), scale(d, -1), scale(n, -side));
+        for (let i = 0; i <= arcSteps; i++) walk.push(point(((i / arcSteps) * Math.PI) / 2, s.width / 2));
+    } else {
+        walk.push(at(-l + Math.min(going / 2, 10), 0));
+    }
+    walk.push(at(a0, 0), at(a1, 0));
+    if (s.topTurn !== 'none') {
+        const side = sideOf(s.topTurn);
+        const point = turnSquare(at(a1, side * w), d, scale(n, -side));
+        for (let i = arcSteps; i >= 0; i--) walk.push(point(((i / arcSteps) * Math.PI) / 2, s.width / 2));
+    } else {
+        walk.push(at(l - Math.min(going / 2, 10), 0));
+    }
+    const path = walk.filter((p, i) => i === 0 || dist(p, walk[i - 1]) > 0.01);
+
+    const tip = path[path.length - 1];
+    const prev = path[path.length - 2] ?? at(-l, 0);
+    const dir = normalize(sub(tip, prev));
+    const side = leftNormal(dir);
+    const head = Math.min(w * 0.6, 20);
+    const arrowHead = [
+        add(add(tip, scale(dir, -head)), scale(side, head * 0.6)),
+        tip,
+        add(add(tip, scale(dir, -head)), scale(side, -head * 0.6)),
+    ];
+    return { treads, walk: path, arrowHead };
 };
 
 export const hitStair = (p: Point, stairs: Stair[], tolerance: number): Stair | null => {
@@ -486,11 +667,18 @@ export const stairFromDrag = (from: Point, to: Point, id: string): Stair => {
         width: alongX ? Math.abs(dy) : Math.abs(dx),
         length,
         angle: alongX ? (dx >= 0 ? 0 : 180) : dy >= 0 ? 90 : 270,
-        steps: stepsFor(length),
+        steps: stepsFor({ length, width: alongX ? Math.abs(dy) : Math.abs(dx), bottomTurn: 'none', topTurn: 'none' }),
+        bottomTurn: 'none',
+        topTurn: 'none',
     };
 };
 
-export const stepsFor = (length: number) => Math.max(2, Math.round(length / STAIR_TREAD));
+/** A sensible step count: winders for each turn, plus the straight part at a typical going. */
+export const stepsFor = (s: Pick<Stair, 'length' | 'width' | 'bottomTurn' | 'topTurn'>) => {
+    const turns = turnCount(s);
+    const straight = Math.max(0, s.length - turns * s.width);
+    return turns * WINDERS_PER_TURN + Math.max(turns > 0 ? 1 : 2, Math.round(straight / STAIR_TREAD));
+};
 
 // ---------- plan integrity ----------
 
@@ -537,15 +725,23 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                     o.width > 0,
             )
             .map((o) => ({ ...o, flip: o.flip === true, hingeEnd: o.hingeEnd === true }));
-        const stairs = (Array.isArray(data.stairs) ? data.stairs : []).filter(
-            (st): st is Stair =>
-                isObject(st) &&
-                typeof st.id === 'string' &&
-                [st.x, st.y, st.width, st.length, st.angle, st.steps].every(isNum) &&
-                (st.width as number) > 0 &&
-                (st.length as number) > 0 &&
-                (st.steps as number) >= 1,
-        );
+        const isTurn = (v: unknown): v is StairTurn => v === 'none' || v === 'left' || v === 'right';
+        const stairs = (Array.isArray(data.stairs) ? data.stairs : [])
+            .filter(
+                (st): st is Stair =>
+                    isObject(st) &&
+                    typeof st.id === 'string' &&
+                    [st.x, st.y, st.width, st.length, st.angle, st.steps].every(isNum) &&
+                    (st.width as number) > 0 &&
+                    (st.length as number) > 0 &&
+                    (st.steps as number) >= 1,
+            )
+            // Stairs saved before turns existed are straight.
+            .map((st) => ({
+                ...st,
+                bottomTurn: isTurn(st.bottomTurn) ? st.bottomTurn : 'none',
+                topTurn: isTurn(st.topTurn) ? st.topTurn : 'none',
+            }));
         return withoutOrphans({ version: 1, walls, openings, stairs });
     } catch {
         return EMPTY_PLAN;

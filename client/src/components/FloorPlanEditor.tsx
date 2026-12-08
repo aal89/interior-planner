@@ -12,6 +12,7 @@ import {
     Redo02Icon,
     StairsIcon,
     ArmchairIcon,
+    DrawingModeIcon,
     PencilEdit02Icon,
     RotateLeft01Icon,
     RotateRight01Icon,
@@ -33,6 +34,7 @@ import {
     WallInspector,
 } from '@/components/FloorPlanInspector';
 import { FurnitureLibrary } from '@/components/FurnitureLibrary';
+import { PencilStylePanel } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
@@ -40,6 +42,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLanguage } from '@/context/LanguageContext';
 import { useFloorPlan } from '@/hooks/use-floor-plan';
 import { type Underlay, useUnderlay } from '@/hooks/use-underlay';
+import { useSketchStyle } from '@/hooks/use-sketch-style';
 import { useViewRotation } from '@/hooks/use-view-rotation';
 import {
     add,
@@ -114,11 +117,13 @@ export const FloorPlanEditor = () => {
     const [importOpen, setImportOpen] = useState(false);
     const [fitRequest, setFitRequest] = useState(0);
     const [rotation, setRotation] = useViewRotation();
-    const [libraryOpen, setLibraryOpen] = useState(false);
+    /** The side drawer: the furniture library or the pencil-style settings, one at a time. */
+    const [drawer, setDrawer] = useState<'furniture' | 'pencil' | null>(null);
     /** Catalogue type being placed with the furniture tool or dragged in from the library. */
     const [placing, setPlacing] = useState<string | null>(null);
     const [noteColor, setNoteColor] = useState<NoteColor>('pencil');
     const [smoothNotes, setSmoothNotes] = useState(false);
+    const { style: sketch, update: updateSketch, reset: resetSketch } = useSketchStyle();
 
     const walls = plan.walls;
     const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
@@ -261,7 +266,7 @@ export const FloorPlanEditor = () => {
             if (key === 'r' && selectedStair) updateStair(selectedStair, { angle: (selectedStair.angle + 90) % 360 });
             if (key === 'r' && selectedItem)
                 updateItem(selectedItem, { angle: (Math.round(selectedItem.angle) + 90) % 360 });
-            if (key === 'l') setLibraryOpen((open) => !open);
+            if (key === 'l') setDrawer((open) => (open === 'furniture' ? null : 'furniture'));
             if (e.key === 'Escape' && tool === 'furniture') changeTool('select');
             if ((e.key === 'Delete' || e.key === 'Backspace') && selection) {
                 e.preventDefault();
@@ -407,8 +412,8 @@ export const FloorPlanEditor = () => {
                             <Toggle
                                 size="sm"
                                 variant="outline"
-                                pressed={libraryOpen}
-                                onPressedChange={setLibraryOpen}
+                                pressed={drawer === 'furniture'}
+                                onPressedChange={(open) => setDrawer(open ? 'furniture' : null)}
                                 className="shrink-0 aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
                             />
                         }
@@ -419,6 +424,31 @@ export const FloorPlanEditor = () => {
                     <TooltipContent side="bottom">
                         {t.furniture.library}
                         <span className="opacity-60">L</span>
+                    </TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <Toggle
+                                size="sm"
+                                variant="outline"
+                                pressed={drawer === 'pencil'}
+                                onPressedChange={(open) => setDrawer(open ? 'pencil' : null)}
+                                className="relative shrink-0 aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                            />
+                        }
+                    >
+                        <HugeiconsIcon icon={DrawingModeIcon} />
+                        {t.pencil.button}
+                        {sketch.enabled && (
+                            <span
+                                className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-[#2dd4bf]"
+                                aria-hidden="true"
+                            />
+                        )}
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">
+                        {t.pencil.title}: {sketch.enabled ? t.pencil.on : t.pencil.off}
                     </TooltipContent>
                 </Tooltip>
                 <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="shrink-0">
@@ -455,7 +485,7 @@ export const FloorPlanEditor = () => {
             </div>
 
             <div className="flex min-h-0 flex-1">
-                {libraryOpen && (
+                {drawer === 'furniture' && (
                     <FurnitureLibrary
                         active={tool === 'furniture' ? placing : null}
                         onPick={pickFurniture}
@@ -463,7 +493,15 @@ export const FloorPlanEditor = () => {
                         onDragEnd={() => {
                             if (tool !== 'furniture') setPlacing(null);
                         }}
-                        onClose={() => setLibraryOpen(false)}
+                        onClose={() => setDrawer(null)}
+                    />
+                )}
+                {drawer === 'pencil' && (
+                    <PencilStylePanel
+                        style={sketch}
+                        onChange={updateSketch}
+                        onReset={resetSketch}
+                        onClose={() => setDrawer(null)}
                     />
                 )}
                 <div className="relative min-w-0 flex-1">
@@ -484,6 +522,7 @@ export const FloorPlanEditor = () => {
                         noteColor={noteColor}
                         smoothNotes={smoothNotes}
                         onSmoothNotesChange={setSmoothNotes}
+                        sketch={sketch}
                     />
                     {tool === 'select' && selectedWall && (
                         <WallInspector

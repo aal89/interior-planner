@@ -441,6 +441,7 @@ and `x-correlation-id` are unprefixed by convention.
 | `app_floor_plan` | The editor's current plan (`FloorPlan` JSON from `lib/floor-plan.ts`), so anonymous users keep their work |
 | `app_floor_plan_underlay` | Imported reference drawing (downscaled JPEG data URL plus its world rectangle); kept out of undo history |
 | `app_floor_plan_rotation` | Editor view rotation in quarter turns (0–3); turns the view only, not the plan |
+| `app_floor_plan_sketch` | Pencil-style settings (JSON: on/off, thickness, grain, second pass, colour, rug wander, walls); a view preference, not part of the plan |
 | `app_session_*` | Per-tab telemetry state (sessionStorage) |
 
 `index.html` reads `app_theme` and `app_theme_toggle` in its inline pre-paint script — keep it in

@@ -3,10 +3,12 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { FurnitureSymbol } from '@/components/FurnitureSymbol';
+import { PencilFilters, SKETCH_COLOR_CLASS, secondPassOf } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
+import type { SketchStyle } from '@/hooks/use-sketch-style';
 import type { Underlay } from '@/hooks/use-underlay';
 import {
     add,
@@ -197,6 +199,7 @@ export const FloorPlanCanvas = ({
     noteColor,
     smoothNotes,
     onSmoothNotesChange,
+    sketch,
 }: {
     plan: FloorPlan;
     onCommit: (plan: FloorPlan) => void;
@@ -223,6 +226,8 @@ export const FloorPlanCanvas = ({
     /** Whether new notes start with a smoothed curve; the last choice made while writing one. */
     smoothNotes: boolean;
     onSmoothNotesChange: (smooth: boolean) => void;
+    /** Pencil style: furniture (and optionally walls) drawn as if by hand. */
+    sketch: SketchStyle;
 }) => {
     const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -1084,15 +1089,30 @@ export const FloorPlanCanvas = ({
                   ? 'stroke-[#38bdf8] opacity-80'
                   : state === 'hover'
                     ? 'stroke-muted-foreground'
-                    : 'stroke-foreground/70';
+                    : sketch.enabled
+                      ? SKETCH_COLOR_CLASS[sketch.color]
+                      : 'stroke-foreground/70';
+        const transform = `translate(${c.x} ${c.y}) rotate(${item.angle + rotation * 90}) scale(${v.s})`;
+        const pass = secondPassOf(sketch);
+        const width = sketch.enabled ? sketch.thickness : 1.25;
+        const symbol = <FurnitureSymbol shape={catalogItem(item.type).shape} width={item.width} depth={item.depth} />;
         return (
-            <g
-                key={item.id}
-                transform={`translate(${c.x} ${c.y}) rotate(${item.angle + rotation * 90}) scale(${v.s})`}
-                className={cn(stroke, '[&_*]:[vector-effect:non-scaling-stroke]')}
-                strokeWidth={state === 'selected' ? 1.75 : 1.25}
-            >
-                <FurnitureSymbol shape={catalogItem(item.type).shape} width={item.width} depth={item.depth} />
+            <g key={item.id} className={cn(stroke, '[&_*]:[vector-effect:non-scaling-stroke]')}>
+                {/* Sketch style: a second, fainter pass slightly off the first, like a pencil going over it
+                    twice. Drawn underneath, so it only shows beside the lines and never through a fill. */}
+                {sketch.enabled && pass.opacity > 0 && (
+                    <g
+                        transform={`translate(${pass.offset.x} ${pass.offset.y}) ${transform}`}
+                        strokeWidth={pass.width}
+                        opacity={pass.opacity}
+                        className="[&_*]:fill-none!"
+                    >
+                        {symbol}
+                    </g>
+                )}
+                <g transform={transform} strokeWidth={state === 'selected' ? Math.max(1.75, width + 0.4) : width}>
+                    {symbol}
+                </g>
             </g>
         );
     };
@@ -1226,7 +1246,10 @@ export const FloorPlanCanvas = ({
                 )}
 
                 {/* Rugs lie on the floor, under everything else. */}
-                <g>{rugs.map((f) => renderFurniture(f, furnitureState(f)))}</g>
+                {/* In sketch style rugs are drawn freehand: soft, wandering lines suit textiles. */}
+                <g filter={sketch.enabled ? 'url(#sketch-freehand)' : undefined}>
+                    {rugs.map((f) => renderFurniture(f, furnitureState(f)))}
+                </g>
 
                 {/* Stairs sit under the walls they run along. */}
                 <g>
@@ -1240,14 +1263,20 @@ export const FloorPlanCanvas = ({
                 </g>
 
                 {/* Furniture, then the one being placed */}
-                <g>
+                {/* In sketch style furniture is drawn as if with a pencil and a ruler: grain, straight lines. */}
+                <g filter={sketch.enabled ? 'url(#sketch-ruler)' : undefined}>
                     {standing.map((f) => renderFurniture(f, furnitureState(f)))}
                     {furniturePreview && !spaceHeld && renderFurniture(furniturePreview, 'preview')}
                 </g>
 
                 {/* Walls, cut where they have openings. Opaque polygons inside a translucent group, with a
                     hairline stroke of the same colour, so neighbouring pieces merge without seams. */}
-                <g opacity={0.85} strokeWidth={1} strokeLinejoin="round">
+                <g
+                    opacity={0.85}
+                    strokeWidth={1}
+                    strokeLinejoin="round"
+                    filter={sketch.enabled && sketch.walls ? 'url(#sketch-ruler)' : undefined}
+                >
                     {polygons.map(({ id, points }) => {
                         const wall = wallById.get(id);
                         if (!wall) return null;
@@ -1318,6 +1347,8 @@ export const FloorPlanCanvas = ({
                         })}
                     </g>
                 )}
+
+                <PencilFilters prefix="sketch" style={sketch} />
 
                 {/* Notes, on top of everything they point at */}
                 <defs>

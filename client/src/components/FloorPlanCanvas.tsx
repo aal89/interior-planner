@@ -3,6 +3,8 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import type { Paint } from '@/components/FillPalette';
+import { FloorPatternDef, floorFill, shade } from '@/components/FloorPattern';
 import { FurnitureSymbol } from '@/components/FurnitureSymbol';
 import { PencilFilters, SKETCH_COLOR_CLASS, secondPassOf } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
@@ -204,7 +206,7 @@ export const FloorPlanCanvas = ({
     onSmoothNotesChange,
     sketch,
     shadow,
-    fillColor,
+    paint,
 }: {
     plan: FloorPlan;
     onCommit: (plan: FloorPlan) => void;
@@ -235,8 +237,8 @@ export const FloorPlanCanvas = ({
     sketch: SketchStyle;
     /** Drop shadows under furniture (and optionally walls). */
     shadow: ShadowStyle;
-    /** Colour the fill tool paints with; null erases. */
-    fillColor: string | null;
+    /** What the fill tool paints: floors get colour and pattern, furniture the colour; null colour erases. */
+    paint: Paint;
 }) => {
     const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -260,6 +262,8 @@ export const FloorPlanCanvas = ({
     const [noteDraft, setNoteDraft] = useState<Point[] | null>(null);
     /** The area the fill tool would paint, under the cursor. */
     const [fillHover, setFillHover] = useState<Region | null>(null);
+    /** The piece of furniture the fill tool would paint, under the cursor. */
+    const [paintHoverItem, setPaintHoverItem] = useState<string | null>(null);
     /** The note whose text is being typed; a new one is only committed once its text is done. */
     const [editing, setEditing] = useState<{ note: Note; isNew: boolean; text: string } | null>(null);
 
@@ -275,6 +279,7 @@ export const FloorPlanCanvas = ({
         setOpeningPreview(null);
         setFurniturePreview(null);
         setFillHover(null);
+        setPaintHoverItem(null);
     }
 
     const fitView = useCallback(
@@ -459,6 +464,16 @@ export const FloorPlanCanvas = ({
         onPlaced(id, more);
     };
 
+    /** The topmost piece of furniture at a point, rugs last. */
+    const furnitureAt = (world: Point) => {
+        const tol = SNAP_PX / 2 / v.s;
+        const items = [...plan.furniture].reverse();
+        return (
+            items.find((f) => !catalogItem(f.type).flat && onFurniture(world, f, tol)) ??
+            items.find((f) => catalogItem(f.type).flat && onFurniture(world, f, tol))
+        );
+    };
+
     const hitAt = (world: Point): Selection => {
         const tol = SNAP_PX / 2 / v.s;
         // Notes lie on top of everything.
@@ -557,6 +572,15 @@ export const FloorPlanCanvas = ({
         }
 
         if (tool === 'fill') {
+            // Furniture under the cursor gets the colour; otherwise the floor of the room.
+            const item = furnitureAt(world);
+            if (item) {
+                const { color: _old, ...rest } = item;
+                const painted = paint.color === null ? rest : { ...rest, color: paint.color };
+                if (paint.color !== (item.color ?? null))
+                    onCommit({ ...plan, furniture: plan.furniture.map((f) => (f.id === item.id ? painted : f)) });
+                return;
+            }
             const region = roomAt(walls, world, false);
             if (region === 'open') {
                 toast.error(t.fill.notEnclosed);
@@ -565,20 +589,25 @@ export const FloorPlanCanvas = ({
             if (!region) return;
             // Paint over (or erase) the colour already in this area, else add one.
             const existing = plan.fills.find((f) => region.contains(f.seed));
-            if (fillColor === null) {
+            if (paint.color === null) {
                 if (existing) onCommit({ ...plan, fills: plan.fills.filter((f) => f.id !== existing.id) });
                 return;
             }
+            const look = { color: paint.color, pattern: paint.pattern, patternAngle: paint.patternAngle };
             if (existing) {
-                if (existing.color !== fillColor)
+                const same =
+                    existing.color === look.color &&
+                    existing.pattern === look.pattern &&
+                    existing.patternAngle === look.patternAngle;
+                if (!same)
                     onCommit({
                         ...plan,
-                        fills: plan.fills.map((f) => (f.id === existing.id ? { ...f, color: fillColor } : f)),
+                        fills: plan.fills.map((f) => (f.id === existing.id ? { ...f, ...look } : f)),
                     });
                 return;
             }
             const seed = { x: Math.round(world.x), y: Math.round(world.y) };
-            onCommit({ ...plan, fills: [...plan.fills, { id: newId(), seed, color: fillColor }] });
+            onCommit({ ...plan, fills: [...plan.fills, { id: newId(), seed, ...look }] });
             return;
         }
 
@@ -756,7 +785,9 @@ export const FloorPlanCanvas = ({
         else if (tool === 'stairs') setCursor(snapPoint(world, walls, { tolerance: SNAP_PX / v.s, grid: snap }));
         else if (tool === 'furniture') setFurniturePreview(placing ? previewFurniture(world, placing) : null);
         else if (tool === 'fill') {
-            const region = roomAt(walls, world, false);
+            const item = furnitureAt(world);
+            setPaintHoverItem(item?.id ?? null);
+            const region = item ? null : roomAt(walls, world, false);
             setFillHover(region && region !== 'open' ? region : null);
         } else if (tool === 'select') setHover(hitAt(world));
     };
@@ -1123,6 +1154,9 @@ export const FloorPlanCanvas = ({
 
     const renderFurniture = (item: FurnitureItem, state: 'normal' | 'selected' | 'hover' | 'preview') => {
         const c = toScreen(item);
+        // While the fill tool hovers an item, show it in the paint it would get.
+        const painting = tool === 'fill' && paintHoverItem === item.id && !spaceHeld;
+        const color = painting ? (paint.color ?? undefined) : item.color;
         const stroke =
             state === 'selected'
                 ? ACCENT
@@ -1138,7 +1172,18 @@ export const FloorPlanCanvas = ({
         const width = sketch.enabled ? sketch.thickness : 1.25;
         const symbol = <FurnitureSymbol shape={catalogItem(item.type).shape} width={item.width} depth={item.depth} />;
         return (
-            <g key={item.id} className={cn(stroke, '[&_*]:[vector-effect:non-scaling-stroke]')}>
+            <g
+                key={item.id}
+                className={cn(stroke, '[&_*]:[vector-effect:non-scaling-stroke]')}
+                style={
+                    color
+                        ? ({
+                              '--furniture-fill': color,
+                              '--furniture-fill-dark': shade(color, 0.55),
+                          } as React.CSSProperties)
+                        : undefined
+                }
+            >
                 {/* Sketch style: a second, fainter pass slightly off the first, like a pencil going over it
                     twice. Drawn underneath, so it only shows beside the lines and never through a fill. */}
                 {sketch.enabled && pass.opacity > 0 && (
@@ -1158,7 +1203,11 @@ export const FloorPlanCanvas = ({
         );
     };
     const furnitureState = (f: FurnitureItem) =>
-        isSelected('furniture', f.id) ? 'selected' : isHovered('furniture', f.id) ? 'hover' : 'normal';
+        isSelected('furniture', f.id)
+            ? 'selected'
+            : isHovered('furniture', f.id) || (tool === 'fill' && paintHoverItem === f.id)
+              ? 'hover'
+              : 'normal';
     const rugs = shown.furniture.filter((f) => catalogItem(f.type).flat);
     const standing = shown.furniture.filter((f) => !catalogItem(f.type).flat);
     const selectedShownItem =
@@ -1250,6 +1299,7 @@ export const FloorPlanCanvas = ({
                     setOpeningPreview(null);
                     if (tool === 'furniture') setFurniturePreview(null);
                     setFillHover(null);
+                    setPaintHoverItem(null);
                 }}
                 onDoubleClick={(e) => {
                     finishDraft();
@@ -1279,17 +1329,53 @@ export const FloorPlanCanvas = ({
                     {shown.fills.map((f) => {
                         const region = roomAt(shown.walls, f.seed);
                         if (!region || region === 'open') return null;
+                        const patternId = `floor-${f.id}`;
                         return (
-                            <path
-                                key={f.id}
-                                d={region.path}
-                                transform={worldTransform}
-                                fill={f.color}
-                                fillRule="evenodd"
-                            />
+                            <g key={f.id}>
+                                <defs>
+                                    <FloorPatternDef
+                                        id={patternId}
+                                        kind={f.pattern}
+                                        color={f.color}
+                                        angle={f.patternAngle}
+                                    />
+                                </defs>
+                                <path
+                                    d={region.path}
+                                    transform={worldTransform}
+                                    fill={floorFill(patternId, f.pattern, f.color)}
+                                    fillRule="evenodd"
+                                />
+                            </g>
                         );
                     })}
                 </g>
+
+                {/* The area the fill tool would paint, on the floor under the furniture */}
+                {paint.color && (
+                    <defs>
+                        <FloorPatternDef
+                            id="floor-paint-preview"
+                            kind={paint.pattern}
+                            color={paint.color}
+                            angle={paint.patternAngle}
+                        />
+                    </defs>
+                )}
+                {tool === 'fill' && fillHover && !spaceHeld && (
+                    <path
+                        d={fillHover.path}
+                        transform={worldTransform}
+                        fill={
+                            paint.color === null ? 'none' : floorFill('floor-paint-preview', paint.pattern, paint.color)
+                        }
+                        fillOpacity={0.6}
+                        fillRule="evenodd"
+                        className="pointer-events-none stroke-[#2dd4bf] [vector-effect:non-scaling-stroke]"
+                        strokeWidth={2}
+                        strokeDasharray="6 4"
+                    />
+                )}
 
                 {/* Reference drawing. Inverted in dark mode so its white paper does not glare. */}
                 {underlay && (
@@ -1426,20 +1512,6 @@ export const FloorPlanCanvas = ({
                         />
                     </filter>
                 </defs>
-
-                {/* The area the fill tool would paint */}
-                {tool === 'fill' && fillHover && !spaceHeld && (
-                    <path
-                        d={fillHover.path}
-                        transform={worldTransform}
-                        fill={fillColor ?? 'none'}
-                        fillOpacity={0.45}
-                        fillRule="evenodd"
-                        className="pointer-events-none stroke-[#2dd4bf] [vector-effect:non-scaling-stroke]"
-                        strokeWidth={2}
-                        strokeDasharray="6 4"
-                    />
-                )}
 
                 {/* Notes, on top of everything they point at */}
                 <defs>

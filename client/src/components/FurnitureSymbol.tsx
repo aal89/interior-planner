@@ -4,7 +4,15 @@ import type { FurnitureShape } from '@/lib/furniture';
 // Outlines take the stroke colour of the surrounding group; `body` parts are filled so furniture
 // covers the grid and anything beneath it, `line` parts are details on top.
 
-const body = 'fill-background';
+/**
+ * Furniture bodies take the item's paint when it has one (`--furniture-fill`, with a darker
+ * `--furniture-fill-dark` for dark mode), else the paper colour.
+ */
+const body =
+    'fill-[var(--furniture-fill,var(--color-background))] dark:fill-[var(--furniture-fill-dark,var(--color-background))]';
+/** Rugs: their paint, else a faint tint. */
+const rugBody =
+    'fill-[var(--furniture-fill,color-mix(in_srgb,#2dd4bf_8%,transparent))] dark:fill-[var(--furniture-fill-dark,color-mix(in_srgb,#2dd4bf_8%,transparent))]';
 const line = 'fill-none';
 
 type Props = { shape: FurnitureShape; width: number; depth: number };
@@ -378,14 +386,14 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d }: Props) => {
         case 'rug':
             return (
                 <>
-                    <Rect x={-hw} y={-hd} w={w} h={d} r={2} className="fill-[#2dd4bf]/8" />
+                    <Rect x={-hw} y={-hd} w={w} h={d} r={2} className={rugBody} />
                     <Rect x={-hw + 8} y={-hd + 8} w={w - 16} h={d - 16} r={1} className={line} dashed />
                 </>
             );
         case 'roundRug':
             return (
                 <>
-                    <ellipse rx={hw} ry={hd} className="fill-[#2dd4bf]/8" />
+                    <ellipse rx={hw} ry={hd} className={rugBody} />
                     <ellipse rx={hw - 8} ry={hd - 8} className={line} strokeDasharray="4 3" />
                 </>
             );

@@ -70,6 +70,8 @@ export type FurnitureItem = {
     width: number;
     depth: number;
     angle: number;
+    /** Paint for its body (CSS colour), or undefined for the plain look. */
+    color?: string;
 };
 
 export const NOTE_COLORS = ['pencil', 'teal', 'blue', 'red'] as const;
@@ -94,11 +96,17 @@ export type Note = {
  * A colour filling the area enclosed by walls around `seed`. The area is worked out from the walls
  * each time, so the colour follows when walls move.
  */
+export const FLOOR_PATTERNS = ['solid', 'planks', 'parquet', 'tiles', 'smallTiles', 'checker', 'terrazzo'] as const;
+export type FloorPatternKind = (typeof FLOOR_PATTERNS)[number];
+
 export type Fill = {
     id: string;
     seed: Point;
-    /** CSS colour, e.g. `#e8d5b5`. */
+    /** Base colour, `#rrggbb`; patterns are drawn in shades of it. */
     color: string;
+    pattern: FloorPatternKind;
+    /** Pattern direction: 0, or 90 to turn planks and parquet a quarter. */
+    patternAngle: number;
 };
 
 export type FloorPlan = {
@@ -844,15 +852,21 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                 bottomTurn: isTurn(st.bottomTurn) ? st.bottomTurn : 'none',
                 topTurn: isTurn(st.topTurn) ? st.topTurn : 'none',
             }));
-        const furniture = (Array.isArray(data.furniture) ? data.furniture : []).filter(
-            (f): f is FurnitureItem =>
-                isObject(f) &&
-                typeof f.id === 'string' &&
-                typeof f.type === 'string' &&
-                [f.x, f.y, f.width, f.depth, f.angle].every(isNum) &&
-                (f.width as number) > 0 &&
-                (f.depth as number) > 0,
-        );
+        const furniture = (Array.isArray(data.furniture) ? data.furniture : [])
+            .filter(
+                (f): f is FurnitureItem =>
+                    isObject(f) &&
+                    typeof f.id === 'string' &&
+                    typeof f.type === 'string' &&
+                    [f.x, f.y, f.width, f.depth, f.angle].every(isNum) &&
+                    (f.width as number) > 0 &&
+                    (f.depth as number) > 0,
+            )
+            .map((f) => {
+                // Drop a colour that is not a plain hex colour.
+                const { color, ...rest } = f;
+                return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? { ...rest, color } : rest;
+            });
         const notes = (Array.isArray(data.notes) ? data.notes : [])
             .filter(
                 (n): n is Note =>
@@ -868,14 +882,15 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                 color: (NOTE_COLORS as readonly unknown[]).includes(n.color) ? n.color : 'pencil',
                 smooth: n.smooth === true,
             }));
-        const fills = (Array.isArray(data.fills) ? data.fills : []).filter(
-            (f): f is Fill =>
-                isObject(f) &&
-                typeof f.id === 'string' &&
-                isPoint(f.seed) &&
-                typeof f.color === 'string' &&
-                /^#[0-9a-f]{6}$/i.test(f.color),
-        );
+        const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+        const fills = (Array.isArray(data.fills) ? data.fills : [])
+            .filter((f): f is Fill => isObject(f) && typeof f.id === 'string' && isPoint(f.seed) && isHex(f.color))
+            // Fills saved before patterns existed are solid.
+            .map((f) => ({
+                ...f,
+                pattern: (FLOOR_PATTERNS as readonly unknown[]).includes(f.pattern) ? f.pattern : 'solid',
+                patternAngle: f.patternAngle === 90 ? 90 : 0,
+            }));
         return withoutOrphans({ version: 1, walls, openings, stairs, furniture, notes, fills });
     } catch {
         return EMPTY_PLAN;

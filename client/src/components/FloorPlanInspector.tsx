@@ -9,6 +9,7 @@ import {
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useState } from 'react';
 
+import { FurnitureColorPicker } from '@/components/FillPalette';
 import { furnitureName } from '@/components/FurnitureLibrary';
 import { Button } from '@/components/ui/button';
 import { NOTE_COLOR_CLASS, SmoothCurveIcon } from '@/components/FloorPlanCanvas';
@@ -372,6 +373,7 @@ export const FurnitureInspector = ({
                 label={t.editor.rotate}
                 onClick={() => onChange({ angle: (Math.round(item.angle) + 90) % 360 })}
             />
+            <FurnitureColorPicker value={item.color} onChange={(color) => onChange({ color })} />
             <ActionButton icon={Copy01Icon} label={t.furniture.duplicate} onClick={onDuplicate} />
         </Panel>
     );

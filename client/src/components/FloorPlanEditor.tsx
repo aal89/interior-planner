@@ -35,7 +35,7 @@ import {
     WallInspector,
 } from '@/components/FloorPlanInspector';
 import { FurnitureLibrary } from '@/components/FurnitureLibrary';
-import { DEFAULT_FILL_COLOR, FillPalette } from '@/components/FillPalette';
+import { DEFAULT_PAINT, type Paint, PaintPicker } from '@/components/FillPalette';
 import { StylePanel } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -129,8 +129,8 @@ export const FloorPlanEditor = () => {
     const [smoothNotes, setSmoothNotes] = useState(false);
     const { style: sketch, update: updateSketch, reset: resetSketch } = useSketchStyle();
     const { style: shadow, update: updateShadow, reset: resetShadow } = useShadowStyle();
-    /** Colour of the fill tool; null erases. */
-    const [fillColor, setFillColor] = useState<string | null>(DEFAULT_FILL_COLOR);
+    /** What the fill tool paints with; a null colour erases. */
+    const [paint, setPaint] = useState<Paint>(DEFAULT_PAINT);
 
     const walls = plan.walls;
     const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
@@ -372,7 +372,7 @@ export const FloorPlanEditor = () => {
                     />
                 )}
 
-                {tool === 'fill' && <FillPalette value={fillColor} onChange={setFillColor} className="shrink-0" />}
+                {tool === 'fill' && <PaintPicker value={paint} onChange={setPaint} />}
                 {tool === 'note' && <NoteColorPicker value={noteColor} onChange={setNoteColor} className="shrink-0" />}
 
                 <Tooltip>
@@ -534,7 +534,7 @@ export const FloorPlanEditor = () => {
                         onSmoothNotesChange={setSmoothNotes}
                         sketch={sketch}
                         shadow={shadow}
-                        fillColor={fillColor}
+                        paint={paint}
                     />
                     {tool === 'select' && selectedWall && (
                         <WallInspector

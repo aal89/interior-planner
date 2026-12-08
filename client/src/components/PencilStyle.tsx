@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
+import { SHADOW_LIMITS, type ShadowStyle } from '@/hooks/use-shadow-style';
 import { SKETCH_COLORS, SKETCH_LIMITS, type SketchColor, type SketchStyle } from '@/hooks/use-sketch-style';
 import { cn } from '@/lib/utils';
 
@@ -78,12 +79,16 @@ const Slider = ({
     </div>
 );
 
-/** A sofa and a rug drawn with the current settings. */
-const Preview = ({ style }: { style: SketchStyle }) => {
+/** A sofa and a rug drawn with the current settings, at half a pixel per centimetre. */
+const Preview = ({ style, shadow }: { style: SketchStyle; shadow: ShadowStyle }) => {
+    const pencil = style.enabled;
     const pass = secondPassOf(style);
+    const width = pencil ? style.thickness : 1.25;
+    const color = pencil ? SKETCH_COLOR_CLASS[style.color] : 'stroke-foreground/70';
+    const scale = 0.5;
     const sofa = (strokeWidth: number, opacity = 1, extra = '') => (
         <g
-            transform={`${extra} translate(90 36) scale(0.5)`}
+            transform={`${extra} translate(90 36) scale(${scale})`}
             strokeWidth={strokeWidth}
             opacity={opacity}
             className={cn('[&_*]:[vector-effect:non-scaling-stroke]', opacity < 1 && '[&_*]:fill-none!')}
@@ -91,143 +96,294 @@ const Preview = ({ style }: { style: SketchStyle }) => {
             <FurnitureSymbol shape="sofa" width={220} depth={95} />
         </g>
     );
+    const rad = (shadow.direction * Math.PI) / 180;
     return (
         <svg
             viewBox="0 0 180 120"
             className="h-28 w-full rounded-xl border border-border bg-muted/30"
             aria-hidden="true"
         >
-            <PencilFilters prefix="pencil-preview" style={style} />
-            <g filter="url(#pencil-preview-freehand)" className={SKETCH_COLOR_CLASS[style.color]}>
+            <PencilFilters prefix="style-preview" style={style} />
+            <defs>
+                <filter id="style-preview-shadow" filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+                    <feDropShadow
+                        dx={Math.cos(rad) * shadow.distance * scale}
+                        dy={Math.sin(rad) * shadow.distance * scale}
+                        stdDeviation={(shadow.softness * scale) / 2}
+                        floodColor="#000"
+                        floodOpacity={shadow.strength}
+                    />
+                </filter>
+            </defs>
+            <g filter={pencil ? 'url(#style-preview-freehand)' : undefined} className={color}>
                 <g
-                    transform="translate(90 88) scale(0.5)"
-                    strokeWidth={style.thickness}
+                    transform={`translate(90 88) scale(${scale})`}
+                    strokeWidth={width}
                     className="[&_*]:[vector-effect:non-scaling-stroke]"
                 >
                     <FurnitureSymbol shape="rug" width={240} depth={56} />
                 </g>
             </g>
-            <g filter="url(#pencil-preview-ruler)" className={SKETCH_COLOR_CLASS[style.color]}>
-                {pass.opacity > 0 && sofa(pass.width, pass.opacity, `translate(${pass.offset.x} ${pass.offset.y})`)}
-                {sofa(style.thickness)}
+            <g filter={shadow.enabled ? 'url(#style-preview-shadow)' : undefined}>
+                <g filter={pencil ? 'url(#style-preview-ruler)' : undefined} className={color}>
+                    {pencil &&
+                        pass.opacity > 0 &&
+                        sofa(pass.width, pass.opacity, `translate(${pass.offset.x} ${pass.offset.y})`)}
+                    {sofa(width)}
+                </g>
             </g>
         </svg>
     );
 };
 
-/** Side drawer with the pencil-style settings, like the furniture library. */
-export const PencilStylePanel = ({
+/** A section's on/off switch, in a bordered row. */
+const SectionSwitch = ({
+    label,
+    checked,
+    onChange,
+}: {
+    label: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}) => (
+    <label className="mb-3 flex items-center justify-between rounded-xl border border-border px-3 py-2.5 text-sm text-foreground">
+        {label}
+        <Switch checked={checked} onCheckedChange={onChange} />
+    </label>
+);
+
+/** Shadow settings: how dark, how soft, how far and which way they fall. */
+const ShadowSection = ({
     style,
     onChange,
     onReset,
+}: {
+    style: ShadowStyle;
+    onChange: (patch: Partial<ShadowStyle>) => void;
+    onReset: () => void;
+}) => {
+    const { t } = useLanguage();
+    const cm = (n: number) => `${Math.round(n)} cm`;
+    // A 3×3 grid of arrows around the centre, one per direction (degrees clockwise from right).
+    const grid: (number | null)[] = [225, 270, 315, 180, null, 0, 135, 90, 45];
+    return (
+        <section aria-labelledby="style-shadows">
+            <h3 id="style-shadows" className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                {t.shadow.title}
+            </h3>
+            <SectionSwitch
+                label={t.shadow.enabled}
+                checked={style.enabled}
+                onChange={(enabled) => onChange({ enabled })}
+            />
+            <div className={cn('flex flex-col gap-3.5', !style.enabled && 'opacity-50')}>
+                <Slider
+                    id="shadow-strength"
+                    label={t.shadow.strength}
+                    value={style.strength}
+                    format={(n) => `${Math.round(n * 100)}%`}
+                    limits={SHADOW_LIMITS.strength}
+                    onChange={(strength) => onChange({ strength, enabled: true })}
+                />
+                <Slider
+                    id="shadow-softness"
+                    label={t.shadow.softness}
+                    value={style.softness}
+                    format={(n) => (n === 0 ? t.shadow.sharp : cm(n))}
+                    limits={SHADOW_LIMITS.softness}
+                    onChange={(softness) => onChange({ softness, enabled: true })}
+                />
+                <Slider
+                    id="shadow-distance"
+                    label={t.shadow.distance}
+                    value={style.distance}
+                    format={cm}
+                    limits={SHADOW_LIMITS.distance}
+                    onChange={(distance) => onChange({ distance, enabled: true })}
+                />
+                <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs text-muted-foreground">{t.shadow.direction}</span>
+                    <div className="grid grid-cols-3 gap-0.5" role="group" aria-label={t.shadow.direction}>
+                        {grid.map((deg) =>
+                            deg === null ? (
+                                <span key="centre" className="grid size-7 place-items-center" aria-hidden="true">
+                                    <span className="size-3 rounded-sm bg-foreground/70" />
+                                </span>
+                            ) : (
+                                <Toggle
+                                    key={deg}
+                                    size="sm"
+                                    pressed={style.direction === deg}
+                                    onPressedChange={() => onChange({ direction: deg, enabled: true })}
+                                    aria-label={t.shadow.directions[String(deg) as keyof typeof t.shadow.directions]}
+                                    className="size-7 min-w-0 p-0 aria-pressed:bg-[#2dd4bf]/20"
+                                >
+                                    <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+                                        <path
+                                            d="M3 8 H12 M9 5 L12 8 L9 11"
+                                            transform={`rotate(${deg} 8 8)`}
+                                            className="fill-none stroke-current"
+                                            strokeWidth={1.6}
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                        />
+                                    </svg>
+                                </Toggle>
+                            ),
+                        )}
+                    </div>
+                </div>
+                <label className="flex items-center justify-between gap-3 text-sm text-foreground">
+                    {t.shadow.walls}
+                    <Switch checked={style.walls} onCheckedChange={(walls) => onChange({ walls, enabled: true })} />
+                </label>
+                <Button variant="outline" size="sm" onClick={onReset}>
+                    <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" />
+                    {t.shadow.reset}
+                </Button>
+            </div>
+        </section>
+    );
+};
+
+/** Side drawer with the drawing style (pencil and shadows), like the furniture library. */
+export const StylePanel = ({
+    sketch,
+    onSketchChange,
+    onSketchReset,
+    shadow,
+    onShadowChange,
+    onShadowReset,
     onClose,
 }: {
-    style: SketchStyle;
-    onChange: (patch: Partial<SketchStyle>) => void;
-    onReset: () => void;
+    sketch: SketchStyle;
+    onSketchChange: (patch: Partial<SketchStyle>) => void;
+    onSketchReset: () => void;
+    shadow: ShadowStyle;
+    onShadowChange: (patch: Partial<ShadowStyle>) => void;
+    onShadowReset: () => void;
     onClose: () => void;
 }) => {
     const { t } = useLanguage();
     const px = (n: number) => `${n.toFixed(1)} px`;
+    const style = sketch;
+    const onChange = onSketchChange;
+    const onReset = onSketchReset;
     return (
-        <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-background" aria-label={t.pencil.title}>
+        <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-background" aria-label={t.style.title}>
             <div className="flex items-center justify-between px-3 pt-3">
-                <h2 className="text-sm font-semibold text-foreground">{t.pencil.title}</h2>
+                <h2 className="text-sm font-semibold text-foreground">{t.style.title}</h2>
                 <Button variant="ghost" size="icon-xs" aria-label={t.editor.close} onClick={onClose}>
                     <HugeiconsIcon icon={Cancel01Icon} />
                 </Button>
             </div>
-            <p className="px-3 pb-3 text-xs text-muted-foreground">{t.pencil.description}</p>
+            <p className="px-3 pb-3 text-xs text-muted-foreground">{t.style.description}</p>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-                <label className="mb-3 flex items-center justify-between rounded-xl border border-border px-3 py-2.5 text-sm text-foreground">
-                    {t.pencil.enabled}
-                    <Switch checked={style.enabled} onCheckedChange={(enabled) => onChange({ enabled })} />
-                </label>
-
-                <div className={cn('flex flex-col gap-3.5', !style.enabled && 'opacity-50')}>
-                    <Preview style={style} />
-
-                    <Slider
-                        id="pencil-thickness"
-                        label={t.pencil.thickness}
-                        value={style.thickness}
-                        format={px}
-                        limits={SKETCH_LIMITS.thickness}
-                        onChange={(thickness) => onChange({ thickness, enabled: true })}
-                    />
-                    <Slider
-                        id="pencil-grain"
-                        label={t.pencil.grain}
-                        value={style.grain}
-                        format={px}
-                        limits={SKETCH_LIMITS.grain}
-                        onChange={(grain) => onChange({ grain, enabled: true })}
-                    />
-                    <Slider
-                        id="pencil-second-pass"
-                        label={t.pencil.secondPass}
-                        value={style.secondPass}
-                        format={(n) => (n === 0 ? t.pencil.off : `${Math.round(n * 100)}%`)}
-                        limits={SKETCH_LIMITS.secondPass}
-                        onChange={(secondPass) => onChange({ secondPass, enabled: true })}
-                    />
-                    <Slider
-                        id="pencil-offset"
-                        label={t.pencil.offset}
-                        value={style.offset}
-                        format={px}
-                        limits={SKETCH_LIMITS.offset}
-                        onChange={(offset) => onChange({ offset, enabled: true })}
-                    />
-                    <Slider
-                        id="pencil-rug-wander"
-                        label={t.pencil.rugWander}
-                        value={style.rugWander}
-                        format={(n) => (n === 0 ? t.pencil.straight : px(n))}
-                        limits={SKETCH_LIMITS.rugWander}
-                        onChange={(rugWander) => onChange({ rugWander, enabled: true })}
-                    />
-
-                    <div>
-                        <span className="mb-1 block text-xs text-muted-foreground">{t.pencil.color}</span>
-                        <div className="grid grid-cols-2 gap-1" role="group" aria-label={t.pencil.color}>
-                            {SKETCH_COLORS.map((c) => (
-                                <Toggle
-                                    key={c}
-                                    size="sm"
-                                    variant="outline"
-                                    pressed={style.color === c}
-                                    onPressedChange={() => onChange({ color: c, enabled: true })}
-                                    className="justify-start gap-2 text-xs aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
-                                >
-                                    <svg viewBox="0 0 20 20" className="size-4" aria-hidden="true">
-                                        <path
-                                            d="M3 15 L 17 5"
-                                            className={cn('fill-none', SKETCH_COLOR_CLASS[c])}
-                                            strokeWidth={3}
-                                            strokeLinecap="round"
-                                        />
-                                    </svg>
-                                    {t.pencil.colors[c]}
-                                </Toggle>
-                            ))}
-                        </div>
-                    </div>
-
-                    <label className="flex items-center justify-between gap-3 text-sm text-foreground">
-                        <span>
-                            {t.pencil.walls}
-                            <span className="block text-xs text-muted-foreground">{t.pencil.wallsHint}</span>
-                        </span>
-                        <Switch checked={style.walls} onCheckedChange={(walls) => onChange({ walls, enabled: true })} />
-                    </label>
-
-                    <Button variant="outline" size="sm" onClick={onReset}>
-                        <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" />
-                        {t.pencil.reset}
-                    </Button>
+                <div className="mb-4">
+                    <Preview style={sketch} shadow={shadow} />
                 </div>
+
+                <section aria-labelledby="style-pencil" className="mb-5">
+                    <h3
+                        id="style-pencil"
+                        className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    >
+                        {t.pencil.title}
+                    </h3>
+                    <SectionSwitch
+                        label={t.pencil.enabled}
+                        checked={style.enabled}
+                        onChange={(enabled) => onChange({ enabled })}
+                    />
+
+                    <div className={cn('flex flex-col gap-3.5', !style.enabled && 'opacity-50')}>
+                        <Slider
+                            id="pencil-thickness"
+                            label={t.pencil.thickness}
+                            value={style.thickness}
+                            format={px}
+                            limits={SKETCH_LIMITS.thickness}
+                            onChange={(thickness) => onChange({ thickness, enabled: true })}
+                        />
+                        <Slider
+                            id="pencil-grain"
+                            label={t.pencil.grain}
+                            value={style.grain}
+                            format={px}
+                            limits={SKETCH_LIMITS.grain}
+                            onChange={(grain) => onChange({ grain, enabled: true })}
+                        />
+                        <Slider
+                            id="pencil-second-pass"
+                            label={t.pencil.secondPass}
+                            value={style.secondPass}
+                            format={(n) => (n === 0 ? t.pencil.off : `${Math.round(n * 100)}%`)}
+                            limits={SKETCH_LIMITS.secondPass}
+                            onChange={(secondPass) => onChange({ secondPass, enabled: true })}
+                        />
+                        <Slider
+                            id="pencil-offset"
+                            label={t.pencil.offset}
+                            value={style.offset}
+                            format={px}
+                            limits={SKETCH_LIMITS.offset}
+                            onChange={(offset) => onChange({ offset, enabled: true })}
+                        />
+                        <Slider
+                            id="pencil-rug-wander"
+                            label={t.pencil.rugWander}
+                            value={style.rugWander}
+                            format={(n) => (n === 0 ? t.pencil.straight : px(n))}
+                            limits={SKETCH_LIMITS.rugWander}
+                            onChange={(rugWander) => onChange({ rugWander, enabled: true })}
+                        />
+
+                        <div>
+                            <span className="mb-1 block text-xs text-muted-foreground">{t.pencil.color}</span>
+                            <div className="grid grid-cols-2 gap-1" role="group" aria-label={t.pencil.color}>
+                                {SKETCH_COLORS.map((c) => (
+                                    <Toggle
+                                        key={c}
+                                        size="sm"
+                                        variant="outline"
+                                        pressed={style.color === c}
+                                        onPressedChange={() => onChange({ color: c, enabled: true })}
+                                        className="justify-start gap-2 text-xs aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                                    >
+                                        <svg viewBox="0 0 20 20" className="size-4" aria-hidden="true">
+                                            <path
+                                                d="M3 15 L 17 5"
+                                                className={cn('fill-none', SKETCH_COLOR_CLASS[c])}
+                                                strokeWidth={3}
+                                                strokeLinecap="round"
+                                            />
+                                        </svg>
+                                        {t.pencil.colors[c]}
+                                    </Toggle>
+                                ))}
+                            </div>
+                        </div>
+
+                        <label className="flex items-center justify-between gap-3 text-sm text-foreground">
+                            <span>
+                                {t.pencil.walls}
+                                <span className="block text-xs text-muted-foreground">{t.pencil.wallsHint}</span>
+                            </span>
+                            <Switch
+                                checked={style.walls}
+                                onCheckedChange={(walls) => onChange({ walls, enabled: true })}
+                            />
+                        </label>
+
+                        <Button variant="outline" size="sm" onClick={onReset}>
+                            <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" />
+                            {t.pencil.reset}
+                        </Button>
+                    </div>
+                </section>
+
+                <ShadowSection style={shadow} onChange={onShadowChange} onReset={onShadowReset} />
             </div>
         </aside>
     );

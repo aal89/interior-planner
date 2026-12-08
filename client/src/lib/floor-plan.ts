@@ -90,6 +90,17 @@ export type Note = {
     smooth: boolean;
 };
 
+/**
+ * A colour filling the area enclosed by walls around `seed`. The area is worked out from the walls
+ * each time, so the colour follows when walls move.
+ */
+export type Fill = {
+    id: string;
+    seed: Point;
+    /** CSS colour, e.g. `#e8d5b5`. */
+    color: string;
+};
+
 export type FloorPlan = {
     version: 1;
     walls: Wall[];
@@ -97,11 +108,20 @@ export type FloorPlan = {
     stairs: Stair[];
     furniture: FurnitureItem[];
     notes: Note[];
+    fills: Fill[];
 };
 
 export type WallEnd = 'a' | 'b';
 
-export const EMPTY_PLAN: FloorPlan = { version: 1, walls: [], openings: [], stairs: [], furniture: [], notes: [] };
+export const EMPTY_PLAN: FloorPlan = {
+    version: 1,
+    walls: [],
+    openings: [],
+    stairs: [],
+    furniture: [],
+    notes: [],
+    fills: [],
+};
 
 export const DEFAULT_WALL_THICKNESS = 10;
 export const MIN_WALL_THICKNESS = 1;
@@ -782,6 +802,7 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             stairs?: unknown;
             furniture?: unknown;
             notes?: unknown;
+            fills?: unknown;
         };
         if (data.version !== 1 || !Array.isArray(data.walls)) return EMPTY_PLAN;
         const walls = data.walls.filter(
@@ -847,7 +868,15 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                 color: (NOTE_COLORS as readonly unknown[]).includes(n.color) ? n.color : 'pencil',
                 smooth: n.smooth === true,
             }));
-        return withoutOrphans({ version: 1, walls, openings, stairs, furniture, notes });
+        const fills = (Array.isArray(data.fills) ? data.fills : []).filter(
+            (f): f is Fill =>
+                isObject(f) &&
+                typeof f.id === 'string' &&
+                isPoint(f.seed) &&
+                typeof f.color === 'string' &&
+                /^#[0-9a-f]{6}$/i.test(f.color),
+        );
+        return withoutOrphans({ version: 1, walls, openings, stairs, furniture, notes, fills });
     } catch {
         return EMPTY_PLAN;
     }

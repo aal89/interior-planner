@@ -1,6 +1,7 @@
 import { CenterFocusIcon, ZoomInIcon, ZoomOutIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 import { FurnitureSymbol } from '@/components/FurnitureSymbol';
 import { PencilFilters, SKETCH_COLOR_CLASS, secondPassOf } from '@/components/PencilStyle';
@@ -8,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
+import type { ShadowStyle } from '@/hooks/use-shadow-style';
 import type { SketchStyle } from '@/hooks/use-sketch-style';
 import type { Underlay } from '@/hooks/use-underlay';
 import {
@@ -59,10 +61,11 @@ import {
     wallPolygons,
 } from '@/lib/floor-plan';
 import { catalogItem, placeFurniture } from '@/lib/furniture';
+import { type Region, roomAt } from '@/lib/rooms';
 import { cubicPath, distToPolyline, endDirection, fitCubic, sampleCubic, simplify, smoothPath } from '@/lib/notes';
 import { cn } from '@/lib/utils';
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture' | 'note' | 'pan';
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture' | 'note' | 'fill' | 'pan';
 export type Selection = { kind: 'wall' | 'opening' | 'stair' | 'furniture' | 'note'; id: string } | null;
 
 /** Pencil colours: stroke and text classes, darker on light paper and lighter on dark. */
@@ -200,6 +203,8 @@ export const FloorPlanCanvas = ({
     smoothNotes,
     onSmoothNotesChange,
     sketch,
+    shadow,
+    fillColor,
 }: {
     plan: FloorPlan;
     onCommit: (plan: FloorPlan) => void;
@@ -228,6 +233,10 @@ export const FloorPlanCanvas = ({
     onSmoothNotesChange: (smooth: boolean) => void;
     /** Pencil style: furniture (and optionally walls) drawn as if by hand. */
     sketch: SketchStyle;
+    /** Drop shadows under furniture (and optionally walls). */
+    shadow: ShadowStyle;
+    /** Colour the fill tool paints with; null erases. */
+    fillColor: string | null;
 }) => {
     const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -249,6 +258,8 @@ export const FloorPlanCanvas = ({
     /** Turn (R) of free-standing items being placed, kept between placements so chairs all face one way. */
     const [placeAngle, setPlaceAngle] = useState(0);
     const [noteDraft, setNoteDraft] = useState<Point[] | null>(null);
+    /** The area the fill tool would paint, under the cursor. */
+    const [fillHover, setFillHover] = useState<Region | null>(null);
     /** The note whose text is being typed; a new one is only committed once its text is done. */
     const [editing, setEditing] = useState<{ note: Note; isNew: boolean; text: string } | null>(null);
 
@@ -263,6 +274,7 @@ export const FloorPlanCanvas = ({
         setStairDraft(null);
         setOpeningPreview(null);
         setFurniturePreview(null);
+        setFillHover(null);
     }
 
     const fitView = useCallback(
@@ -544,6 +556,32 @@ export const FloorPlanCanvas = ({
             return;
         }
 
+        if (tool === 'fill') {
+            const region = roomAt(walls, world, false);
+            if (region === 'open') {
+                toast.error(t.fill.notEnclosed);
+                return;
+            }
+            if (!region) return;
+            // Paint over (or erase) the colour already in this area, else add one.
+            const existing = plan.fills.find((f) => region.contains(f.seed));
+            if (fillColor === null) {
+                if (existing) onCommit({ ...plan, fills: plan.fills.filter((f) => f.id !== existing.id) });
+                return;
+            }
+            if (existing) {
+                if (existing.color !== fillColor)
+                    onCommit({
+                        ...plan,
+                        fills: plan.fills.map((f) => (f.id === existing.id ? { ...f, color: fillColor } : f)),
+                    });
+                return;
+            }
+            const seed = { x: Math.round(world.x), y: Math.round(world.y) };
+            onCommit({ ...plan, fills: [...plan.fills, { id: newId(), seed, color: fillColor }] });
+            return;
+        }
+
         if (tool === 'note') {
             if (editing) return; // the click blurs the text box, which finishes it
             dragRef.current = { kind: 'newNote', points: [world], lastScreen: screen };
@@ -717,7 +755,10 @@ export const FloorPlanCanvas = ({
         else if (tool === 'door' || tool === 'window') setOpeningPreview(previewOpening(world, tool));
         else if (tool === 'stairs') setCursor(snapPoint(world, walls, { tolerance: SNAP_PX / v.s, grid: snap }));
         else if (tool === 'furniture') setFurniturePreview(placing ? previewFurniture(world, placing) : null);
-        else if (tool === 'select') setHover(hitAt(world));
+        else if (tool === 'fill') {
+            const region = roomAt(walls, world, false);
+            setFillHover(region && region !== 'open' ? region : null);
+        } else if (tool === 'select') setHover(hitAt(world));
     };
 
     const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -1137,6 +1178,8 @@ export const FloorPlanCanvas = ({
                 return t.furniture.hintPlace;
             case 'note':
                 return t.notes.hint;
+            case 'fill':
+                return t.fill.hint;
             case 'pan':
                 return t.editor.hintPan;
             default:
@@ -1152,7 +1195,7 @@ export const FloorPlanCanvas = ({
             ? 'cursor-crosshair'
             : tool === 'furniture'
               ? 'cursor-copy'
-              : tool === 'note'
+              : tool === 'note' || tool === 'fill'
                 ? 'cursor-crosshair'
                 : tool === 'door' || tool === 'window'
                   ? openingPreview && !openingPreview.valid
@@ -1206,6 +1249,7 @@ export const FloorPlanCanvas = ({
                     setHover(null);
                     setOpeningPreview(null);
                     if (tool === 'furniture') setFurniturePreview(null);
+                    setFillHover(null);
                 }}
                 onDoubleClick={(e) => {
                     finishDraft();
@@ -1228,6 +1272,23 @@ export const FloorPlanCanvas = ({
                             strokeWidth={1}
                         />
                     ))}
+                </g>
+
+                {/* Area colours, on the floor under everything; muted in dark mode. */}
+                <g className="dark:opacity-40">
+                    {shown.fills.map((f) => {
+                        const region = roomAt(shown.walls, f.seed);
+                        if (!region || region === 'open') return null;
+                        return (
+                            <path
+                                key={f.id}
+                                d={region.path}
+                                transform={worldTransform}
+                                fill={f.color}
+                                fillRule="evenodd"
+                            />
+                        );
+                    })}
                 </g>
 
                 {/* Reference drawing. Inverted in dark mode so its white paper does not glare. */}
@@ -1263,32 +1324,36 @@ export const FloorPlanCanvas = ({
                 </g>
 
                 {/* Furniture, then the one being placed */}
-                {/* In sketch style furniture is drawn as if with a pencil and a ruler: grain, straight lines. */}
-                <g filter={sketch.enabled ? 'url(#sketch-ruler)' : undefined}>
-                    {standing.map((f) => renderFurniture(f, furnitureState(f)))}
-                    {furniturePreview && !spaceHeld && renderFurniture(furniturePreview, 'preview')}
+                <g filter={shadow.enabled ? 'url(#shadow)' : undefined}>
+                    {/* In sketch style furniture is drawn as if with a pencil and a ruler: grain, straight lines. */}
+                    <g filter={sketch.enabled ? 'url(#sketch-ruler)' : undefined}>
+                        {standing.map((f) => renderFurniture(f, furnitureState(f)))}
+                        {furniturePreview && !spaceHeld && renderFurniture(furniturePreview, 'preview')}
+                    </g>
                 </g>
 
                 {/* Walls, cut where they have openings. Opaque polygons inside a translucent group, with a
                     hairline stroke of the same colour, so neighbouring pieces merge without seams. */}
-                <g
-                    opacity={0.85}
-                    strokeWidth={1}
-                    strokeLinejoin="round"
-                    filter={sketch.enabled && sketch.walls ? 'url(#sketch-ruler)' : undefined}
-                >
-                    {polygons.map(({ id, points }) => {
-                        const wall = wallById.get(id);
-                        if (!wall) return null;
-                        const colour = isSelected('wall', id)
-                            ? 'fill-[#2dd4bf] stroke-[#2dd4bf]'
-                            : isHovered('wall', id)
-                              ? 'fill-muted-foreground stroke-muted-foreground'
-                              : 'fill-foreground stroke-foreground';
-                        return wallPieces(wall, points, shown.openings).map((piece, i) => (
-                            <polygon key={`${id}-${i}`} points={pointsAttr(piece, toScreen)} className={colour} />
-                        ));
-                    })}
+                <g filter={shadow.enabled && shadow.walls ? 'url(#shadow)' : undefined}>
+                    <g
+                        opacity={0.85}
+                        strokeWidth={1}
+                        strokeLinejoin="round"
+                        filter={sketch.enabled && sketch.walls ? 'url(#sketch-ruler)' : undefined}
+                    >
+                        {polygons.map(({ id, points }) => {
+                            const wall = wallById.get(id);
+                            if (!wall) return null;
+                            const colour = isSelected('wall', id)
+                                ? 'fill-[#2dd4bf] stroke-[#2dd4bf]'
+                                : isHovered('wall', id)
+                                  ? 'fill-muted-foreground stroke-muted-foreground'
+                                  : 'fill-foreground stroke-foreground';
+                            return wallPieces(wall, points, shown.openings).map((piece, i) => (
+                                <polygon key={`${id}-${i}`} points={pointsAttr(piece, toScreen)} className={colour} />
+                            ));
+                        })}
+                    </g>
                 </g>
                 {previewPolygon && (
                     <polygon points={pointsAttr(previewPolygon.points, toScreen)} className="fill-[#38bdf8]/50" />
@@ -1349,6 +1414,32 @@ export const FloorPlanCanvas = ({
                 )}
 
                 <PencilFilters prefix="sketch" style={sketch} />
+                <defs>
+                    {/* Drop shadow, sized in cm so it keeps its look at every zoom. */}
+                    <filter id="shadow" filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+                        <feDropShadow
+                            dx={Math.cos((shadow.direction * Math.PI) / 180) * shadow.distance * v.s}
+                            dy={Math.sin((shadow.direction * Math.PI) / 180) * shadow.distance * v.s}
+                            stdDeviation={(shadow.softness * v.s) / 2}
+                            floodColor="#000"
+                            floodOpacity={shadow.strength}
+                        />
+                    </filter>
+                </defs>
+
+                {/* The area the fill tool would paint */}
+                {tool === 'fill' && fillHover && !spaceHeld && (
+                    <path
+                        d={fillHover.path}
+                        transform={worldTransform}
+                        fill={fillColor ?? 'none'}
+                        fillOpacity={0.45}
+                        fillRule="evenodd"
+                        className="pointer-events-none stroke-[#2dd4bf] [vector-effect:non-scaling-stroke]"
+                        strokeWidth={2}
+                        strokeDasharray="6 4"
+                    />
+                )}
 
                 {/* Notes, on top of everything they point at */}
                 <defs>

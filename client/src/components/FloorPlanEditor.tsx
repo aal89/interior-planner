@@ -12,6 +12,7 @@ import {
     Redo02Icon,
     StairsIcon,
     ArmchairIcon,
+    PaintBucketIcon,
     DrawingModeIcon,
     PencilEdit02Icon,
     RotateLeft01Icon,
@@ -34,7 +35,8 @@ import {
     WallInspector,
 } from '@/components/FloorPlanInspector';
 import { FurnitureLibrary } from '@/components/FurnitureLibrary';
-import { PencilStylePanel } from '@/components/PencilStyle';
+import { DEFAULT_FILL_COLOR, FillPalette } from '@/components/FillPalette';
+import { StylePanel } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
@@ -42,6 +44,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLanguage } from '@/context/LanguageContext';
 import { useFloorPlan } from '@/hooks/use-floor-plan';
 import { type Underlay, useUnderlay } from '@/hooks/use-underlay';
+import { useShadowStyle } from '@/hooks/use-shadow-style';
 import { useSketchStyle } from '@/hooks/use-sketch-style';
 import { useViewRotation } from '@/hooks/use-view-rotation';
 import {
@@ -83,6 +86,7 @@ const TOOL_SHORTCUTS: Record<string, Tool> = {
     f: 'window',
     s: 'stairs',
     n: 'note',
+    b: 'fill',
     h: 'pan',
 };
 
@@ -118,12 +122,15 @@ export const FloorPlanEditor = () => {
     const [fitRequest, setFitRequest] = useState(0);
     const [rotation, setRotation] = useViewRotation();
     /** The side drawer: the furniture library or the pencil-style settings, one at a time. */
-    const [drawer, setDrawer] = useState<'furniture' | 'pencil' | null>(null);
+    const [drawer, setDrawer] = useState<'furniture' | 'style' | null>(null);
     /** Catalogue type being placed with the furniture tool or dragged in from the library. */
     const [placing, setPlacing] = useState<string | null>(null);
     const [noteColor, setNoteColor] = useState<NoteColor>('pencil');
     const [smoothNotes, setSmoothNotes] = useState(false);
     const { style: sketch, update: updateSketch, reset: resetSketch } = useSketchStyle();
+    const { style: shadow, update: updateShadow, reset: resetShadow } = useShadowStyle();
+    /** Colour of the fill tool; null erases. */
+    const [fillColor, setFillColor] = useState<string | null>(DEFAULT_FILL_COLOR);
 
     const walls = plan.walls;
     const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
@@ -284,6 +291,7 @@ export const FloorPlanEditor = () => {
         { value: 'window', label: t.editor.toolWindow, icon: GridViewIcon },
         { value: 'stairs', label: t.editor.toolStairs, icon: StairsIcon },
         { value: 'note', label: t.notes.tool, icon: PencilEdit02Icon },
+        { value: 'fill', label: t.fill.tool, icon: PaintBucketIcon },
         { value: 'pan', label: t.editor.toolPan, icon: HandGrabIcon },
     ];
     const shortcutOf = (tool: Tool) =>
@@ -364,6 +372,7 @@ export const FloorPlanEditor = () => {
                     />
                 )}
 
+                {tool === 'fill' && <FillPalette value={fillColor} onChange={setFillColor} className="shrink-0" />}
                 {tool === 'note' && <NoteColorPicker value={noteColor} onChange={setNoteColor} className="shrink-0" />}
 
                 <Tooltip>
@@ -432,24 +441,22 @@ export const FloorPlanEditor = () => {
                             <Toggle
                                 size="sm"
                                 variant="outline"
-                                pressed={drawer === 'pencil'}
-                                onPressedChange={(open) => setDrawer(open ? 'pencil' : null)}
+                                pressed={drawer === 'style'}
+                                onPressedChange={(open) => setDrawer(open ? 'style' : null)}
                                 className="relative shrink-0 aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
                             />
                         }
                     >
                         <HugeiconsIcon icon={DrawingModeIcon} />
-                        {t.pencil.button}
-                        {sketch.enabled && (
+                        {t.style.button}
+                        {(sketch.enabled || shadow.enabled) && (
                             <span
                                 className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-[#2dd4bf]"
                                 aria-hidden="true"
                             />
                         )}
                     </TooltipTrigger>
-                    <TooltipContent side="bottom">
-                        {t.pencil.title}: {sketch.enabled ? t.pencil.on : t.pencil.off}
-                    </TooltipContent>
+                    <TooltipContent side="bottom">{t.style.title}</TooltipContent>
                 </Tooltip>
                 <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="shrink-0">
                     <HugeiconsIcon icon={ImageUpload01Icon} data-icon="inline-start" />
@@ -496,11 +503,14 @@ export const FloorPlanEditor = () => {
                         onClose={() => setDrawer(null)}
                     />
                 )}
-                {drawer === 'pencil' && (
-                    <PencilStylePanel
-                        style={sketch}
-                        onChange={updateSketch}
-                        onReset={resetSketch}
+                {drawer === 'style' && (
+                    <StylePanel
+                        sketch={sketch}
+                        onSketchChange={updateSketch}
+                        onSketchReset={resetSketch}
+                        shadow={shadow}
+                        onShadowChange={updateShadow}
+                        onShadowReset={resetShadow}
                         onClose={() => setDrawer(null)}
                     />
                 )}
@@ -523,6 +533,8 @@ export const FloorPlanEditor = () => {
                         smoothNotes={smoothNotes}
                         onSmoothNotesChange={setSmoothNotes}
                         sketch={sketch}
+                        shadow={shadow}
+                        fillColor={fillColor}
                     />
                     {tool === 'select' && selectedWall && (
                         <WallInspector

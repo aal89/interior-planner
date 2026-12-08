@@ -2,18 +2,23 @@ import { CenterFocusIcon, ZoomInIcon, ZoomOutIcon } from '@hugeicons/core-free-i
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { FurnitureSymbol } from '@/components/FurnitureSymbol';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
 import type { Underlay } from '@/hooks/use-underlay';
 import {
+    add,
+    angleFacing,
     DEFAULT_STAIR_LENGTH,
     DEFAULT_STAIR_WIDTH,
     dist,
     doorSwing,
     endpointsAt,
     type FloorPlan,
+    type FurnitureItem,
     formatLength,
+    furnitureFrame,
     hitOpening,
     hitStair,
     hitWall,
@@ -22,6 +27,7 @@ import {
     type Opening,
     type OpeningKind,
     offsetEndpoints,
+    onFurniture,
     openingCorners,
     openingOverlaps,
     openingSpan,
@@ -32,6 +38,7 @@ import {
     type SnapKind,
     type Stair,
     samePoint,
+    scale,
     setEndpoints,
     snapPoint,
     snapToGrid,
@@ -46,10 +53,14 @@ import {
     wallPieces,
     wallPolygons,
 } from '@/lib/floor-plan';
+import { catalogItem, placeFurniture } from '@/lib/furniture';
 import { cn } from '@/lib/utils';
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'pan';
-export type Selection = { kind: 'wall' | 'opening' | 'stair'; id: string } | null;
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture' | 'pan';
+export type Selection = { kind: 'wall' | 'opening' | 'stair' | 'furniture'; id: string } | null;
+
+/** Drag-and-drop type for furniture dragged in from the library. */
+export const FURNITURE_DRAG_TYPE = 'application/x-interior-planner-furniture';
 
 /** Screen = world * s + t. `s` is pixels per centimetre. */
 type View = { tx: number; ty: number; s: number };
@@ -74,6 +85,8 @@ type Drag =
     | { kind: 'wall'; ends: { id: string; end: WallEnd }[]; startWorld: Point; original: FloorPlan }
     | { kind: 'opening'; id: string; original: FloorPlan }
     | { kind: 'stair'; id: string; startWorld: Point; original: FloorPlan }
+    | { kind: 'furniture'; id: string; grab: Point; original: FloorPlan }
+    | { kind: 'rotateFurniture'; id: string; original: FloorPlan }
     | { kind: 'newStair'; from: Point };
 
 /** Walls being drawn: `origin` is the chain's first corner (clicking it again closes the room). */
@@ -90,6 +103,10 @@ const FIT_PADDING_PX = 64;
 const OPENING_REACH_PX = 24;
 /** A stair drag smaller than this (cm) is treated as a click and places a default flight. */
 const MIN_STAIR_DRAG = 30;
+/** Distance (screen px) from an item's back edge to its rotation handle. */
+const ROTATE_HANDLE_PX = 22;
+/** Rotation steps (degrees) while dragging the rotation handle with snapping on. */
+const ROTATE_STEP = 15;
 
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
 
@@ -122,6 +139,8 @@ export const FloorPlanCanvas = ({
     underlay,
     fitRequest,
     rotation,
+    placing,
+    onPlaced,
 }: {
     plan: FloorPlan;
     onCommit: (plan: FloorPlan) => void;
@@ -139,6 +158,10 @@ export const FloorPlanCanvas = ({
     fitRequest: number;
     /** How far the view is turned, in quarter turns clockwise. Only the view turns, not the plan. */
     rotation: number;
+    /** Catalogue type being placed (furniture tool, or dragged in from the library), or null. */
+    placing: string | null;
+    /** An item was placed; `more` when the user wants to place another (Shift-click). */
+    onPlaced: (id: string, more: boolean) => void;
 }) => {
     const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -156,6 +179,9 @@ export const FloorPlanCanvas = ({
     const [panning, setPanning] = useState(false);
     const [spaceHeld, setSpaceHeld] = useState(false);
     const [shiftHeld, setShiftHeld] = useState(false);
+    const [furniturePreview, setFurniturePreview] = useState<FurnitureItem | null>(null);
+    /** Turn (R) of free-standing items being placed, kept between placements so chairs all face one way. */
+    const [placeAngle, setPlaceAngle] = useState(0);
 
     const walls = plan.walls;
 
@@ -167,6 +193,7 @@ export const FloorPlanCanvas = ({
         setCursor(null);
         setStairDraft(null);
         setOpeningPreview(null);
+        setFurniturePreview(null);
     }
 
     const fitView = useCallback(
@@ -201,6 +228,13 @@ export const FloorPlanCanvas = ({
     }, []);
 
     if (view === null && size.w > 0) setView(fitView(size.w, size.h));
+    // When the canvas resizes (the library opens, the window changes), keep what was in the middle there.
+    const [prevSize, setPrevSize] = useState(size);
+    if (size.w !== prevSize.w || size.h !== prevSize.h) {
+        setPrevSize(size);
+        if (view && prevSize.w > 0)
+            setView({ ...view, tx: view.tx + (size.w - prevSize.w) / 2, ty: view.ty + (size.h - prevSize.h) / 2 });
+    }
     const [prevFitRequest, setPrevFitRequest] = useState(fitRequest);
     if (fitRequest !== prevFitRequest) {
         setPrevFitRequest(fitRequest);
@@ -270,6 +304,10 @@ export const FloorPlanCanvas = ({
                 else onSelect(null);
             }
             if (e.key === 'Enter' && draft) finishDraft();
+            if (e.key.toLowerCase() === 'r' && tool === 'furniture' && !e.metaKey && !e.ctrlKey) {
+                setPlaceAngle((a) => (a + 90) % 360);
+                setFurniturePreview((p) => (p ? { ...p, angle: (p.angle + 90) % 360 } : p));
+            }
         };
         const onKeyUp = (e: KeyboardEvent) => {
             if (e.key === 'Shift') setShiftHeld(false);
@@ -287,7 +325,7 @@ export const FloorPlanCanvas = ({
             window.removeEventListener('keyup', onKeyUp);
             window.removeEventListener('blur', onBlur);
         };
-    }, [draft, finishDraft, onSelect]);
+    }, [draft, finishDraft, onSelect, tool]);
 
     const screenPoint = (e: React.PointerEvent | React.MouseEvent): Point => {
         const rect = svgRef.current?.getBoundingClientRect();
@@ -316,15 +354,56 @@ export const FloorPlanCanvas = ({
         return { opening, valid: !!wall && !openingOverlaps(opening, plan.openings, wall) };
     };
 
+    // Wall faces furniture can stand against.
+    const { runs: faceRuns } = wallMeasurements(walls);
+
+    /** Where an item of type `placing` would go with its centre at `world`. */
+    const previewFurniture = (world: Point, type: string): FurnitureItem => {
+        const entry = catalogItem(type);
+        const item = {
+            id: '__preview__',
+            type,
+            x: world.x,
+            y: world.y,
+            width: entry.width,
+            depth: entry.depth,
+            angle: placeAngle,
+        };
+        return placeFurniture(item, world, faceRuns, snap, plan.furniture).item;
+    };
+
+    const placeItem = (item: FurnitureItem, more: boolean) => {
+        const id = newId();
+        onCommit({ ...plan, furniture: [...plan.furniture, { ...item, id }] });
+        onPlaced(id, more);
+    };
+
     const hitAt = (world: Point): Selection => {
         const tol = SNAP_PX / 2 / v.s;
         const opening = hitOpening(world, plan, tol);
         if (opening) return { kind: 'opening', id: opening.id };
         const wall = hitWall(world, walls, tol);
         if (wall) return { kind: 'wall', id: wall.id };
+        // Topmost first; rugs only when nothing stands on them.
+        const items = [...plan.furniture].reverse();
+        const isFlat = (f: FurnitureItem) => !!catalogItem(f.type).flat;
+        const standing = items.find((f) => !isFlat(f) && onFurniture(world, f, tol));
+        if (standing) return { kind: 'furniture', id: standing.id };
         const stair = hitStair(world, plan.stairs, tol);
         if (stair) return { kind: 'stair', id: stair.id };
+        const rug = items.find((f) => isFlat(f) && onFurniture(world, f, tol));
+        if (rug) return { kind: 'furniture', id: rug.id };
         return null;
+    };
+
+    /** Screen position of an item's rotation handle, just behind its back edge. */
+    const rotateHandle = (item: FurnitureItem) => {
+        const { f } = furnitureFrame(item);
+        const back = toScreen(add({ x: item.x, y: item.y }, scale(f, -item.depth / 2)));
+        const centre = toScreen(item);
+        const len = Math.hypot(back.x - centre.x, back.y - centre.y) || 1;
+        const dir = { x: (back.x - centre.x) / len, y: (back.y - centre.y) / len };
+        return { back, handle: { x: back.x + dir.x * ROTATE_HANDLE_PX, y: back.y + dir.y * ROTATE_HANDLE_PX } };
     };
 
     const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
@@ -382,7 +461,20 @@ export const FloorPlanCanvas = ({
             return;
         }
 
-        // Select tool: an end-point handle of the selected wall first, then whatever is under the cursor.
+        if (tool === 'furniture') {
+            if (placing) placeItem(previewFurniture(world, placing), e.shiftKey);
+            return;
+        }
+
+        // Select tool: the rotation handle of the selected item first.
+        const selectedItem =
+            selection?.kind === 'furniture' ? plan.furniture.find((f) => f.id === selection.id) : undefined;
+        if (selectedItem && dist(rotateHandle(selectedItem).handle, screen) <= HANDLE_PX + 4) {
+            dragRef.current = { kind: 'rotateFurniture', id: selectedItem.id, original: plan };
+            capture();
+            return;
+        }
+        // Then an end-point handle of the selected wall, then whatever is under the cursor.
         if (selectedWall) {
             for (const end of ['a', 'b'] as const) {
                 if (dist(selectedWall[end], world) <= (HANDLE_PX + 6) / v.s) {
@@ -414,6 +506,10 @@ export const FloorPlanCanvas = ({
             };
         } else if (hit.kind === 'opening') {
             dragRef.current = { kind: 'opening', id: hit.id, original: plan };
+        } else if (hit.kind === 'furniture') {
+            const item = plan.furniture.find((f) => f.id === hit.id);
+            if (!item) return;
+            dragRef.current = { kind: 'furniture', id: hit.id, grab: sub(world, item), original: plan };
         } else {
             dragRef.current = { kind: 'stair', id: hit.id, startWorld: world, original: plan };
         }
@@ -487,11 +583,34 @@ export const FloorPlanCanvas = ({
                 setStairDraft(stairFromDrag(drag.from, point, '__draft__'));
                 return;
             }
+            case 'furniture': {
+                const item = drag.original.furniture.find((f) => f.id === drag.id);
+                if (!item) return;
+                const moved = placeFurniture(item, sub(world, drag.grab), faceRuns, snap, drag.original.furniture).item;
+                setDragPlan({
+                    ...drag.original,
+                    furniture: drag.original.furniture.map((f) => (f.id === drag.id ? moved : f)),
+                });
+                return;
+            }
+            case 'rotateFurniture': {
+                const item = drag.original.furniture.find((f) => f.id === drag.id);
+                if (!item) return;
+                // The handle sits behind the item, so the back follows the cursor.
+                const raw = angleFacing(sub(item, world));
+                const angle = snap && !e.shiftKey ? (Math.round(raw / ROTATE_STEP) * ROTATE_STEP) % 360 : raw;
+                setDragPlan({
+                    ...drag.original,
+                    furniture: drag.original.furniture.map((f) => (f.id === drag.id ? { ...f, angle } : f)),
+                });
+                return;
+            }
         }
 
         if (tool === 'wall') setCursor(snapForDrawing(world, e.shiftKey));
         else if (tool === 'door' || tool === 'window') setOpeningPreview(previewOpening(world, tool));
         else if (tool === 'stairs') setCursor(snapPoint(world, walls, { tolerance: SNAP_PX / v.s, grid: snap }));
+        else if (tool === 'furniture') setFurniturePreview(placing ? previewFurniture(world, placing) : null);
         else if (tool === 'select') setHover(hitAt(world));
     };
 
@@ -714,6 +833,34 @@ export const FloorPlanCanvas = ({
         );
     };
 
+    const renderFurniture = (item: FurnitureItem, state: 'normal' | 'selected' | 'hover' | 'preview') => {
+        const c = toScreen(item);
+        const stroke =
+            state === 'selected'
+                ? ACCENT
+                : state === 'preview'
+                  ? 'stroke-[#38bdf8] opacity-80'
+                  : state === 'hover'
+                    ? 'stroke-muted-foreground'
+                    : 'stroke-foreground/70';
+        return (
+            <g
+                key={item.id}
+                transform={`translate(${c.x} ${c.y}) rotate(${item.angle + rotation * 90}) scale(${v.s})`}
+                className={cn(stroke, '[&_*]:[vector-effect:non-scaling-stroke]')}
+                strokeWidth={state === 'selected' ? 1.75 : 1.25}
+            >
+                <FurnitureSymbol shape={catalogItem(item.type).shape} width={item.width} depth={item.depth} />
+            </g>
+        );
+    };
+    const furnitureState = (f: FurnitureItem) =>
+        isSelected('furniture', f.id) ? 'selected' : isHovered('furniture', f.id) ? 'hover' : 'normal';
+    const rugs = shown.furniture.filter((f) => catalogItem(f.type).flat);
+    const standing = shown.furniture.filter((f) => !catalogItem(f.type).flat);
+    const selectedShownItem =
+        selection?.kind === 'furniture' ? shown.furniture.find((f) => f.id === selection.id) : undefined;
+
     const hint = (() => {
         switch (tool) {
             case 'wall':
@@ -724,6 +871,8 @@ export const FloorPlanCanvas = ({
                 return t.editor.hintWindow;
             case 'stairs':
                 return t.editor.hintStairs;
+            case 'furniture':
+                return t.furniture.hintPlace;
             case 'pan':
                 return t.editor.hintPan;
             default:
@@ -737,22 +886,45 @@ export const FloorPlanCanvas = ({
           ? 'cursor-grab'
           : tool === 'wall' || tool === 'stairs'
             ? 'cursor-crosshair'
-            : tool === 'door' || tool === 'window'
-              ? openingPreview && !openingPreview.valid
-                  ? 'cursor-not-allowed'
-                  : openingPreview
-                    ? 'cursor-copy'
-                    : 'cursor-crosshair'
-              : hover
-                ? 'cursor-move'
-                : 'cursor-default';
+            : tool === 'furniture'
+              ? 'cursor-copy'
+              : tool === 'door' || tool === 'window'
+                ? openingPreview && !openingPreview.valid
+                    ? 'cursor-not-allowed'
+                    : openingPreview
+                      ? 'cursor-copy'
+                      : 'cursor-crosshair'
+                : hover
+                  ? 'cursor-move'
+                  : 'cursor-default';
 
     const center = { x: size.w / 2, y: size.h / 2 };
     const selectedShownWall = selection?.kind === 'wall' ? wallById.get(selection.id) : undefined;
-    const isEmpty = plan.walls.length === 0 && plan.stairs.length === 0;
+    const isEmpty = plan.walls.length === 0 && plan.stairs.length === 0 && plan.furniture.length === 0;
+
+    // Furniture dragged in from the library: preview while over the canvas, place on drop.
+    const draggingFurniture = (e: React.DragEvent) => !!placing && e.dataTransfer.types.includes(FURNITURE_DRAG_TYPE);
 
     return (
-        <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-muted/30 select-none">
+        <div
+            ref={containerRef}
+            className="relative h-full w-full overflow-hidden bg-muted/30 select-none"
+            onDragOver={(e) => {
+                if (!draggingFurniture(e) || !placing) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                setFurniturePreview(previewFurniture(toWorld(screenPoint(e)), placing));
+            }}
+            onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFurniturePreview(null);
+            }}
+            onDrop={(e) => {
+                if (!draggingFurniture(e) || !placing) return;
+                e.preventDefault();
+                placeItem(previewFurniture(toWorld(screenPoint(e)), placing), false);
+                setFurniturePreview(null);
+            }}
+        >
             <svg
                 ref={svgRef}
                 role="application"
@@ -766,6 +938,7 @@ export const FloorPlanCanvas = ({
                     setCursor(null);
                     setHover(null);
                     setOpeningPreview(null);
+                    if (tool === 'furniture') setFurniturePreview(null);
                 }}
                 onDoubleClick={() => finishDraft()}
                 onContextMenu={(e) => e.preventDefault()}
@@ -799,6 +972,9 @@ export const FloorPlanCanvas = ({
                     />
                 )}
 
+                {/* Rugs lie on the floor, under everything else. */}
+                <g>{rugs.map((f) => renderFurniture(f, furnitureState(f)))}</g>
+
                 {/* Stairs sit under the walls they run along. */}
                 <g>
                     {shown.stairs.map((s) =>
@@ -808,6 +984,12 @@ export const FloorPlanCanvas = ({
                         ),
                     )}
                     {stairDraft && renderStair(stairDraft, 'preview')}
+                </g>
+
+                {/* Furniture, then the one being placed */}
+                <g>
+                    {standing.map((f) => renderFurniture(f, furnitureState(f)))}
+                    {furniturePreview && !spaceHeld && renderFurniture(furniturePreview, 'preview')}
                 </g>
 
                 {/* Walls, cut where they have openings. Opaque polygons inside a translucent group, with a
@@ -883,6 +1065,34 @@ export const FloorPlanCanvas = ({
                         })}
                     </g>
                 )}
+
+                {/* Rotation handle of the selected item */}
+                {tool === 'select' &&
+                    selectedShownItem &&
+                    (() => {
+                        const { back, handle } = rotateHandle(selectedShownItem);
+                        return (
+                            <g>
+                                <line
+                                    x1={back.x}
+                                    y1={back.y}
+                                    x2={handle.x}
+                                    y2={handle.y}
+                                    className="stroke-[#2dd4bf]"
+                                    strokeWidth={1.5}
+                                />
+                                <circle
+                                    cx={handle.x}
+                                    cy={handle.y}
+                                    r={HANDLE_PX}
+                                    className="cursor-grab fill-background stroke-[#2dd4bf]"
+                                    strokeWidth={2}
+                                >
+                                    <title>{t.furniture.rotateHandle}</title>
+                                </circle>
+                            </g>
+                        );
+                    })()}
 
                 {/* Drawing cursor and chain origin */}
                 {tool === 'wall' && draft && draft.count > 0 && (

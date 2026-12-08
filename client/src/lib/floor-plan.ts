@@ -55,16 +55,34 @@ export type Stair = {
     topTurn: StairTurn;
 };
 
+/**
+ * A piece of furniture (or a rug, plant, appliance…) from the catalogue, as a rectangle seen from
+ * above. In its own frame `width` runs along x and `depth` along y, with the back at −y and the front
+ * at +y; `angle` turns that frame clockwise on screen, so at 0° the item faces down the screen.
+ */
+export type FurnitureItem = {
+    id: string;
+    /** Catalogue type, e.g. `sofa3`. Unknown types still load and draw as a plain box. */
+    type: string;
+    /** Centre. */
+    x: number;
+    y: number;
+    width: number;
+    depth: number;
+    angle: number;
+};
+
 export type FloorPlan = {
     version: 1;
     walls: Wall[];
     openings: Opening[];
     stairs: Stair[];
+    furniture: FurnitureItem[];
 };
 
 export type WallEnd = 'a' | 'b';
 
-export const EMPTY_PLAN: FloorPlan = { version: 1, walls: [], openings: [], stairs: [] };
+export const EMPTY_PLAN: FloorPlan = { version: 1, walls: [], openings: [], stairs: [], furniture: [] };
 
 export const DEFAULT_WALL_THICKNESS = 10;
 export const MIN_WALL_THICKNESS = 1;
@@ -309,6 +327,7 @@ export const planBounds = (plan: FloorPlan): { min: Point; max: Point } | null =
     const points: { p: Point; pad: number }[] = [];
     for (const w of plan.walls) points.push({ p: w.a, pad: w.thickness }, { p: w.b, pad: w.thickness });
     for (const st of plan.stairs) for (const p of stairCorners(st)) points.push({ p, pad: 0 });
+    for (const f of plan.furniture) for (const p of furnitureCorners(f)) points.push({ p, pad: 0 });
     if (points.length === 0) return null;
     const min = { x: Infinity, y: Infinity };
     const max = { x: -Infinity, y: -Infinity };
@@ -680,6 +699,41 @@ export const stepsFor = (s: Pick<Stair, 'length' | 'width' | 'bottomTurn' | 'top
     return turns * WINDERS_PER_TURN + Math.max(turns > 0 ? 1 : 2, Math.round(straight / STAIR_TREAD));
 };
 
+// ---------- furniture ----------
+
+/** The item's own axes in world space: `d` along its width, `f` towards its front. */
+export const furnitureFrame = (item: Pick<FurnitureItem, 'angle'>) => {
+    const rad = (item.angle * Math.PI) / 180;
+    const d = { x: Math.cos(rad), y: Math.sin(rad) };
+    return { d, f: leftNormal(d) };
+};
+
+/** Corners in order: back-left, back-right, front-right, front-left (left and right as seen from the front). */
+export const furnitureCorners = (item: FurnitureItem): Point[] => {
+    const { d, f } = furnitureFrame(item);
+    const c = { x: item.x, y: item.y };
+    const at = (along: number, front: number) => add(add(c, scale(d, along)), scale(f, front));
+    const w = item.width / 2;
+    const h = item.depth / 2;
+    return [at(-w, -h), at(w, -h), at(w, h), at(-w, h)];
+};
+
+/** Whether p lies on the item, within `tolerance` cm. */
+export const onFurniture = (p: Point, item: FurnitureItem, tolerance: number) => {
+    const { d, f } = furnitureFrame(item);
+    const rel = sub(p, { x: item.x, y: item.y });
+    const along = rel.x * d.x + rel.y * d.y;
+    const front = rel.x * f.x + rel.y * f.y;
+    return Math.abs(along) <= item.width / 2 + tolerance && Math.abs(front) <= item.depth / 2 + tolerance;
+};
+
+/** Angle (degrees, 0–360) that makes an item face `front`. */
+export const angleFacing = (front: Point) => {
+    // f = (−sin θ, cos θ)
+    const deg = (Math.atan2(-front.x, front.y) * 180) / Math.PI;
+    return Math.round((((deg % 360) + 360) % 360) * 1000) / 1000;
+};
+
 // ---------- plan integrity ----------
 
 /** Drop openings whose wall is gone. Run on every commit so deleting a wall takes its doors with it. */
@@ -701,7 +755,13 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 export const parsePlan = (raw: string | null): FloorPlan => {
     if (!raw) return EMPTY_PLAN;
     try {
-        const data = JSON.parse(raw) as { version?: unknown; walls?: unknown; openings?: unknown; stairs?: unknown };
+        const data = JSON.parse(raw) as {
+            version?: unknown;
+            walls?: unknown;
+            openings?: unknown;
+            stairs?: unknown;
+            furniture?: unknown;
+        };
         if (data.version !== 1 || !Array.isArray(data.walls)) return EMPTY_PLAN;
         const walls = data.walls.filter(
             (w): w is Wall =>
@@ -742,7 +802,16 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                 bottomTurn: isTurn(st.bottomTurn) ? st.bottomTurn : 'none',
                 topTurn: isTurn(st.topTurn) ? st.topTurn : 'none',
             }));
-        return withoutOrphans({ version: 1, walls, openings, stairs });
+        const furniture = (Array.isArray(data.furniture) ? data.furniture : []).filter(
+            (f): f is FurnitureItem =>
+                isObject(f) &&
+                typeof f.id === 'string' &&
+                typeof f.type === 'string' &&
+                [f.x, f.y, f.width, f.depth, f.angle].every(isNum) &&
+                (f.width as number) > 0 &&
+                (f.depth as number) > 0,
+        );
+        return withoutOrphans({ version: 1, walls, openings, stairs, furniture });
     } catch {
         return EMPTY_PLAN;
     }

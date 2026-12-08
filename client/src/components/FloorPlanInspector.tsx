@@ -1,6 +1,7 @@
 import {
     ArrowDataTransferHorizontalIcon,
     Cancel01Icon,
+    Copy01Icon,
     Delete02Icon,
     FlipHorizontalIcon,
     RotateClockwiseIcon,
@@ -8,11 +9,13 @@ import {
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useState } from 'react';
 
+import { furnitureName } from '@/components/FurnitureLibrary';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
 import {
+    type FurnitureItem,
     MAX_WALL_THICKNESS,
     MIN_OPENING_WIDTH,
     MIN_WALL_THICKNESS,
@@ -311,6 +314,59 @@ export const StairInspector = ({
                 label={t.editor.reverse}
                 onClick={() => onChange({ angle: (stair.angle + 180) % 360 })}
             />
+        </Panel>
+    );
+};
+
+export const FurnitureInspector = ({
+    item,
+    onChange,
+    onDuplicate,
+    onDelete,
+    onClose,
+}: {
+    item: FurnitureItem;
+    onChange: (patch: Partial<FurnitureItem>) => void;
+    onDuplicate: () => void;
+    onDelete: () => void;
+    onClose: () => void;
+}) => {
+    const { t } = useLanguage();
+    return (
+        <Panel title={furnitureName(t, item.type)} onClose={onClose} onDelete={onDelete}>
+            <div className="grid grid-cols-2 gap-2">
+                <CmField
+                    id="furniture-width"
+                    label={t.editor.width}
+                    value={item.width}
+                    min={5}
+                    max={2000}
+                    onCommit={(width) => onChange({ width })}
+                />
+                <CmField
+                    id="furniture-depth"
+                    label={t.furniture.depth}
+                    value={item.depth}
+                    min={5}
+                    max={2000}
+                    onCommit={(depth) => onChange({ depth })}
+                />
+            </div>
+            <CmField
+                id="furniture-rotation"
+                label={t.furniture.rotation}
+                value={item.angle}
+                min={-360}
+                max={360}
+                suffix="°"
+                onCommit={(angle) => onChange({ angle: ((angle % 360) + 360) % 360 })}
+            />
+            <ActionButton
+                icon={RotateClockwiseIcon}
+                label={t.editor.rotate}
+                onClick={() => onChange({ angle: (Math.round(item.angle) + 90) % 360 })}
+            />
+            <ActionButton icon={Copy01Icon} label={t.furniture.duplicate} onClick={onDuplicate} />
         </Panel>
     );
 };

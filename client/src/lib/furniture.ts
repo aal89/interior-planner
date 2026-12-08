@@ -1,0 +1,214 @@
+// Furniture catalogue and placement rules. Pure: no React, no DOM.
+
+import {
+    add,
+    angleFacing,
+    dist,
+    type FaceRun,
+    type FurnitureItem,
+    ITEM_SNAP,
+    type Point,
+    projectOnSegment,
+    scale,
+    snapToGrid,
+    sub,
+} from '@/lib/floor-plan';
+
+export const FURNITURE_CATEGORIES = [
+    'living',
+    'dining',
+    'kitchen',
+    'bedroom',
+    'bathroom',
+    'office',
+    'rugs',
+    'decor',
+] as const;
+export type FurnitureCategory = (typeof FURNITURE_CATEGORIES)[number];
+
+/** How an item is drawn from above; several catalogue entries share a shape. */
+export type FurnitureShape =
+    | 'sofa'
+    | 'cornerSofa'
+    | 'armchair'
+    | 'table'
+    | 'roundTable'
+    | 'diningSet'
+    | 'chair'
+    | 'stool'
+    | 'cabinet'
+    | 'tallCabinet'
+    | 'shelf'
+    | 'tvCabinet'
+    | 'sink'
+    | 'hob'
+    | 'fridge'
+    | 'appliance'
+    | 'washer'
+    | 'bed'
+    | 'wardrobe'
+    | 'toilet'
+    | 'basin'
+    | 'bathtub'
+    | 'shower'
+    | 'desk'
+    | 'officeChair'
+    | 'rug'
+    | 'roundRug'
+    | 'plant'
+    | 'lamp'
+    | 'piano';
+
+export type CatalogItem = {
+    type: string;
+    category: FurnitureCategory;
+    shape: FurnitureShape;
+    /** Default size in cm. */
+    width: number;
+    depth: number;
+    /** Stands with its back against a wall: placing or moving it near one turns it to face the room. */
+    againstWall: boolean;
+    /** Lies flat on the floor (rugs): drawn under everything else and picked last. */
+    flat?: boolean;
+};
+
+const item = (
+    type: string,
+    category: FurnitureCategory,
+    shape: FurnitureShape,
+    width: number,
+    depth: number,
+    againstWall = false,
+    flat = false,
+): CatalogItem => ({ type, category, shape, width, depth, againstWall, flat });
+
+/** Everything the library offers, in the order it lists them. Names live in the translations. */
+export const CATALOG: CatalogItem[] = [
+    item('sofa2', 'living', 'sofa', 170, 90, true),
+    item('sofa3', 'living', 'sofa', 220, 95, true),
+    item('cornerSofa', 'living', 'cornerSofa', 270, 200, true),
+    item('armchair', 'living', 'armchair', 85, 85),
+    item('coffeeTable', 'living', 'table', 110, 60),
+    item('sideTable', 'living', 'roundTable', 50, 50),
+    item('tvCabinet', 'living', 'tvCabinet', 180, 45, true),
+    item('bookcase', 'living', 'shelf', 100, 35, true),
+    item('piano', 'living', 'piano', 150, 60, true),
+
+    item('diningSet4', 'dining', 'diningSet', 140, 170),
+    item('diningSet6', 'dining', 'diningSet', 200, 180),
+    item('diningTable', 'dining', 'table', 180, 90),
+    item('roundDiningTable', 'dining', 'roundTable', 110, 110),
+    item('chair', 'dining', 'chair', 45, 52),
+    item('stool', 'dining', 'stool', 35, 35),
+    item('barStool', 'dining', 'stool', 40, 40),
+    item('sideboard', 'dining', 'cabinet', 180, 45, true),
+
+    item('baseCabinet', 'kitchen', 'cabinet', 60, 60, true),
+    item('wideCabinet', 'kitchen', 'cabinet', 90, 60, true),
+    item('tallCabinet', 'kitchen', 'tallCabinet', 60, 60, true),
+    item('sinkUnit', 'kitchen', 'sink', 90, 60, true),
+    item('hob', 'kitchen', 'hob', 60, 60, true),
+    item('fridge', 'kitchen', 'fridge', 60, 65, true),
+    item('dishwasher', 'kitchen', 'appliance', 60, 60, true),
+    item('kitchenIsland', 'kitchen', 'cabinet', 200, 90),
+
+    item('doubleBed', 'bedroom', 'bed', 160, 210, true),
+    item('kingBed', 'bedroom', 'bed', 180, 210, true),
+    item('singleBed', 'bedroom', 'bed', 90, 210, true),
+    item('wardrobe', 'bedroom', 'wardrobe', 150, 60, true),
+    item('nightstand', 'bedroom', 'cabinet', 45, 40, true),
+    item('dresser', 'bedroom', 'cabinet', 120, 50, true),
+
+    item('toilet', 'bathroom', 'toilet', 40, 65, true),
+    item('washbasin', 'bathroom', 'basin', 60, 45, true),
+    item('bathtub', 'bathroom', 'bathtub', 170, 75, true),
+    item('shower', 'bathroom', 'shower', 90, 90, true),
+    item('washingMachine', 'bathroom', 'washer', 60, 60, true),
+    item('dryer', 'bathroom', 'washer', 60, 60, true),
+
+    item('desk', 'office', 'desk', 140, 70, true),
+    item('officeChair', 'office', 'officeChair', 60, 60),
+    item('filingCabinet', 'office', 'cabinet', 45, 60, true),
+
+    item('rug', 'rugs', 'rug', 200, 140, false, true),
+    item('largeRug', 'rugs', 'rug', 300, 200, false, true),
+    item('roundRug', 'rugs', 'roundRug', 160, 160, false, true),
+    item('runner', 'rugs', 'rug', 250, 80, false, true),
+
+    item('plant', 'decor', 'plant', 50, 50),
+    item('floorLamp', 'decor', 'lamp', 40, 40),
+];
+
+const BY_TYPE = new Map(CATALOG.map((c) => [c.type, c]));
+
+/** The catalogue entry for a type; unknown types (from a newer version, say) get a plain box. */
+export const catalogItem = (type: string): CatalogItem =>
+    BY_TYPE.get(type) ?? { type, category: 'decor', shape: 'cabinet', width: 60, depth: 60, againstWall: false };
+
+/** How far (cm) an item's back may be from a wall face and still be pulled against it. */
+const WALL_REACH = 25;
+/** Within this distance (cm) of the end of a face, an item slides into the corner. */
+const CORNER_REACH = 15;
+
+/**
+ * Where an item centred at `centre` goes. Wall-standing items whose back would come near a wall face
+ * (or past it) turn to face the room and sit flush against the nearest one, sliding into a corner or
+ * up against a neighbour on the same wall when close; everything else just snaps to the item grid
+ * (when `snap` is on). `runs` are the visible wall faces from `wallMeasurements`; `others` is the
+ * rest of the furniture.
+ */
+export const placeFurniture = (
+    item: FurnitureItem,
+    centre: Point,
+    runs: FaceRun[],
+    snap: boolean,
+    others: FurnitureItem[],
+): { item: FurnitureItem; wallId: string | null } => {
+    const free = { item: { ...item, ...(snap ? snapToGrid(centre, ITEM_SNAP) : centre) }, wallId: null };
+    if (!snap || !catalogItem(item.type).againstWall) return free;
+
+    // The nearest face in front of the cursor whose wall the item's back would reach.
+    let best: { run: FaceRun; foot: Point; ahead: number } | null = null;
+    for (const run of runs) {
+        if (run.exterior || run.cavity) continue;
+        const { point: foot, t } = projectOnSegment(centre, run.a, run.b);
+        if (t <= 0 || t >= 1) continue;
+        const rel = sub(centre, foot);
+        const ahead = rel.x * run.outward.x + rel.y * run.outward.y;
+        if (ahead < 0) continue; // behind the face, inside the wall or the room beyond
+        if (ahead > item.depth / 2 + WALL_REACH || (best && ahead >= best.ahead)) continue;
+        best = { run, foot, ahead };
+    }
+    if (!best) return free;
+
+    const { run } = best;
+    const along = sub(run.b, run.a);
+    const length = dist(run.a, run.b);
+    const dir = scale(along, 1 / length);
+    const half = item.width / 2;
+    const angle = angleFacing(run.outward);
+    const dot = (p: Point, q: Point) => p.x * q.x + p.y * q.y;
+    let t = dot(sub(best.foot, run.a), dir);
+    t = Math.round(t / ITEM_SNAP) * ITEM_SNAP;
+    if (length >= item.width) {
+        // Into a corner when close…
+        if (t - half < CORNER_REACH) t = half;
+        if (length - (t + half) < CORNER_REACH) t = length - half;
+        // …or up against a neighbour standing against the same face, so cabinets line up.
+        for (const o of others) {
+            if (o.id === item.id) continue;
+            const turn = Math.abs(((((o.angle - angle) % 360) + 540) % 360) - 180);
+            const back = dot(sub(o, run.a), run.outward) - o.depth / 2;
+            if (turn > 1 || Math.abs(back) > 1) continue;
+            const mid = dot(sub(o, run.a), dir);
+            const [lo, hi] = [mid - o.width / 2, mid + o.width / 2];
+            if (Math.abs(t - half - hi) < CORNER_REACH) t = hi + half;
+            else if (Math.abs(t + half - lo) < CORNER_REACH) t = lo - half;
+        }
+        // …and never past the end of the face.
+        t = Math.min(length - half, Math.max(half, t));
+    }
+    const foot = add(run.a, scale(dir, t));
+    const c = add(foot, scale(run.outward, item.depth / 2));
+    return { item: { ...item, x: c.x, y: c.y, angle }, wallId: run.wallId };
+};

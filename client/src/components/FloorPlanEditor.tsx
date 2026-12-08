@@ -11,6 +11,7 @@ import {
     MagnetIcon,
     Redo02Icon,
     StairsIcon,
+    ArmchairIcon,
     RotateLeft01Icon,
     RotateRight01Icon,
     Undo02Icon,
@@ -21,7 +22,14 @@ import { toast } from 'sonner';
 
 import { FloorPlanCanvas, type Selection, type Tool } from '@/components/FloorPlanCanvas';
 import { FloorPlanImportDialog } from '@/components/FloorPlanImportDialog';
-import { CmField, OpeningInspector, StairInspector, WallInspector } from '@/components/FloorPlanInspector';
+import {
+    CmField,
+    FurnitureInspector,
+    OpeningInspector,
+    StairInspector,
+    WallInspector,
+} from '@/components/FloorPlanInspector';
+import { FurnitureLibrary } from '@/components/FurnitureLibrary';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
@@ -39,9 +47,11 @@ import {
     endpointsAt,
     innerLength,
     type FloorPlan,
+    type FurnitureItem,
     MAX_WALL_THICKNESS,
     MIN_OPENING_WIDTH,
     MIN_WALL_THICKNESS,
+    newId,
     type Opening,
     openingOverlaps,
     type Stair,
@@ -98,13 +108,18 @@ export const FloorPlanEditor = () => {
     const [importOpen, setImportOpen] = useState(false);
     const [fitRequest, setFitRequest] = useState(0);
     const [rotation, setRotation] = useViewRotation();
+    const [libraryOpen, setLibraryOpen] = useState(false);
+    /** Catalogue type being placed with the furniture tool or dragged in from the library. */
+    const [placing, setPlacing] = useState<string | null>(null);
 
     const walls = plan.walls;
     const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
     const selectedOpening =
         selection?.kind === 'opening' ? plan.openings.find((o) => o.id === selection.id) : undefined;
     const selectedStair = selection?.kind === 'stair' ? plan.stairs.find((s) => s.id === selection.id) : undefined;
-    const isEmpty = walls.length === 0 && plan.stairs.length === 0;
+    const selectedItem =
+        selection?.kind === 'furniture' ? plan.furniture.find((f) => f.id === selection.id) : undefined;
+    const isEmpty = walls.length === 0 && plan.stairs.length === 0 && plan.furniture.length === 0;
 
     const commitWalls = (next: Wall[]) => commit({ ...plan, walls: next });
 
@@ -114,6 +129,8 @@ export const FloorPlanEditor = () => {
         if (selection.kind === 'opening')
             commit({ ...plan, openings: plan.openings.filter((o) => o.id !== selection.id) });
         if (selection.kind === 'stair') commit({ ...plan, stairs: plan.stairs.filter((s) => s.id !== selection.id) });
+        if (selection.kind === 'furniture')
+            commit({ ...plan, furniture: plan.furniture.filter((f) => f.id !== selection.id) });
         setSelection(null);
     };
 
@@ -168,9 +185,30 @@ export const FloorPlanEditor = () => {
         commit({ ...plan, stairs: plan.stairs.map((s) => (s.id === stair.id ? next : s)) });
     };
 
+    const updateItem = (item: FurnitureItem, patch: Partial<FurnitureItem>) =>
+        commit({ ...plan, furniture: plan.furniture.map((f) => (f.id === item.id ? { ...f, ...patch } : f)) });
+
+    const duplicateItem = (item: FurnitureItem) => {
+        const copy = { ...item, id: newId(), x: item.x + 20, y: item.y + 20 };
+        commit({ ...plan, furniture: [...plan.furniture, copy] });
+        setSelection({ kind: 'furniture', id: copy.id });
+    };
+
     const changeTool = (next: Tool) => {
         setTool(next);
         if (next !== 'select') setSelection(null);
+        if (next !== 'furniture') setPlacing(null);
+    };
+
+    const pickFurniture = (type: string) => {
+        changeTool('furniture');
+        setPlacing(type);
+    };
+
+    const placedFurniture = (id: string, more: boolean) => {
+        if (more) return;
+        changeTool('select');
+        setSelection({ kind: 'furniture', id });
     };
 
     useEffect(() => {
@@ -189,10 +227,19 @@ export const FloorPlanEditor = () => {
                 redo();
                 return;
             }
+            if (mod && key === 'd' && selectedItem) {
+                e.preventDefault();
+                duplicateItem(selectedItem);
+                return;
+            }
             if (mod || e.altKey) return;
             const shortcut = TOOL_SHORTCUTS[key];
             if (shortcut) changeTool(shortcut);
             if (key === 'r' && selectedStair) updateStair(selectedStair, { angle: (selectedStair.angle + 90) % 360 });
+            if (key === 'r' && selectedItem)
+                updateItem(selectedItem, { angle: (Math.round(selectedItem.angle) + 90) % 360 });
+            if (key === 'l') setLibraryOpen((open) => !open);
+            if (e.key === 'Escape' && tool === 'furniture') changeTool('select');
             if ((e.key === 'Delete' || e.key === 'Backspace') && selection) {
                 e.preventDefault();
                 deleteSelected();
@@ -328,6 +375,26 @@ export const FloorPlanEditor = () => {
 
                 <Separator orientation="vertical" className="my-3" />
 
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <Toggle
+                                size="sm"
+                                variant="outline"
+                                pressed={libraryOpen}
+                                onPressedChange={setLibraryOpen}
+                                className="shrink-0 aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                            />
+                        }
+                    >
+                        <HugeiconsIcon icon={ArmchairIcon} />
+                        {t.furniture.library}
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">
+                        {t.furniture.library}
+                        <span className="opacity-60">L</span>
+                    </TooltipContent>
+                </Tooltip>
                 <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="shrink-0">
                     <HugeiconsIcon icon={ImageUpload01Icon} data-icon="inline-start" />
                     {t.importer.open}
@@ -361,47 +428,71 @@ export const FloorPlanEditor = () => {
                 </span>
             </div>
 
-            <div className="relative min-h-0 flex-1">
-                <FloorPlanCanvas
-                    plan={plan}
-                    onCommit={commit}
-                    tool={tool}
-                    snap={snap}
-                    thickness={thickness}
-                    openingWidth={tool === 'window' ? windowWidth : doorWidth}
-                    selection={selection}
-                    onSelect={setSelection}
-                    underlay={underlay && underlayVisible ? underlay : null}
-                    fitRequest={fitRequest}
-                    rotation={rotation}
-                />
-                {tool === 'select' && selectedWall && (
-                    <WallInspector
-                        wall={selectedWall}
-                        innerLength={innerLength(selectedWall, labelled)}
-                        onLengthChange={(cm) => setInnerLength(selectedWall, cm)}
-                        onThicknessChange={(cm) => setWallThickness(selectedWall, cm)}
-                        onDelete={deleteSelected}
-                        onClose={() => setSelection(null)}
+            <div className="flex min-h-0 flex-1">
+                {libraryOpen && (
+                    <FurnitureLibrary
+                        active={tool === 'furniture' ? placing : null}
+                        onPick={pickFurniture}
+                        onDragStart={setPlacing}
+                        onDragEnd={() => {
+                            if (tool !== 'furniture') setPlacing(null);
+                        }}
+                        onClose={() => setLibraryOpen(false)}
                     />
                 )}
-                {tool === 'select' && selectedOpening && (
-                    <OpeningInspector
-                        opening={selectedOpening}
-                        maxWidth={wallLength(walls.find((w) => w.id === selectedOpening.wallId) ?? walls[0])}
-                        onChange={(patch) => updateOpening(selectedOpening, patch)}
-                        onDelete={deleteSelected}
-                        onClose={() => setSelection(null)}
+                <div className="relative min-w-0 flex-1">
+                    <FloorPlanCanvas
+                        plan={plan}
+                        onCommit={commit}
+                        tool={tool}
+                        snap={snap}
+                        thickness={thickness}
+                        openingWidth={tool === 'window' ? windowWidth : doorWidth}
+                        selection={selection}
+                        onSelect={setSelection}
+                        underlay={underlay && underlayVisible ? underlay : null}
+                        fitRequest={fitRequest}
+                        rotation={rotation}
+                        placing={placing}
+                        onPlaced={placedFurniture}
                     />
-                )}
-                {tool === 'select' && selectedStair && (
-                    <StairInspector
-                        stair={selectedStair}
-                        onChange={(patch) => updateStair(selectedStair, patch)}
-                        onDelete={deleteSelected}
-                        onClose={() => setSelection(null)}
-                    />
-                )}
+                    {tool === 'select' && selectedWall && (
+                        <WallInspector
+                            wall={selectedWall}
+                            innerLength={innerLength(selectedWall, labelled)}
+                            onLengthChange={(cm) => setInnerLength(selectedWall, cm)}
+                            onThicknessChange={(cm) => setWallThickness(selectedWall, cm)}
+                            onDelete={deleteSelected}
+                            onClose={() => setSelection(null)}
+                        />
+                    )}
+                    {tool === 'select' && selectedOpening && (
+                        <OpeningInspector
+                            opening={selectedOpening}
+                            maxWidth={wallLength(walls.find((w) => w.id === selectedOpening.wallId) ?? walls[0])}
+                            onChange={(patch) => updateOpening(selectedOpening, patch)}
+                            onDelete={deleteSelected}
+                            onClose={() => setSelection(null)}
+                        />
+                    )}
+                    {tool === 'select' && selectedStair && (
+                        <StairInspector
+                            stair={selectedStair}
+                            onChange={(patch) => updateStair(selectedStair, patch)}
+                            onDelete={deleteSelected}
+                            onClose={() => setSelection(null)}
+                        />
+                    )}
+                    {tool === 'select' && selectedItem && (
+                        <FurnitureInspector
+                            item={selectedItem}
+                            onChange={(patch) => updateItem(selectedItem, patch)}
+                            onDuplicate={() => duplicateItem(selectedItem)}
+                            onDelete={deleteSelected}
+                            onClose={() => setSelection(null)}
+                        />
+                    )}
+                </div>
             </div>
 
             <FloorPlanImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importDrawing} />

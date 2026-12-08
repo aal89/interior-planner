@@ -1,0 +1,132 @@
+import { Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { useState } from 'react';
+
+import { FURNITURE_DRAG_TYPE } from '@/components/FloorPlanCanvas';
+import { FurnitureThumbnail } from '@/components/FurnitureSymbol';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Toggle } from '@/components/ui/toggle';
+import { useLanguage } from '@/context/LanguageContext';
+import type { en } from '@/i18n/translations';
+import { CATALOG, type CatalogItem, FURNITURE_CATEGORIES, type FurnitureCategory } from '@/lib/furniture';
+import { cn } from '@/lib/utils';
+
+/** The item's name in the current language; unknown types show their id. */
+export const furnitureName = (t: typeof en, type: string) =>
+    (t.furniture.items as Record<string, string>)[type] ?? type;
+
+/** Searchable, categorised catalogue: click an item to place it, or drag it onto the plan. */
+export const FurnitureLibrary = ({
+    active,
+    onPick,
+    onDragStart,
+    onDragEnd,
+    onClose,
+}: {
+    /** The type currently being placed, highlighted in the list. */
+    active: string | null;
+    onPick: (type: string) => void;
+    onDragStart: (type: string) => void;
+    onDragEnd: () => void;
+    onClose: () => void;
+}) => {
+    const { t } = useLanguage();
+    const [query, setQuery] = useState('');
+    const [category, setCategory] = useState<FurnitureCategory | null>(null);
+
+    const q = query.trim().toLowerCase();
+    const matches = CATALOG.filter(
+        (c) =>
+            (!category || c.category === category) &&
+            (!q || furnitureName(t, c.type).toLowerCase().includes(q) || c.type.toLowerCase().includes(q)),
+    );
+    const groups = FURNITURE_CATEGORIES.map((cat) => ({
+        cat,
+        items: matches.filter((c) => c.category === cat),
+    })).filter((g) => g.items.length > 0);
+
+    const tile = (c: CatalogItem) => (
+        <button
+            key={c.type}
+            type="button"
+            draggable
+            onClick={() => onPick(c.type)}
+            onDragStart={(e) => {
+                e.dataTransfer.setData(FURNITURE_DRAG_TYPE, c.type);
+                e.dataTransfer.effectAllowed = 'copy';
+                onDragStart(c.type);
+            }}
+            onDragEnd={onDragEnd}
+            aria-pressed={active === c.type}
+            className={cn(
+                'flex cursor-grab flex-col items-center gap-1 rounded-xl border border-border p-2 text-center transition-colors hover:bg-muted active:cursor-grabbing',
+                active === c.type && 'border-[#2dd4bf] bg-[#2dd4bf]/10',
+            )}
+        >
+            <FurnitureThumbnail shape={c.shape} width={c.width} depth={c.depth} className="h-14 w-full" />
+            <span className="line-clamp-2 text-xs leading-tight text-foreground">{furnitureName(t, c.type)}</span>
+            <span className="text-[11px] text-muted-foreground tabular-nums">
+                {c.width} × {c.depth}
+            </span>
+        </button>
+    );
+
+    return (
+        <aside
+            className="flex w-72 shrink-0 flex-col border-r border-border bg-background"
+            aria-label={t.furniture.library}
+        >
+            <div className="flex items-center justify-between px-3 pt-3">
+                <h2 className="text-sm font-semibold text-foreground">{t.furniture.library}</h2>
+                <Button variant="ghost" size="icon-xs" aria-label={t.editor.close} onClick={onClose}>
+                    <HugeiconsIcon icon={Cancel01Icon} />
+                </Button>
+            </div>
+            <p className="px-3 pb-2 text-xs text-muted-foreground">{t.furniture.libraryHint}</p>
+            <div className="relative px-3">
+                <HugeiconsIcon
+                    icon={Search01Icon}
+                    className="pointer-events-none absolute top-1/2 left-5.5 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={t.furniture.search}
+                    aria-label={t.furniture.search}
+                    className="h-8 pl-8"
+                />
+            </div>
+            <div className="flex flex-wrap gap-1 px-3 py-2" role="group" aria-label={t.furniture.categoriesLabel}>
+                {[null, ...FURNITURE_CATEGORIES].map((cat) => (
+                    <Toggle
+                        key={cat ?? 'all'}
+                        size="sm"
+                        variant="outline"
+                        pressed={category === cat}
+                        onPressedChange={() => setCategory(cat)}
+                        className="h-7 px-2.5 text-xs aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                    >
+                        {cat ? t.furniture.categories[cat] : t.furniture.all}
+                    </Toggle>
+                ))}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+                {groups.length === 0 && (
+                    <p className="py-6 text-center text-sm text-muted-foreground">{t.furniture.noResults}</p>
+                )}
+                {groups.map((g) => (
+                    <section key={g.cat} className="mb-3">
+                        {!category && (
+                            <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">
+                                {t.furniture.categories[g.cat]}
+                            </h3>
+                        )}
+                        <div className="grid grid-cols-2 gap-1.5">{g.items.map(tile)}</div>
+                    </section>
+                ))}
+            </div>
+        </aside>
+    );
+};

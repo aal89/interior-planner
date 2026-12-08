@@ -54,6 +54,20 @@ export type Selection = { kind: 'wall' | 'opening' | 'stair'; id: string } | nul
 /** Screen = world * s + t. `s` is pixels per centimetre. */
 type View = { tx: number; ty: number; s: number };
 
+/** Turns `p` by `quarters` × 90° clockwise on screen (y points down). */
+const turn = (p: Point, quarters: number): Point => {
+    switch (((quarters % 4) + 4) % 4) {
+        case 1:
+            return { x: -p.y, y: p.x };
+        case 2:
+            return { x: -p.x, y: -p.y };
+        case 3:
+            return { x: p.y, y: -p.x };
+        default:
+            return p;
+    }
+};
+
 type Drag =
     | { kind: 'pan'; startScreen: Point; startView: View }
     | { kind: 'endpoint'; ends: { id: string; end: WallEnd }[]; anchor: Point; original: FloorPlan }
@@ -107,6 +121,7 @@ export const FloorPlanCanvas = ({
     onSelect,
     underlay,
     fitRequest,
+    rotation,
 }: {
     plan: FloorPlan;
     onCommit: (plan: FloorPlan) => void;
@@ -122,6 +137,8 @@ export const FloorPlanCanvas = ({
     underlay: Underlay | null;
     /** Bump to fit the view to the plan, e.g. after an import. */
     fitRequest: number;
+    /** How far the view is turned, in quarter turns clockwise. Only the view turns, not the plan. */
+    rotation: number;
 }) => {
     const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -156,16 +173,19 @@ export const FloorPlanCanvas = ({
         (w: number, h: number): View => {
             const bounds = planBounds(plan);
             if (!bounds || w === 0 || h === 0) return { tx: w / 2, ty: h / 2, s: DEFAULT_SCALE };
-            const bw = bounds.max.x - bounds.min.x;
-            const bh = bounds.max.y - bounds.min.y;
+            // Fit the bounds as they appear on screen, turned with the view.
+            const a = turn(bounds.min, rotation);
+            const b = turn(bounds.max, rotation);
+            const bw = Math.abs(b.x - a.x);
+            const bh = Math.abs(b.y - a.y);
             const s = clampScale(
                 Math.min((w - FIT_PADDING_PX * 2) / Math.max(bw, 1), (h - FIT_PADDING_PX * 2) / Math.max(bh, 1)),
             );
-            const cx = (bounds.min.x + bounds.max.x) / 2;
-            const cy = (bounds.min.y + bounds.max.y) / 2;
+            const cx = (a.x + b.x) / 2;
+            const cy = (a.y + b.y) / 2;
             return { tx: w / 2 - cx * s, ty: h / 2 - cy * s, s };
         },
-        [plan],
+        [plan, rotation],
     );
 
     // Track the container size; the first measurement also sets the initial view.
@@ -186,10 +206,28 @@ export const FloorPlanCanvas = ({
         setPrevFitRequest(fitRequest);
         if (size.w > 0) setView(fitView(size.w, size.h));
     }
+    // Turning the view keeps whatever is at the centre of the screen in place.
+    const [prevRotation, setPrevRotation] = useState(rotation);
+    if (rotation !== prevRotation) {
+        setPrevRotation(rotation);
+        if (view) {
+            const mid = { x: size.w / 2, y: size.h / 2 };
+            const world = turn({ x: (mid.x - view.tx) / view.s, y: (mid.y - view.ty) / view.s }, -prevRotation);
+            const turned = turn(world, rotation);
+            setView({ s: view.s, tx: mid.x - turned.x * view.s, ty: mid.y - turned.y * view.s });
+        }
+    }
     const v = view ?? { tx: size.w / 2, ty: size.h / 2, s: DEFAULT_SCALE };
 
-    const toScreen = (p: Point): Point => ({ x: p.x * v.s + v.tx, y: p.y * v.s + v.ty });
-    const toWorld = (p: Point): Point => ({ x: (p.x - v.tx) / v.s, y: (p.y - v.ty) / v.s });
+    const toScreen = (p: Point): Point => {
+        const q = turn(p, rotation);
+        return { x: q.x * v.s + v.tx, y: q.y * v.s + v.ty };
+    };
+    const toWorld = (p: Point): Point => turn({ x: (p.x - v.tx) / v.s, y: (p.y - v.ty) / v.s }, -rotation);
+    // The same mapping as an SVG transform, for things drawn in world units (the underlay).
+    const unitX = turn({ x: v.s, y: 0 }, rotation);
+    const unitY = turn({ x: 0, y: v.s }, rotation);
+    const worldTransform = `matrix(${unitX.x} ${unitX.y} ${unitY.x} ${unitY.y} ${v.tx} ${v.ty})`;
 
     const zoomAt = useCallback((factor: number, screen: Point) => {
         setView((cur) => {
@@ -513,16 +551,26 @@ export const FloorPlanCanvas = ({
     const minor = gridStep(v.s, 12);
     const gridLines: { x1: number; y1: number; x2: number; y2: number; major: boolean }[] = [];
     if (size.w > 0) {
-        const tl = toWorld({ x: 0, y: 0 });
-        const br = toWorld({ x: size.w, y: size.h });
-        for (let x = Math.ceil(tl.x / minor) * minor; x <= br.x; x += minor) {
-            const sx = Math.round(x * v.s + v.tx) + 0.5;
-            gridLines.push({ x1: sx, y1: 0, x2: sx, y2: size.h, major: Math.round(x / minor) % 10 === 0 });
-        }
-        for (let y = Math.ceil(tl.y / minor) * minor; y <= br.y; y += minor) {
-            const sy = Math.round(y * v.s + v.ty) + 0.5;
-            gridLines.push({ x1: 0, y1: sy, x2: size.w, y2: sy, major: Math.round(y / minor) % 10 === 0 });
-        }
+        const a = toWorld({ x: 0, y: 0 });
+        const b = toWorld({ x: size.w, y: size.h });
+        const lo = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) };
+        const hi = { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) };
+        // A line of constant world x or y is vertical or horizontal on screen, depending on the turn.
+        const line = (p: Point, alongX: boolean, major: boolean) => {
+            const sp = toScreen(p);
+            const vertical = alongX === (rotation % 2 === 0);
+            if (vertical) {
+                const sx = Math.round(sp.x) + 0.5;
+                gridLines.push({ x1: sx, y1: 0, x2: sx, y2: size.h, major });
+            } else {
+                const sy = Math.round(sp.y) + 0.5;
+                gridLines.push({ x1: 0, y1: sy, x2: size.w, y2: sy, major });
+            }
+        };
+        for (let x = Math.ceil(lo.x / minor) * minor; x <= hi.x; x += minor)
+            line({ x, y: 0 }, true, Math.round(x / minor) % 10 === 0);
+        for (let y = Math.ceil(lo.y / minor) * minor; y <= hi.y; y += minor)
+            line({ x: 0, y }, false, Math.round(y / minor) % 10 === 0);
     }
 
     /** An upright label parallel to a→b, `offsetPx` to the side that reads as "above". */
@@ -740,10 +788,11 @@ export const FloorPlanCanvas = ({
                 {underlay && (
                     <image
                         href={underlay.src}
-                        x={underlay.x * v.s + v.tx}
-                        y={underlay.y * v.s + v.ty}
-                        width={underlay.width * v.s}
-                        height={underlay.height * v.s}
+                        transform={worldTransform}
+                        x={underlay.x}
+                        y={underlay.y}
+                        width={underlay.width}
+                        height={underlay.height}
                         preserveAspectRatio="none"
                         opacity={0.4}
                         className="pointer-events-none dark:hue-rotate-180 dark:invert"

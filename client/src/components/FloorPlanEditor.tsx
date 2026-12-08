@@ -11,6 +11,8 @@ import {
     MagnetIcon,
     Redo02Icon,
     StairsIcon,
+    RotateLeft01Icon,
+    RotateRight01Icon,
     Undo02Icon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -27,6 +29,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLanguage } from '@/context/LanguageContext';
 import { useFloorPlan } from '@/hooks/use-floor-plan';
 import { type Underlay, useUnderlay } from '@/hooks/use-underlay';
+import { useViewRotation } from '@/hooks/use-view-rotation';
 import {
     add,
     DEFAULT_DOOR_WIDTH,
@@ -94,6 +97,7 @@ export const FloorPlanEditor = () => {
     const { underlay, setUnderlay, visible: underlayVisible, setVisible: setUnderlayVisible } = useUnderlay();
     const [importOpen, setImportOpen] = useState(false);
     const [fitRequest, setFitRequest] = useState(0);
+    const [rotation, setRotation] = useViewRotation();
 
     const walls = plan.walls;
     const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
@@ -315,6 +319,15 @@ export const FloorPlanEditor = () => {
 
                 <Separator orientation="vertical" className="my-3" />
 
+                <ToolbarButton label={t.editor.turnViewLeft} onClick={() => setRotation(rotation + 3)}>
+                    <HugeiconsIcon icon={RotateLeft01Icon} />
+                </ToolbarButton>
+                <ToolbarButton label={t.editor.turnViewRight} onClick={() => setRotation(rotation + 1)}>
+                    <HugeiconsIcon icon={RotateRight01Icon} />
+                </ToolbarButton>
+
+                <Separator orientation="vertical" className="my-3" />
+
                 <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="shrink-0">
                     <HugeiconsIcon icon={ImageUpload01Icon} data-icon="inline-start" />
                     {t.importer.open}
@@ -360,6 +373,7 @@ export const FloorPlanEditor = () => {
                     onSelect={setSelection}
                     underlay={underlay && underlayVisible ? underlay : null}
                     fitRequest={fitRequest}
+                    rotation={rotation}
                 />
                 {tool === 'select' && selectedWall && (
                     <WallInspector

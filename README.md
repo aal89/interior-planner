@@ -16,7 +16,7 @@ done, so work can focus on the planner itself.
 
 | Area | Features |
 | --- | --- |
-| Floor plan editor | Top-down 2D editor on the homepage, no account needed: walls (snapping to end points, walls, a 10 cm grid; Shift for 45°), doors and windows cut into walls (doors with swing side and hinge), stairs (straight, or winding with a quarter turn at either end); wall labels show inner lengths per room; drag to edit, an inspector per element, undo/redo, saved to localStorage |
+| Floor plan editor | Top-down 2D editor on the homepage, no account needed: walls (snapping to end points, walls, a 10 cm grid; Shift for 45°), doors and windows cut into walls (doors with swing side and hinge), stairs (straight, or winding with a quarter turn at either end); wall labels show inner lengths per room; the view turns in 90° steps (for upright drawings on a landscape screen); drag to edit, an inspector per element, undo/redo, saved to localStorage |
 | Drawing import | Turns an image of a floor plan (solid black walls, as in estate agent drawings) into walls, doors and windows, entirely in the browser; scale from a two-point measurement; the drawing stays as a faded background to check against |
 | Auth | Signup, login, email verification, forgot/reset password, change password, delete account, ban/unban |
 | Pages | Editor (home), auth pages, dashboard shell with sidebar, settings, admin |

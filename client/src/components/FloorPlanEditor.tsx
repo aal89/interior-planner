@@ -8,6 +8,7 @@ import {
     Image01Icon,
     ImageDelete01Icon,
     ImageUpload01Icon,
+    Presentation01Icon,
     ShoppingCart01Icon,
     MagnetIcon,
     Redo02Icon,
@@ -37,6 +38,7 @@ import {
 } from '@/components/FloorPlanInspector';
 import { FurnitureLibrary, furnitureName } from '@/components/FurnitureLibrary';
 import { ItemListDialog } from '@/components/ItemListDialog';
+import { PresentationDialog } from '@/components/PresentationDialog';
 import { DEFAULT_PAINT, type Paint, PaintPicker } from '@/components/FillPalette';
 import { StylePanel } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
@@ -48,6 +50,7 @@ import { useFloorPlan } from '@/hooks/use-floor-plan';
 import { type Underlay, useUnderlay } from '@/hooks/use-underlay';
 import { useShadowStyle } from '@/hooks/use-shadow-style';
 import { useSunStyle } from '@/hooks/use-sun-style';
+import { useSheetSettings } from '@/hooks/use-sheet-settings';
 import { useSketchStyle } from '@/hooks/use-sketch-style';
 import { useViewRotation } from '@/hooks/use-view-rotation';
 import {
@@ -128,6 +131,8 @@ export const FloorPlanEditor = () => {
     const [importOpen, setImportOpen] = useState(false);
     const [fitRequest, setFitRequest] = useState(0);
     const [listOpen, setListOpen] = useState(false);
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const { settings: sheet, update: updateSheet } = useSheetSettings();
     const [rotation, setRotation] = useViewRotation();
     /** The side drawer: the furniture library or the pencil-style settings, one at a time. */
     const [drawer, setDrawer] = useState<'furniture' | 'style' | null>(null);
@@ -522,6 +527,10 @@ export const FloorPlanEditor = () => {
                     <HugeiconsIcon icon={ShoppingCart01Icon} data-icon="inline-start" />
                     {t.list.button}
                 </Button>
+                <Button variant="outline" size="sm" onClick={() => setSheetOpen(true)} className="shrink-0">
+                    <HugeiconsIcon icon={Presentation01Icon} data-icon="inline-start" />
+                    {t.sheet.button}
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="shrink-0">
                     <HugeiconsIcon icon={ImageUpload01Icon} data-icon="inline-start" />
                     {t.importer.open}
@@ -666,11 +675,19 @@ export const FloorPlanEditor = () => {
             </div>
 
             <FloorPlanImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importDrawing} />
+            <PresentationDialog
+                open={sheetOpen}
+                onOpenChange={setSheetOpen}
+                plan={plan}
+                look={{ sketch, shadow, sun, rotation }}
+                settings={sheet}
+                onSettingsChange={updateSheet}
+            />
             <ItemListDialog
                 open={listOpen}
                 onOpenChange={setListOpen}
                 plan={plan}
-                title={t.list.title}
+                title={sheet.project || t.list.title}
                 onPick={(id) => {
                     changeTool('select');
                     setSelection({ kind: 'furniture', id });

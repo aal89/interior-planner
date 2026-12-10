@@ -1,6 +1,6 @@
 import { CenterFocusIcon, ZoomInIcon, ZoomOutIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useId, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import type { Paint } from '@/components/FillPalette';
@@ -215,6 +215,7 @@ export const FloorPlanCanvas = ({
     shadow,
     sun,
     paint,
+    presentation,
 }: {
     plan: FloorPlan;
     onCommit: (plan: FloorPlan) => void;
@@ -249,8 +250,15 @@ export const FloorPlanCanvas = ({
     sun: SunStyle;
     /** What the fill tool paints: floors get colour and pattern, furniture the colour; null colour erases. */
     paint: Paint;
+    /**
+     * A still picture for a presentation sheet: fitted to its box, no grid, hints or controls, and
+     * not editable. Wall lengths only with `dimensions`.
+     */
+    presentation?: { dimensions: boolean };
 }) => {
     const { t } = useLanguage();
+    // Several canvases can share the page (the editor, a sheet preview, a print copy): keep their SVG ids apart.
+    const uid = `c${useId().replace(/[^a-zA-Z0-9_-]/g, '')}-`;
     const containerRef = useRef<HTMLDivElement>(null);
     const svgRef = useRef<SVGSVGElement>(null);
     const dragRef = useRef<Drag | null>(null);
@@ -347,7 +355,8 @@ export const FloorPlanCanvas = ({
             setView({ s: view.s, tx: mid.x - turned.x * view.s, ty: mid.y - turned.y * view.s });
         }
     }
-    const v = view ?? { tx: size.w / 2, ty: size.h / 2, s: DEFAULT_SCALE };
+    // A presentation always shows the whole plan, whatever size its box is.
+    const v = presentation ? fitView(size.w, size.h) : (view ?? { tx: size.w / 2, ty: size.h / 2, s: DEFAULT_SCALE });
 
     const toScreen = (p: Point): Point => {
         const q = turn(p, rotation);
@@ -389,7 +398,7 @@ export const FloorPlanCanvas = ({
     // Canvas-level keys: finishing a chain, Escape, and Space / Shift as modifiers.
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            if (isTypingTarget(e.target)) return;
+            if (presentation || isTypingTarget(e.target)) return;
             if (e.key === 'Shift') setShiftHeld(true);
             if (e.code === 'Space') {
                 e.preventDefault();
@@ -1174,7 +1183,7 @@ export const FloorPlanCanvas = ({
                     />
                 )}
                 {n.points.length > 1 && (
-                    <g filter="url(#pencil)" className="fill-none" strokeLinecap="round" strokeLinejoin="round">
+                    <g filter={`url(#${uid}pencil)`} className="fill-none" strokeLinecap="round" strokeLinejoin="round">
                         <path d={layout.path} strokeWidth={2.2} opacity={0.9} />
                         {/* A second, fainter pass makes it look sketched rather than plotted. */}
                         <path d={layout.path} strokeWidth={0.9} opacity={0.45} transform="translate(0.8 0.6)" />
@@ -1306,18 +1315,18 @@ export const FloorPlanCanvas = ({
                     {light.patches.map(
                         (p, i) =>
                             p.room && (
-                                <clipPath key={`clip${i}`} id={`sun-room-${i}`} clipPathUnits="userSpaceOnUse">
+                                <clipPath key={`clip${i}`} id={`${uid}sun-room-${i}`} clipPathUnits="userSpaceOnUse">
                                     <path d={p.room} transform={worldTransform} clipRule="evenodd" />
                                 </clipPath>
                             ),
                     )}
-                    <filter id="sun-soft" filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+                    <filter id={`${uid}sun-soft`} filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
                         <feGaussianBlur stdDeviation={blur} />
                     </filter>
-                    <mask id="sun-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
-                        <g filter={blur > 0 ? 'url(#sun-soft)' : undefined}>
+                    <mask id={`${uid}sun-mask`} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+                        <g filter={blur > 0 ? `url(#${uid}sun-soft)` : undefined}>
                             {light.patches.map((p, i) => (
-                                <g key={`patch${i}`} clipPath={p.room ? `url(#sun-room-${i})` : undefined}>
+                                <g key={`patch${i}`} clipPath={p.room ? `url(#${uid}sun-room-${i})` : undefined}>
                                     <polygon points={pointsAttr(p.polygon, toScreen)} fill="white" />
                                 </g>
                             ))}
@@ -1330,7 +1339,7 @@ export const FloorPlanCanvas = ({
                 <rect
                     width="100%"
                     height="100%"
-                    mask="url(#sun-mask)"
+                    mask={`url(#${uid}sun-mask)`}
                     className="fill-[#fff7dc] dark:fill-[#ffe9a8]"
                     opacity={sun.strength}
                 />
@@ -1395,7 +1404,7 @@ export const FloorPlanCanvas = ({
     return (
         <div
             ref={containerRef}
-            className="relative h-full w-full overflow-hidden bg-muted/30 select-none"
+            className={cn('relative h-full w-full overflow-hidden select-none', !presentation && 'bg-muted/30')}
             onDragOver={(e) => {
                 if (!draggingFurniture(e) || !placing) return;
                 e.preventDefault();
@@ -1416,7 +1425,10 @@ export const FloorPlanCanvas = ({
                 ref={svgRef}
                 role="application"
                 aria-label={t.editor.emptyTitle}
-                className={cn('absolute inset-0 h-full w-full touch-none', cursorClass)}
+                className={cn(
+                    'absolute inset-0 h-full w-full touch-none',
+                    presentation ? 'pointer-events-none' : cursorClass,
+                )}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
@@ -1438,7 +1450,7 @@ export const FloorPlanCanvas = ({
                 }}
                 onContextMenu={(e) => e.preventDefault()}
             >
-                <g>
+                <g display={presentation ? 'none' : undefined}>
                     {gridLines.map((l) => (
                         <line
                             key={`${l.x1}-${l.y1}-${l.x2}-${l.y2}`}
@@ -1457,7 +1469,7 @@ export const FloorPlanCanvas = ({
                     {shown.fills.map((f) => {
                         const region = roomAt(shown.walls, f.seed);
                         if (!region || region === 'open') return null;
-                        const patternId = `floor-${f.id}`;
+                        const patternId = `${uid}floor-${f.id}`;
                         return (
                             <g key={f.id}>
                                 <defs>
@@ -1483,7 +1495,7 @@ export const FloorPlanCanvas = ({
                 {paint.color && (
                     <defs>
                         <FloorPatternDef
-                            id="floor-paint-preview"
+                            id={`${uid}floor-paint-preview`}
                             kind={paint.pattern}
                             color={paint.color}
                             angle={paint.patternAngle}
@@ -1495,7 +1507,9 @@ export const FloorPlanCanvas = ({
                         d={fillHover.path}
                         transform={worldTransform}
                         fill={
-                            paint.color === null ? 'none' : floorFill('floor-paint-preview', paint.pattern, paint.color)
+                            paint.color === null
+                                ? 'none'
+                                : floorFill(`${uid}floor-paint-preview`, paint.pattern, paint.color)
                         }
                         fillOpacity={0.6}
                         fillRule="evenodd"
@@ -1522,7 +1536,7 @@ export const FloorPlanCanvas = ({
 
                 {/* Rugs lie on the floor, under everything else. */}
                 {/* In sketch style rugs are drawn freehand: soft, wandering lines suit textiles. */}
-                <g filter={sketch.enabled ? 'url(#sketch-freehand)' : undefined}>
+                <g filter={sketch.enabled ? `url(#${uid}sketch-freehand)` : undefined}>
                     {rugs.map((f) => renderFurniture(f, furnitureState(f)))}
                 </g>
 
@@ -1541,9 +1555,9 @@ export const FloorPlanCanvas = ({
                 </g>
 
                 {/* Furniture, then the one being placed */}
-                <g filter={shadow.enabled ? 'url(#shadow)' : undefined}>
+                <g filter={shadow.enabled ? `url(#${uid}shadow)` : undefined}>
                     {/* In sketch style furniture is drawn as if with a pencil and a ruler: grain, straight lines. */}
-                    <g filter={sketch.enabled ? 'url(#sketch-ruler)' : undefined}>
+                    <g filter={sketch.enabled ? `url(#${uid}sketch-ruler)` : undefined}>
                         {standing.map((f) => renderFurniture(f, furnitureState(f)))}
                         {furniturePreview && !spaceHeld && renderFurniture(furniturePreview, 'preview')}
                     </g>
@@ -1590,12 +1604,12 @@ export const FloorPlanCanvas = ({
 
                 {/* Walls, cut where they have openings. Opaque polygons inside a translucent group, with a
                     hairline stroke of the same colour, so neighbouring pieces merge without seams. */}
-                <g filter={shadow.enabled && shadow.walls ? 'url(#shadow)' : undefined}>
+                <g filter={shadow.enabled && shadow.walls ? `url(#${uid}shadow)` : undefined}>
                     <g
                         opacity={0.85}
                         strokeWidth={1}
                         strokeLinejoin="round"
-                        filter={sketch.enabled && sketch.walls ? 'url(#sketch-ruler)' : undefined}
+                        filter={sketch.enabled && sketch.walls ? `url(#${uid}sketch-ruler)` : undefined}
                     >
                         {polygons.map(({ id, points }) => {
                             const wall = wallById.get(id);
@@ -1629,7 +1643,10 @@ export const FloorPlanCanvas = ({
                 </g>
 
                 {/* Labels */}
-                <g className="pointer-events-none">
+                <g
+                    className="pointer-events-none"
+                    display={presentation && !presentation.dimensions ? 'none' : undefined}
+                >
                     {labels.map((l) => (
                         <text
                             key={l.key}
@@ -1669,10 +1686,10 @@ export const FloorPlanCanvas = ({
                     </g>
                 )}
 
-                <PencilFilters prefix="sketch" style={sketch} />
+                <PencilFilters prefix={`${uid}sketch`} style={sketch} />
                 <defs>
                     {/* Drop shadow, sized in cm so it keeps its look at every zoom. */}
-                    <filter id="shadow" filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+                    <filter id={`${uid}shadow`} filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
                         <feDropShadow
                             dx={Math.cos((shadow.direction * Math.PI) / 180) * shadow.distance * v.s}
                             dy={Math.sin((shadow.direction * Math.PI) / 180) * shadow.distance * v.s}
@@ -1686,7 +1703,7 @@ export const FloorPlanCanvas = ({
                 {/* Notes, on top of everything they point at */}
                 <defs>
                     {/* Roughens strokes like graphite on paper. */}
-                    <filter id="pencil" filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+                    <filter id={`${uid}pencil`} filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
                         <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="3" result="grain" />
                         <feDisplacementMap in="SourceGraphic" in2="grain" scale="2.2" />
                     </filter>
@@ -1704,7 +1721,7 @@ export const FloorPlanCanvas = ({
                     {noteDraft && noteDraft.length > 1 && (
                         <path
                             d={smoothPath(noteDraft.map(toScreen))}
-                            filter="url(#pencil)"
+                            filter={`url(#${uid}pencil)`}
                             className={cn('fill-none', NOTE_COLOR_CLASS[noteColor])}
                             strokeWidth={2.2}
                             strokeLinecap="round"
@@ -1829,7 +1846,7 @@ export const FloorPlanCanvas = ({
                 })()}
 
             {/* Empty state */}
-            {isEmpty && !draft && !stairDraft && !editing && !noteDraft && (
+            {!presentation && isEmpty && !draft && !stairDraft && !editing && !noteDraft && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
                     <div className="max-w-sm rounded-2xl border border-border bg-background/90 p-5 text-center shadow-sm backdrop-blur-sm">
                         <h2 className="mb-1 text-base font-semibold text-foreground">{t.editor.emptyTitle}</h2>
@@ -1839,13 +1856,19 @@ export const FloorPlanCanvas = ({
             )}
 
             {/* Hint */}
-            <div className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-13rem)] rounded-xl bg-background/85 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm">
+            <div
+                hidden={!!presentation}
+                className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-13rem)] rounded-xl bg-background/85 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm"
+            >
                 {hint}
                 {shiftHeld && tool === 'wall' && draft ? ' · 45°' : ''}
             </div>
 
             {/* Zoom */}
-            <div className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-full border border-border bg-background/90 p-0.5 shadow-sm backdrop-blur-sm">
+            <div
+                hidden={!!presentation}
+                className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-full border border-border bg-background/90 p-0.5 shadow-sm backdrop-blur-sm"
+            >
                 <Tooltip>
                     <TooltipTrigger
                         render={

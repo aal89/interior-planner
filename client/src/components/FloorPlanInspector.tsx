@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { NOTE_COLOR_CLASS, SmoothCurveIcon } from '@/components/FloorPlanCanvas';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
 import {
@@ -31,6 +32,7 @@ import {
     type Wall,
     wallLength,
 } from '@/lib/floor-plan';
+import { canBeBuiltIn, catalogItem } from '@/lib/furniture';
 import { cn } from '@/lib/utils';
 
 /** A numeric input that commits on blur or Enter and reverts on Escape or invalid input. */
@@ -373,6 +375,18 @@ export const FurnitureInspector = ({
                 label={t.editor.rotate}
                 onClick={() => onChange({ angle: (Math.round(item.angle) + 90) % 360 })}
             />
+            {canBeBuiltIn(catalogItem(item.type).shape) && (
+                <label className="flex items-center justify-between rounded-xl border border-border px-3 py-2 text-sm text-foreground">
+                    <span>
+                        {t.furniture.builtIn}
+                        <span className="block text-[11px] text-muted-foreground">{t.furniture.builtInHint}</span>
+                    </span>
+                    <Switch
+                        checked={item.builtIn === true}
+                        onCheckedChange={(builtIn) => onChange({ builtIn: builtIn || undefined })}
+                    />
+                </label>
+            )}
             <FurnitureColorPicker value={item.color} onChange={(color) => onChange({ color })} />
             <ActionButton icon={Copy01Icon} label={t.furniture.duplicate} onClick={onDuplicate} />
         </Panel>

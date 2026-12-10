@@ -33,7 +33,9 @@ export type FurnitureShape =
     | 'armchair'
     | 'table'
     | 'roundTable'
+    | 'ovalTable'
     | 'diningSet'
+    | 'ovalDiningSet'
     | 'chair'
     | 'stool'
     | 'cabinet'
@@ -82,6 +84,10 @@ const item = (
     flat = false,
 ): CatalogItem => ({ type, category, shape, width, depth, againstWall, flat });
 
+/** Storage that can be marked as built in, drawn the way designers draw fitted cupboards: a cross per unit. */
+const BUILT_IN_SHAPES: FurnitureShape[] = ['cabinet', 'tallCabinet', 'wardrobe', 'shelf', 'tvCabinet'];
+export const canBeBuiltIn = (shape: FurnitureShape) => BUILT_IN_SHAPES.includes(shape);
+
 /** Everything the library offers, in the order it lists them. Names live in the translations. */
 export const CATALOG: CatalogItem[] = [
     item('sofa2', 'living', 'sofa', 170, 90, true),
@@ -96,8 +102,10 @@ export const CATALOG: CatalogItem[] = [
 
     item('diningSet4', 'dining', 'diningSet', 140, 170),
     item('diningSet6', 'dining', 'diningSet', 200, 180),
+    item('ovalDiningSet8', 'dining', 'ovalDiningSet', 300, 180),
     item('diningTable', 'dining', 'table', 180, 90),
     item('roundDiningTable', 'dining', 'roundTable', 110, 110),
+    item('ovalDiningTable', 'dining', 'ovalTable', 240, 100),
     item('chair', 'dining', 'chair', 45, 52),
     item('stool', 'dining', 'stool', 35, 35),
     item('barStool', 'dining', 'stool', 40, 40),
@@ -133,6 +141,7 @@ export const CATALOG: CatalogItem[] = [
     item('rug', 'rugs', 'rug', 200, 140, false, true),
     item('largeRug', 'rugs', 'rug', 300, 200, false, true),
     item('roundRug', 'rugs', 'roundRug', 160, 160, false, true),
+    item('ovalRug', 'rugs', 'roundRug', 300, 200, false, true),
     item('runner', 'rugs', 'rug', 250, 80, false, true),
 
     item('plant', 'decor', 'plant', 50, 50),

@@ -1,4 +1,4 @@
-import type { FurnitureShape } from '@/lib/furniture';
+import { canBeBuiltIn, type FurnitureShape } from '@/lib/furniture';
 
 // Top-down symbols, drawn in the item's own frame: centimetres, centred on the origin, back at −y.
 // Outlines take the stroke colour of the surrounding group; `body` parts are filled so furniture
@@ -15,7 +15,7 @@ const rugBody =
     'fill-[var(--furniture-fill,color-mix(in_srgb,#2dd4bf_8%,transparent))] dark:fill-[var(--furniture-fill-dark,color-mix(in_srgb,#2dd4bf_8%,transparent))]';
 const line = 'fill-none';
 
-type Props = { shape: FurnitureShape; width: number; depth: number };
+type Props = { shape: FurnitureShape; width: number; depth: number; builtIn?: boolean };
 
 const Rect = ({
     x,
@@ -116,16 +116,26 @@ const Chair = ({ w, d }: { w: number; d: number }) => {
     );
 };
 
-const DiningSet = ({ w, d }: { w: number; d: number }) => {
+const DiningSet = ({ w, d, oval = false }: { w: number; d: number; oval?: boolean }) => {
     const hw = w / 2;
     const hd = d / 2;
     const chairD = Math.min(45, d * 0.28);
     const tableD = d - chairD * 1.2;
-    const perSide = Math.max(1, Math.floor((w + 10) / 60));
-    const chairW = Math.min(45, (w / perSide) * 0.75);
-    const xs = Array.from({ length: perSide }, (_, i) => -hw + (w / perSide) * (i + 0.5));
+    // An oval table leaves room for a chair at each end, and its side chairs keep to the
+    // straight part (and a little beyond) so none stands off the rounded ends.
+    const tableW = oval ? w - chairD * 1.2 : w;
+    const span = oval ? Math.max(Math.min(tableW - 20, tableW - tableD + 50), 1) : w;
+    const perSide = Math.max(1, Math.floor((span + 10) / 60));
+    const chairW = Math.min(45, (span / perSide) * 0.75);
+    const xs = Array.from({ length: perSide }, (_, i) => -span / 2 + (span / perSide) * (i + 0.5));
     return (
         <>
+            {oval &&
+                [-1, 1].map((side) => (
+                    <g key={`e${side}`} transform={`translate(${side * (hw - chairD / 2)} 0) rotate(${side * 90})`}>
+                        <Chair w={Math.min(45, tableD * 0.5)} d={chairD} />
+                    </g>
+                ))}
             {xs.map((x) => (
                 <g key={`t${x}`} transform={`translate(${x} ${-hd + chairD / 2})`}>
                     <Chair w={chairW} d={chairD} />
@@ -136,7 +146,31 @@ const DiningSet = ({ w, d }: { w: number; d: number }) => {
                     <Chair w={chairW} d={chairD} />
                 </g>
             ))}
-            <Rect x={-hw} y={-tableD / 2} w={w} h={tableD} r={3} />
+            <Rect x={-tableW / 2} y={-tableD / 2} w={tableW} h={tableD} r={oval ? tableD / 2 : 3} />
+        </>
+    );
+};
+
+/** Fitted storage as designers draw it: the outline with a cross through each unit of about 60 cm. */
+const BuiltIn = ({ w, d }: { w: number; d: number }) => {
+    const hw = w / 2;
+    const hd = d / 2;
+    const units = Math.max(1, Math.round(w / 60));
+    const uw = w / units;
+    return (
+        <>
+            <Rect x={-hw} y={-hd} w={w} h={d} r={1} />
+            {Array.from({ length: units }, (_, i) => {
+                const x0 = -hw + uw * i;
+                const x1 = x0 + uw;
+                return (
+                    <g key={i}>
+                        {i > 0 && <Line x1={x0} y1={-hd} x2={x0} y2={hd} />}
+                        <Line x1={x0} y1={-hd} x2={x1} y2={hd} />
+                        <Line x1={x1} y1={-hd} x2={x0} y2={hd} />
+                    </g>
+                );
+            })}
         </>
     );
 };
@@ -162,10 +196,11 @@ const Bed = ({ w, d }: { w: number; d: number }) => {
     );
 };
 
-export const FurnitureSymbol = ({ shape, width: w, depth: d }: Props) => {
+export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false }: Props) => {
     const hw = w / 2;
     const hd = d / 2;
     const m = Math.min(w, d);
+    if (builtIn && canBeBuiltIn(shape)) return <BuiltIn w={w} d={d} />;
     switch (shape) {
         case 'sofa':
             return <Sofa w={w} d={d} seats={Math.max(1, Math.round((w - 40) / 65))} />;
@@ -190,8 +225,12 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d }: Props) => {
             );
         case 'roundTable':
             return <ellipse rx={hw} ry={hd} className={body} />;
+        case 'ovalTable':
+            return <Rect x={-hw} y={-hd} w={w} h={d} r={d / 2} />;
         case 'diningSet':
             return <DiningSet w={w} d={d} />;
+        case 'ovalDiningSet':
+            return <DiningSet w={w} d={d} oval />;
         case 'chair':
             return <Chair w={w} d={d} />;
         case 'stool':
@@ -225,13 +264,7 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d }: Props) => {
                 </>
             );
         case 'tallCabinet':
-            return (
-                <>
-                    <Rect x={-hw} y={-hd} w={w} h={d} r={1} />
-                    <Line x1={-hw} y1={-hd} x2={hw} y2={hd} />
-                    <Line x1={hw} y1={-hd} x2={-hw} y2={hd} />
-                </>
-            );
+            return <BuiltIn w={w} d={d} />;
         case 'wardrobe': {
             const hangers = Math.max(2, Math.round(w / 25));
             return (

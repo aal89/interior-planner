@@ -1170,7 +1170,14 @@ export const FloorPlanCanvas = ({
         const transform = `translate(${c.x} ${c.y}) rotate(${item.angle + rotation * 90}) scale(${v.s})`;
         const pass = secondPassOf(sketch);
         const width = sketch.enabled ? sketch.thickness : 1.25;
-        const symbol = <FurnitureSymbol shape={catalogItem(item.type).shape} width={item.width} depth={item.depth} />;
+        const symbol = (
+            <FurnitureSymbol
+                shape={catalogItem(item.type).shape}
+                width={item.width}
+                depth={item.depth}
+                builtIn={item.builtIn}
+            />
+        );
         return (
             <g
                 key={item.id}

@@ -57,6 +57,69 @@ const Parquet = ({ color }: { color: string }) => (
     </>
 );
 
+/**
+ * Herringbone: 60 × 12 cm planks, laid square to the tile and turned 45° by the pattern so the
+ * rows run across. One staircase of planks steps by (W, W); the next sits (L, −L) further on,
+ * which makes the tile 2L square.
+ */
+const HB_L = 60;
+const HB_W = 12;
+const HB_TILE = HB_L * 2;
+const HERRINGBONE_PLANKS = (() => {
+    const planks: { x: number; y: number; w: number; h: number; across: boolean }[] = [];
+    for (let m = -2; m <= 2; m++) {
+        for (let k = -20; k <= 20; k++) {
+            const ox = m * HB_L + k * HB_W;
+            const oy = -m * HB_L + k * HB_W;
+            planks.push(
+                { x: ox, y: oy, w: HB_L, h: HB_W, across: true },
+                { x: ox + HB_L, y: oy + HB_W - HB_L, w: HB_W, h: HB_L, across: false },
+            );
+        }
+    }
+    return planks.filter((p) => p.x < HB_TILE && p.x + p.w > 0 && p.y < HB_TILE && p.y + p.h > 0);
+})();
+
+const Herringbone = ({ color }: { color: string }) => (
+    <>
+        {HERRINGBONE_PLANKS.map((p) => (
+            <rect
+                key={`${p.x},${p.y}`}
+                x={p.x}
+                y={p.y}
+                width={p.w}
+                height={p.h}
+                fill={p.across ? color : shade(color, 0.95)}
+                stroke={LINE}
+                strokeWidth={LINE_WIDTH}
+            />
+        ))}
+    </>
+);
+
+/** Chevron: planks with 45° cut ends meeting in a straight seam, rows pointing one way. */
+const CHEVRON_HALF = 42;
+const CHEVRON_ROW = 17;
+const Chevron = ({ color }: { color: string }) => {
+    const c = CHEVRON_HALF;
+    const h = CHEVRON_ROW;
+    // Rows from above the tile to below it, so the slanted planks fill its corners too.
+    const rows = Array.from({ length: Math.ceil(c / h) + 3 }, (_, i) => (i - Math.ceil(c / h) - 1) * h);
+    return (
+        <>
+            {rows.map((y) => (
+                <g key={y} stroke={LINE} strokeWidth={LINE_WIDTH}>
+                    <polygon points={`0,${y + c} ${c},${y} ${c},${y + h} 0,${y + c + h}`} fill={color} />
+                    <polygon
+                        points={`${c},${y} ${2 * c},${y + c} ${2 * c},${y + c + h} ${c},${y + h}`}
+                        fill={shade(color, 0.95)}
+                    />
+                </g>
+            ))}
+        </>
+    );
+};
+
 const Tiles = ({ color, size }: { color: string; size: number }) => (
     <>
         <rect width={size} height={size} fill={color} />
@@ -106,6 +169,8 @@ const Terrazzo = ({ color }: { color: string }) => (
 const SIZE: Record<Exclude<FloorPatternKind, 'solid'>, [number, number]> = {
     planks: [120, 72],
     parquet: [60, 60],
+    herringbone: [HB_TILE, HB_TILE],
+    chevron: [CHEVRON_HALF * 2, CHEVRON_ROW],
     tiles: [60, 60],
     smallTiles: [15, 15],
     checker: [100, 100],
@@ -126,16 +191,20 @@ export const FloorPatternDef = ({
 }) => {
     if (kind === 'solid') return null;
     const [w, h] = SIZE[kind];
+    // Herringbone is drawn square to its tile; turning it another 45° lays its rows across.
+    const turn = angle + (kind === 'herringbone' ? 45 : 0);
     return (
         <pattern
             id={id}
             patternUnits="userSpaceOnUse"
             width={w}
             height={h}
-            patternTransform={angle ? `rotate(${angle})` : undefined}
+            patternTransform={turn ? `rotate(${turn})` : undefined}
         >
             {kind === 'planks' && <Planks color={color} />}
             {kind === 'parquet' && <Parquet color={color} />}
+            {kind === 'herringbone' && <Herringbone color={color} />}
+            {kind === 'chevron' && <Chevron color={color} />}
             {kind === 'tiles' && <Tiles color={color} size={60} />}
             {kind === 'smallTiles' && <Tiles color={color} size={15} />}
             {kind === 'checker' && <Checker color={color} />}

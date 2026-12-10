@@ -72,6 +72,8 @@ export type FurnitureItem = {
     angle: number;
     /** Paint for its body (CSS colour), or undefined for the plain look. */
     color?: string;
+    /** Fitted storage: drawn with a cross per unit instead of its own details. */
+    builtIn?: boolean;
 };
 
 export const NOTE_COLORS = ['pencil', 'teal', 'blue', 'red'] as const;
@@ -96,7 +98,17 @@ export type Note = {
  * A colour filling the area enclosed by walls around `seed`. The area is worked out from the walls
  * each time, so the colour follows when walls move.
  */
-export const FLOOR_PATTERNS = ['solid', 'planks', 'parquet', 'tiles', 'smallTiles', 'checker', 'terrazzo'] as const;
+export const FLOOR_PATTERNS = [
+    'solid',
+    'planks',
+    'parquet',
+    'herringbone',
+    'chevron',
+    'tiles',
+    'smallTiles',
+    'checker',
+    'terrazzo',
+] as const;
 export type FloorPatternKind = (typeof FLOOR_PATTERNS)[number];
 
 export type Fill = {
@@ -863,9 +875,10 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                     (f.depth as number) > 0,
             )
             .map((f) => {
-                // Drop a colour that is not a plain hex colour.
-                const { color, ...rest } = f;
-                return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? { ...rest, color } : rest;
+                // Drop a colour that is not a plain hex colour, and a built-in mark that is not `true`.
+                const { color, builtIn, ...rest } = f;
+                const item: FurnitureItem = builtIn === true ? { ...rest, builtIn } : rest;
+                return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? { ...item, color } : item;
             });
         const notes = (Array.isArray(data.notes) ? data.notes : [])
             .filter(

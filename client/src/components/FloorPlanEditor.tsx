@@ -72,6 +72,9 @@ import {
     stepsFor,
     sub,
     type Wall,
+    type WallFinish,
+    type WallSide,
+    wallFrame,
     wallLength,
     wallMeasurements,
 } from '@/lib/floor-plan';
@@ -227,6 +230,32 @@ export const FloorPlanEditor = () => {
     };
 
     const nameOf = (type: string) => furnitureName(t, type);
+
+    /** Name each face of a wall by the way it faces on screen, with the view turned. */
+    const wallSideLabels = (wall: Wall): Record<WallSide, string> => {
+        const { n } = wallFrame(wall);
+        // Turn the left normal with the view (quarter turns clockwise).
+        let x = n.x;
+        let y = n.y;
+        for (let i = 0; i < ((rotation % 4) + 4) % 4; i++) [x, y] = [-y, x];
+        const facing = (dx: number, dy: number) =>
+            Math.abs(dx) >= Math.abs(dy)
+                ? dx > 0
+                    ? t.finish.sides.right
+                    : t.finish.sides.left
+                : dy > 0
+                  ? t.finish.sides.bottom
+                  : t.finish.sides.top;
+        return { left: facing(x, y), right: facing(-x, -y) };
+    };
+
+    const setWallFinish = (wall: Wall, side: WallSide, finish: WallFinish | undefined) => {
+        const finishes = { ...wall.finishes, [side]: finish };
+        if (!finish) delete finishes[side];
+        const next: Wall = { ...wall, finishes };
+        if (Object.keys(finishes).length === 0) delete next.finishes;
+        commit({ ...plan, walls: plan.walls.map((w) => (w.id === wall.id ? next : w)) });
+    };
 
     /** What a note's arrow is pinned to, by name, or null. */
     const anchorName = (note: Note): string | null => {
@@ -574,6 +603,8 @@ export const FloorPlanEditor = () => {
                             innerLength={innerLength(selectedWall, labelled)}
                             onLengthChange={(cm) => setInnerLength(selectedWall, cm)}
                             onThicknessChange={(cm) => setWallThickness(selectedWall, cm)}
+                            sideLabels={wallSideLabels(selectedWall)}
+                            onFinishChange={(side, finish) => setWallFinish(selectedWall, side, finish)}
                             onDelete={deleteSelected}
                             onClose={() => setSelection(null)}
                         />

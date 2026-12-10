@@ -41,7 +41,7 @@ export const DEFAULT_PAINT: Paint = { color: DEFAULT_FILL_COLOR, pattern: 'solid
 /** Patterns whose direction can be turned. */
 const DIRECTIONAL: FloorPatternKind[] = ['planks', 'parquet', 'herringbone', 'chevron'];
 
-const Swatches = ({ value, onChange }: { value: string | null; onChange: (color: string) => void }) => {
+export const Swatches = ({ value, onChange }: { value: string | null; onChange: (color: string) => void }) => {
     const { t } = useLanguage();
     const presets = Object.values(FILL_COLORS) as string[];
     const custom = value !== null && !presets.includes(value);

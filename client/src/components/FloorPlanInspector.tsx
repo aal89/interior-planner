@@ -10,7 +10,7 @@ import {
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useState } from 'react';
 
-import { FurnitureColorPicker } from '@/components/FillPalette';
+import { FurnitureColorPicker, Swatches } from '@/components/FillPalette';
 import { furnitureName } from '@/components/FurnitureLibrary';
 import { Button } from '@/components/ui/button';
 import { NOTE_COLOR_CLASS, SmoothCurveIcon } from '@/components/FloorPlanCanvas';
@@ -24,6 +24,10 @@ import {
     MAX_WALL_THICKNESS,
     DOOR_STYLES,
     type FurnitureSpec,
+    type WallFinish,
+    type WallFinishKind,
+    type WallSide,
+    WALL_FINISH_KINDS,
     MIN_OPENING_WIDTH,
     SPEC_FIELDS,
     WINDOW_COVERINGS,
@@ -149,19 +153,61 @@ const ActionButton = ({ icon, label, onClick }: { icon: typeof Delete02Icon; lab
     </Button>
 );
 
+/** A starting colour for each finish, before one is picked. */
+const FINISH_DEFAULT_COLOR: Record<WallFinishKind, string> = {
+    paint: '#d9cbb5',
+    wallpaper: '#c9b8a6',
+    panelling: '#8a6f52',
+    tiles: '#cfd8dc',
+};
+
+/** One face of a wall: none, paint, wallpaper, panelling or tiles, and its colour. */
+const FinishPicker = ({
+    label,
+    value,
+    onChange,
+}: {
+    label: string;
+    value: WallFinish | undefined;
+    onChange: (finish: WallFinish | undefined) => void;
+}) => {
+    const { t } = useLanguage();
+    return (
+        <div className="flex flex-col gap-1.5">
+            <Segmented
+                label={label}
+                options={(['none', ...WALL_FINISH_KINDS] as const).map((kind) => ({
+                    value: kind,
+                    label: t.finish.kinds[kind],
+                }))}
+                value={value?.kind ?? 'none'}
+                onChange={(kind) =>
+                    onChange(kind === 'none' ? undefined : { kind, color: value?.color ?? FINISH_DEFAULT_COLOR[kind] })
+                }
+            />
+            {value && <Swatches value={value.color} onChange={(color) => onChange({ ...value, color })} />}
+        </div>
+    );
+};
+
 export const WallInspector = ({
     wall,
     innerLength,
+    sideLabels,
     onLengthChange,
     onThicknessChange,
+    onFinishChange,
     onDelete,
     onClose,
 }: {
     wall: Wall;
     /** Measured along the inside face; editing it moves the wall's `b` end. */
     innerLength: number;
+    /** What to call each face, by where it faces on screen. */
+    sideLabels: Record<WallSide, string>;
     onLengthChange: (cm: number) => void;
     onThicknessChange: (cm: number) => void;
+    onFinishChange: (side: WallSide, finish: WallFinish | undefined) => void;
     onDelete: () => void;
     onClose: () => void;
 }) => {
@@ -188,6 +234,17 @@ export const WallInspector = ({
                 max={MAX_WALL_THICKNESS}
                 onCommit={onThicknessChange}
             />
+            <div className="flex flex-col gap-2.5 border-t border-border pt-2.5">
+                <span className="text-xs font-medium text-foreground">{t.finish.title}</span>
+                {(['left', 'right'] as const).map((side) => (
+                    <FinishPicker
+                        key={side}
+                        label={sideLabels[side]}
+                        value={wall.finishes?.[side]}
+                        onChange={(finish) => onFinishChange(side, finish)}
+                    />
+                ))}
+            </div>
         </Panel>
     );
 };
@@ -282,7 +339,11 @@ const Segmented = <T extends string>({
         <div
             className={cn(
                 'grid gap-0.5 rounded-2xl border border-border p-0.5',
-                options.length === 4 ? 'grid-cols-2' : 'grid-flow-col auto-cols-fr',
+                options.length === 4
+                    ? 'grid-cols-2'
+                    : options.length > 4
+                      ? 'grid-cols-3'
+                      : 'grid-flow-col auto-cols-fr',
             )}
             role="group"
             aria-label={label}

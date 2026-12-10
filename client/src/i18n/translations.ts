@@ -212,6 +212,11 @@ export const en = {
             '315': 'Shadow up and to the right',
         },
     },
+    finish: {
+        title: 'Wall finish',
+        kinds: { none: 'None', paint: 'Paint', wallpaper: 'Wallpaper', panelling: 'Panels', tiles: 'Tiles' },
+        sides: { top: 'Top side', bottom: 'Bottom side', left: 'Left side', right: 'Right side' },
+    },
     spec: {
         title: 'Specification',
         fields: { name: 'Name', brand: 'Brand', model: 'Model', colour: 'Colour', notes: 'Notes' },
@@ -654,6 +659,11 @@ export const nl: typeof en = {
             '270': 'Schaduw naar boven',
             '315': 'Schaduw naar rechtsboven',
         },
+    },
+    finish: {
+        title: 'Wandafwerking',
+        kinds: { none: 'Geen', paint: 'Verf', wallpaper: 'Behang', panelling: 'Panelen', tiles: 'Tegels' },
+        sides: { top: 'Bovenkant', bottom: 'Onderkant', left: 'Linkerkant', right: 'Rechterkant' },
     },
     spec: {
         title: 'Specificatie',

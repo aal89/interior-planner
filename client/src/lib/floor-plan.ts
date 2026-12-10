@@ -13,7 +13,15 @@ export type Wall = {
     b: Point;
     /** Total thickness in cm, centred on the a→b line. */
     thickness: number;
+    /** What its faces are finished with: `left` is the face on the left looking from a to b. */
+    finishes?: Partial<Record<WallSide, WallFinish>>;
 };
+
+export type WallSide = 'left' | 'right';
+export const WALL_FINISH_KINDS = ['paint', 'wallpaper', 'panelling', 'tiles'] as const;
+export type WallFinishKind = (typeof WALL_FINISH_KINDS)[number];
+/** A wall face's finish: what it is, and its colour (`#rrggbb`). */
+export type WallFinish = { kind: WallFinishKind; color: string };
 
 export type OpeningKind = 'door' | 'window';
 
@@ -862,15 +870,31 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             fills?: unknown;
         };
         if (data.version !== 1 || !Array.isArray(data.walls)) return EMPTY_PLAN;
-        const walls = data.walls.filter(
-            (w): w is Wall =>
-                isObject(w) &&
-                typeof w.id === 'string' &&
-                isPoint(w.a) &&
-                isPoint(w.b) &&
-                isNum(w.thickness) &&
-                w.thickness > 0,
-        );
+        const isFinish = (f: unknown): f is WallFinish =>
+            isObject(f) &&
+            (WALL_FINISH_KINDS as readonly unknown[]).includes(f.kind) &&
+            typeof f.color === 'string' &&
+            /^#[0-9a-f]{6}$/i.test(f.color);
+        const walls = data.walls
+            .filter(
+                (w): w is Wall =>
+                    isObject(w) &&
+                    typeof w.id === 'string' &&
+                    isPoint(w.a) &&
+                    isPoint(w.b) &&
+                    isNum(w.thickness) &&
+                    w.thickness > 0,
+            )
+            .map((w) => {
+                // Keep only well-formed finishes, and leave the field out when there are none.
+                const { finishes, ...rest } = w;
+                const kept: Partial<Record<WallSide, WallFinish>> = {};
+                for (const side of ['left', 'right'] as const) {
+                    const f = isObject(finishes) ? finishes[side] : undefined;
+                    if (isFinish(f)) kept[side] = { kind: f.kind, color: f.color };
+                }
+                return Object.keys(kept).length > 0 ? { ...rest, finishes: kept } : rest;
+            });
         // Plans saved before openings and stairs existed simply have none.
         const openings = (Array.isArray(data.openings) ? data.openings : [])
             .filter(

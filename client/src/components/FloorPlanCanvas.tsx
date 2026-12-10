@@ -66,6 +66,7 @@ import { catalogItem, placeFurniture } from '@/lib/furniture';
 import { type Region, roomAt } from '@/lib/rooms';
 import { coveringSymbol, doorSymbol } from '@/lib/openings';
 import { sunlight } from '@/lib/sunlight';
+import { finishBands } from '@/lib/wall-finish';
 import { anchorAt, notePoints, noteText as calloutText } from '@/lib/callouts';
 import { furnitureName } from '@/components/FurnitureLibrary';
 import { cubicPath, distToPolyline, endDirection, fitCubic, sampleCubic, simplify, smoothPath } from '@/lib/notes';
@@ -1546,6 +1547,45 @@ export const FloorPlanCanvas = ({
                         {standing.map((f) => renderFurniture(f, furnitureState(f)))}
                         {furniturePreview && !spaceHeld && renderFurniture(furniturePreview, 'preview')}
                     </g>
+                </g>
+
+                {/* Wall finishes: a band of colour along each finished face, between the furniture and the walls. */}
+                <g className="pointer-events-none">
+                    {finishBands(shown.walls, shown.openings).map((band) => {
+                        const dark = shade(band.color, 0.55);
+                        const edge = shade(band.color, 0.7);
+                        return (
+                            <g
+                                key={band.key}
+                                style={{ '--finish': band.color, '--finish-dark': dark } as React.CSSProperties}
+                                stroke={edge}
+                                strokeWidth={0.75}
+                            >
+                                <polygon
+                                    points={pointsAttr(band.polygon, toScreen)}
+                                    className="fill-[var(--finish)] dark:fill-[var(--finish-dark)]"
+                                />
+                                {band.marks.map(([a, b]) => {
+                                    const p = toScreen(a);
+                                    const q = toScreen(b);
+                                    return <line key={`${a.x},${a.y}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} />;
+                                })}
+                                {band.dots.map((d) => {
+                                    const c = toScreen(d);
+                                    return (
+                                        <circle
+                                            key={`${d.x},${d.y}`}
+                                            cx={c.x}
+                                            cy={c.y}
+                                            r={Math.max(0.8, v.s * 1.1)}
+                                            fill={edge}
+                                            stroke="none"
+                                        />
+                                    );
+                                })}
+                            </g>
+                        );
+                    })}
                 </g>
 
                 {/* Walls, cut where they have openings. Opaque polygons inside a translucent group, with a

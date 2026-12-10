@@ -8,6 +8,7 @@ import {
     Image01Icon,
     ImageDelete01Icon,
     ImageUpload01Icon,
+    ShoppingCart01Icon,
     MagnetIcon,
     Redo02Icon,
     StairsIcon,
@@ -35,6 +36,7 @@ import {
     WallInspector,
 } from '@/components/FloorPlanInspector';
 import { FurnitureLibrary, furnitureName } from '@/components/FurnitureLibrary';
+import { ItemListDialog } from '@/components/ItemListDialog';
 import { DEFAULT_PAINT, type Paint, PaintPicker } from '@/components/FillPalette';
 import { StylePanel } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
@@ -125,6 +127,7 @@ export const FloorPlanEditor = () => {
     const { underlay, setUnderlay, visible: underlayVisible, setVisible: setUnderlayVisible } = useUnderlay();
     const [importOpen, setImportOpen] = useState(false);
     const [fitRequest, setFitRequest] = useState(0);
+    const [listOpen, setListOpen] = useState(false);
     const [rotation, setRotation] = useViewRotation();
     /** The side drawer: the furniture library or the pencil-style settings, one at a time. */
     const [drawer, setDrawer] = useState<'furniture' | 'style' | null>(null);
@@ -515,6 +518,10 @@ export const FloorPlanEditor = () => {
                     </TooltipTrigger>
                     <TooltipContent side="bottom">{t.style.title}</TooltipContent>
                 </Tooltip>
+                <Button variant="outline" size="sm" onClick={() => setListOpen(true)} className="shrink-0">
+                    <HugeiconsIcon icon={ShoppingCart01Icon} data-icon="inline-start" />
+                    {t.list.button}
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="shrink-0">
                     <HugeiconsIcon icon={ImageUpload01Icon} data-icon="inline-start" />
                     {t.importer.open}
@@ -659,6 +666,16 @@ export const FloorPlanEditor = () => {
             </div>
 
             <FloorPlanImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importDrawing} />
+            <ItemListDialog
+                open={listOpen}
+                onOpenChange={setListOpen}
+                plan={plan}
+                title={t.list.title}
+                onPick={(id) => {
+                    changeTool('select');
+                    setSelection({ kind: 'furniture', id });
+                }}
+            />
         </div>
     );
 };

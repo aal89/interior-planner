@@ -212,6 +212,26 @@ export const en = {
             '315': 'Shadow up and to the right',
         },
     },
+    list: {
+        button: 'Item list',
+        title: 'Item list',
+        description:
+            '{count} items on the plan. Identical ones are counted together; click a row to find it on the plan.',
+        empty: 'There is no furniture on the plan yet.',
+        printedCount: '{count} items',
+        headers: {
+            qty: 'Qty',
+            item: 'Item',
+            brand: 'Brand',
+            model: 'Model',
+            colour: 'Colour',
+            size: 'Size',
+            notes: 'Notes',
+        },
+        download: 'Download CSV',
+        print: 'Print',
+        fileName: 'item-list.csv',
+    },
     finish: {
         title: 'Wall finish',
         kinds: { none: 'None', paint: 'Paint', wallpaper: 'Wallpaper', panelling: 'Panels', tiles: 'Tiles' },
@@ -659,6 +679,26 @@ export const nl: typeof en = {
             '270': 'Schaduw naar boven',
             '315': 'Schaduw naar rechtsboven',
         },
+    },
+    list: {
+        button: 'Meubellijst',
+        title: 'Meubellijst',
+        description:
+            '{count} meubels op de plattegrond. Dezelfde worden samen geteld; klik op een regel om hem op de plattegrond te vinden.',
+        empty: 'Er staan nog geen meubels op de plattegrond.',
+        printedCount: '{count} meubels',
+        headers: {
+            qty: 'Aantal',
+            item: 'Meubel',
+            brand: 'Merk',
+            model: 'Model',
+            colour: 'Kleur',
+            size: 'Maat',
+            notes: 'Opmerkingen',
+        },
+        download: 'CSV downloaden',
+        print: 'Afdrukken',
+        fileName: 'meubellijst.csv',
     },
     finish: {
         title: 'Wandafwerking',

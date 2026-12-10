@@ -45,6 +45,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useFloorPlan } from '@/hooks/use-floor-plan';
 import { type Underlay, useUnderlay } from '@/hooks/use-underlay';
 import { useShadowStyle } from '@/hooks/use-shadow-style';
+import { useSunStyle } from '@/hooks/use-sun-style';
 import { useSketchStyle } from '@/hooks/use-sketch-style';
 import { useViewRotation } from '@/hooks/use-view-rotation';
 import {
@@ -129,6 +130,7 @@ export const FloorPlanEditor = () => {
     const [smoothNotes, setSmoothNotes] = useState(false);
     const { style: sketch, update: updateSketch, reset: resetSketch } = useSketchStyle();
     const { style: shadow, update: updateShadow, reset: resetShadow } = useShadowStyle();
+    const { style: sun, update: updateSun, reset: resetSun } = useSunStyle();
     /** What the fill tool paints with; a null colour erases. */
     const [paint, setPaint] = useState<Paint>(DEFAULT_PAINT);
 
@@ -449,7 +451,7 @@ export const FloorPlanEditor = () => {
                     >
                         <HugeiconsIcon icon={DrawingModeIcon} />
                         {t.style.button}
-                        {(sketch.enabled || shadow.enabled) && (
+                        {(sketch.enabled || shadow.enabled || sun.enabled) && (
                             <span
                                 className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-[#2dd4bf]"
                                 aria-hidden="true"
@@ -511,6 +513,9 @@ export const FloorPlanEditor = () => {
                         shadow={shadow}
                         onShadowChange={updateShadow}
                         onShadowReset={resetShadow}
+                        sun={sun}
+                        onSunChange={updateSun}
+                        onSunReset={resetSun}
                         onClose={() => setDrawer(null)}
                     />
                 )}
@@ -534,6 +539,7 @@ export const FloorPlanEditor = () => {
                         onSmoothNotesChange={setSmoothNotes}
                         sketch={sketch}
                         shadow={shadow}
+                        sun={sun}
                         paint={paint}
                     />
                     {tool === 'select' && selectedWall && (

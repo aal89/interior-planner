@@ -84,6 +84,42 @@ const item = (
     flat = false,
 ): CatalogItem => ({ type, category, shape, width, depth, againstWall, flat });
 
+/** Rough height of each shape in cm: how long a shadow it throws in the sun. Rugs throw none. */
+export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
+    sofa: 85,
+    cornerSofa: 85,
+    armchair: 85,
+    table: 75,
+    roundTable: 75,
+    ovalTable: 75,
+    diningSet: 85,
+    ovalDiningSet: 85,
+    chair: 85,
+    stool: 65,
+    cabinet: 90,
+    tallCabinet: 220,
+    shelf: 200,
+    tvCabinet: 50,
+    sink: 90,
+    hob: 90,
+    fridge: 190,
+    appliance: 85,
+    washer: 85,
+    bed: 55,
+    wardrobe: 220,
+    toilet: 75,
+    basin: 85,
+    bathtub: 60,
+    shower: 200,
+    desk: 75,
+    officeChair: 100,
+    rug: 0,
+    roundRug: 0,
+    plant: 120,
+    lamp: 160,
+    piano: 130,
+};
+
 /** Storage that can be marked as built in, drawn the way designers draw fitted cupboards: a cross per unit. */
 const BUILT_IN_SHAPES: FurnitureShape[] = ['cabinet', 'tallCabinet', 'wardrobe', 'shelf', 'tvCabinet'];
 export const canBeBuiltIn = (shape: FurnitureShape) => BUILT_IN_SHAPES.includes(shape);

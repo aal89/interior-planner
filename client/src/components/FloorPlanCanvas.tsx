@@ -12,6 +12,7 @@ import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
 import type { ShadowStyle } from '@/hooks/use-shadow-style';
+import type { SunStyle } from '@/hooks/use-sun-style';
 import type { SketchStyle } from '@/hooks/use-sketch-style';
 import type { Underlay } from '@/hooks/use-underlay';
 import {
@@ -64,6 +65,7 @@ import {
 import { catalogItem, placeFurniture } from '@/lib/furniture';
 import { type Region, roomAt } from '@/lib/rooms';
 import { coveringSymbol, doorSymbol } from '@/lib/openings';
+import { sunlight } from '@/lib/sunlight';
 import { cubicPath, distToPolyline, endDirection, fitCubic, sampleCubic, simplify, smoothPath } from '@/lib/notes';
 import { cn } from '@/lib/utils';
 
@@ -206,6 +208,7 @@ export const FloorPlanCanvas = ({
     onSmoothNotesChange,
     sketch,
     shadow,
+    sun,
     paint,
 }: {
     plan: FloorPlan;
@@ -237,6 +240,8 @@ export const FloorPlanCanvas = ({
     sketch: SketchStyle;
     /** Drop shadows under furniture (and optionally walls). */
     shadow: ShadowStyle;
+    /** Sunlight through the windows onto the floor. */
+    sun: SunStyle;
     /** What the fill tool paints: floors get colour and pattern, furniture the colour; null colour erases. */
     paint: Paint;
 }) => {
@@ -1261,6 +1266,50 @@ export const FloorPlanCanvas = ({
               ? 'hover'
               : 'normal';
     const rugs = shown.furniture.filter((f) => catalogItem(f.type).flat);
+    const sunLayer = (() => {
+        if (!sun.enabled) return null;
+        // The light keeps its direction on screen, like the drop shadows, so the two always agree.
+        const rad = (sun.direction * Math.PI) / 180;
+        const light = sunlight(shown, turn({ x: Math.cos(rad), y: Math.sin(rad) }, -rotation), sun.height);
+        if (light.patches.length === 0) return null;
+        const blur = (sun.softness * v.s) / 2;
+        return (
+            <g className="pointer-events-none">
+                <defs>
+                    {light.patches.map(
+                        (p, i) =>
+                            p.room && (
+                                <clipPath key={`clip${i}`} id={`sun-room-${i}`} clipPathUnits="userSpaceOnUse">
+                                    <path d={p.room} transform={worldTransform} clipRule="evenodd" />
+                                </clipPath>
+                            ),
+                    )}
+                    <filter id="sun-soft" filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+                        <feGaussianBlur stdDeviation={blur} />
+                    </filter>
+                    <mask id="sun-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+                        <g filter={blur > 0 ? 'url(#sun-soft)' : undefined}>
+                            {light.patches.map((p, i) => (
+                                <g key={`patch${i}`} clipPath={p.room ? `url(#sun-room-${i})` : undefined}>
+                                    <polygon points={pointsAttr(p.polygon, toScreen)} fill="white" />
+                                </g>
+                            ))}
+                            {light.shadows.map((pts, i) => (
+                                <polygon key={`shade${i}`} points={pointsAttr(pts, toScreen)} fill="black" />
+                            ))}
+                        </g>
+                    </mask>
+                </defs>
+                <rect
+                    width="100%"
+                    height="100%"
+                    mask="url(#sun-mask)"
+                    className="fill-[#fff7dc] dark:fill-[#ffe9a8]"
+                    opacity={sun.strength}
+                />
+            </g>
+        );
+    })();
     const standing = shown.furniture.filter((f) => !catalogItem(f.type).flat);
     const selectedShownItem =
         selection?.kind === 'furniture' ? shown.furniture.find((f) => f.id === selection.id) : undefined;
@@ -1449,6 +1498,9 @@ export const FloorPlanCanvas = ({
                 <g filter={sketch.enabled ? 'url(#sketch-freehand)' : undefined}>
                     {rugs.map((f) => renderFurniture(f, furnitureState(f)))}
                 </g>
+
+                {/* Sunlight on the floor and rugs, under everything standing on them. */}
+                {sunLayer}
 
                 {/* Stairs sit under the walls they run along. */}
                 <g>

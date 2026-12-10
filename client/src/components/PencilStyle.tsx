@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
 import { SHADOW_LIMITS, type ShadowStyle } from '@/hooks/use-shadow-style';
+import { SUN_LIMITS, type SunStyle } from '@/hooks/use-sun-style';
 import { SKETCH_COLORS, SKETCH_LIMITS, type SketchColor, type SketchStyle } from '@/hooks/use-sketch-style';
 import { cn } from '@/lib/utils';
 
@@ -164,8 +165,6 @@ const ShadowSection = ({
 }) => {
     const { t } = useLanguage();
     const cm = (n: number) => `${Math.round(n)} cm`;
-    // A 3×3 grid of arrows around the centre, one per direction (degrees clockwise from right).
-    const grid: (number | null)[] = [225, 270, 315, 180, null, 0, 135, 90, 45];
     return (
         <section aria-labelledby="style-shadows">
             <h3 id="style-shadows" className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -201,38 +200,12 @@ const ShadowSection = ({
                     limits={SHADOW_LIMITS.distance}
                     onChange={(distance) => onChange({ distance, enabled: true })}
                 />
-                <div className="flex items-center justify-between gap-3">
-                    <span className="text-xs text-muted-foreground">{t.shadow.direction}</span>
-                    <div className="grid grid-cols-3 gap-0.5" role="group" aria-label={t.shadow.direction}>
-                        {grid.map((deg) =>
-                            deg === null ? (
-                                <span key="centre" className="grid size-7 place-items-center" aria-hidden="true">
-                                    <span className="size-3 rounded-sm bg-foreground/70" />
-                                </span>
-                            ) : (
-                                <Toggle
-                                    key={deg}
-                                    size="sm"
-                                    pressed={style.direction === deg}
-                                    onPressedChange={() => onChange({ direction: deg, enabled: true })}
-                                    aria-label={t.shadow.directions[String(deg) as keyof typeof t.shadow.directions]}
-                                    className="size-7 min-w-0 p-0 aria-pressed:bg-[#2dd4bf]/20"
-                                >
-                                    <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
-                                        <path
-                                            d="M3 8 H12 M9 5 L12 8 L9 11"
-                                            transform={`rotate(${deg} 8 8)`}
-                                            className="fill-none stroke-current"
-                                            strokeWidth={1.6}
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                        />
-                                    </svg>
-                                </Toggle>
-                            ),
-                        )}
-                    </div>
-                </div>
+                <DirectionPicker
+                    label={t.shadow.direction}
+                    value={style.direction}
+                    names={t.shadow.directions}
+                    onChange={(direction) => onChange({ direction, enabled: true })}
+                />
                 <label className="flex items-center justify-between gap-3 text-sm text-foreground">
                     {t.shadow.walls}
                     <Switch checked={style.walls} onCheckedChange={(walls) => onChange({ walls, enabled: true })} />
@@ -240,6 +213,117 @@ const ShadowSection = ({
                 <Button variant="outline" size="sm" onClick={onReset}>
                     <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" />
                     {t.shadow.reset}
+                </Button>
+            </div>
+        </section>
+    );
+};
+
+/** A 3×3 grid of arrows around the centre, one per direction (degrees clockwise from right). */
+const DIRECTION_GRID: (number | null)[] = [225, 270, 315, 180, null, 0, 135, 90, 45];
+
+const DirectionPicker = ({
+    label,
+    value,
+    names,
+    onChange,
+}: {
+    label: string;
+    value: number;
+    /** Accessible name of each direction, by degrees. */
+    names: Record<string, string>;
+    onChange: (direction: number) => void;
+}) => (
+    <div className="flex items-center justify-between gap-3">
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <div className="grid grid-cols-3 gap-0.5" role="group" aria-label={label}>
+            {DIRECTION_GRID.map((deg) =>
+                deg === null ? (
+                    <span key="centre" className="grid size-7 place-items-center" aria-hidden="true">
+                        <span className="size-3 rounded-sm bg-foreground/70" />
+                    </span>
+                ) : (
+                    <Toggle
+                        key={deg}
+                        size="sm"
+                        pressed={value === deg}
+                        onPressedChange={() => onChange(deg)}
+                        aria-label={names[String(deg)]}
+                        className="size-7 min-w-0 p-0 aria-pressed:bg-[#2dd4bf]/20"
+                    >
+                        <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+                            <path
+                                d="M3 8 H12 M9 5 L12 8 L9 11"
+                                transform={`rotate(${deg} 8 8)`}
+                                className="fill-none stroke-current"
+                                strokeWidth={1.6}
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
+                        </svg>
+                    </Toggle>
+                ),
+            )}
+        </div>
+    </div>
+);
+
+/** Sunlight settings: which way it falls, how high the sun stands, how bright and how soft. */
+const SunSection = ({
+    style,
+    onChange,
+    onReset,
+}: {
+    style: SunStyle;
+    onChange: (patch: Partial<SunStyle>) => void;
+    onReset: () => void;
+}) => {
+    const { t } = useLanguage();
+    return (
+        <section aria-labelledby="style-sun" className="mt-5">
+            <h3 id="style-sun" className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                {t.sun.title}
+            </h3>
+            <SectionSwitch
+                label={t.sun.enabled}
+                checked={style.enabled}
+                onChange={(enabled) => onChange({ enabled })}
+            />
+            <div className={cn('flex flex-col gap-3.5', !style.enabled && 'opacity-50')}>
+                <DirectionPicker
+                    label={t.sun.direction}
+                    value={style.direction}
+                    names={t.sun.directions}
+                    onChange={(direction) => onChange({ direction, enabled: true })}
+                />
+                <Slider
+                    id="sun-height"
+                    label={t.sun.height}
+                    value={style.height}
+                    format={(n) => `${Math.round(n)}°`}
+                    limits={SUN_LIMITS.height}
+                    onChange={(height) => onChange({ height, enabled: true })}
+                />
+                <Slider
+                    id="sun-strength"
+                    label={t.sun.strength}
+                    value={style.strength}
+                    format={(n) => `${Math.round(n * 100)}%`}
+                    limits={SUN_LIMITS.strength}
+                    onChange={(strength) => onChange({ strength, enabled: true })}
+                />
+                <Slider
+                    id="sun-softness"
+                    label={t.sun.softness}
+                    value={style.softness}
+                    format={(n) => (n === 0 ? t.shadow.sharp : `${Math.round(n)} cm`)}
+                    limits={SUN_LIMITS.softness}
+                    onChange={(softness) => onChange({ softness, enabled: true })}
+                />
+                <p className="text-[11px] text-muted-foreground">{t.sun.hint}</p>
+                <Button variant="outline" size="sm" onClick={onReset}>
+                    <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" />
+                    {t.sun.reset}
                 </Button>
             </div>
         </section>
@@ -254,6 +338,9 @@ export const StylePanel = ({
     shadow,
     onShadowChange,
     onShadowReset,
+    sun,
+    onSunChange,
+    onSunReset,
     onClose,
 }: {
     sketch: SketchStyle;
@@ -262,6 +349,9 @@ export const StylePanel = ({
     shadow: ShadowStyle;
     onShadowChange: (patch: Partial<ShadowStyle>) => void;
     onShadowReset: () => void;
+    sun: SunStyle;
+    onSunChange: (patch: Partial<SunStyle>) => void;
+    onSunReset: () => void;
     onClose: () => void;
 }) => {
     const { t } = useLanguage();
@@ -384,6 +474,7 @@ export const StylePanel = ({
                 </section>
 
                 <ShadowSection style={shadow} onChange={onShadowChange} onReset={onShadowReset} />
+                <SunSection style={sun} onChange={onSunChange} onReset={onSunReset} />
             </div>
         </aside>
     );

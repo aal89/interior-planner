@@ -189,7 +189,7 @@ export const en = {
     style: {
         title: 'Drawing style',
         button: 'Style',
-        description: 'How the plan looks: drawn in pencil, with shadows for depth.',
+        description: 'How the plan looks: drawn in pencil, with shadows for depth and sunlight through the windows.',
     },
     shadow: {
         title: 'Shadows',
@@ -210,6 +210,26 @@ export const en = {
             '225': 'Shadow up and to the left',
             '270': 'Shadow up',
             '315': 'Shadow up and to the right',
+        },
+    },
+    sun: {
+        title: 'Sunlight',
+        enabled: 'Sun through the windows',
+        direction: 'Light falls',
+        height: 'Sun height',
+        strength: 'Brightness',
+        softness: 'Softness',
+        hint: 'Light comes in through windows in outside walls. A lower sun reaches further into the room.',
+        reset: 'Reset sunlight',
+        directions: {
+            '0': 'Light falls to the right',
+            '45': 'Light falls down and to the right',
+            '90': 'Light falls down',
+            '135': 'Light falls down and to the left',
+            '180': 'Light falls to the left',
+            '225': 'Light falls up and to the left',
+            '270': 'Light falls up',
+            '315': 'Light falls up and to the right',
         },
     },
     fill: {
@@ -595,7 +615,8 @@ export const nl: typeof en = {
     style: {
         title: 'Tekenstijl',
         button: 'Stijl',
-        description: 'Hoe de plattegrond eruitziet: in potlood getekend, met schaduwen voor diepte.',
+        description:
+            'Hoe de plattegrond eruitziet: in potlood getekend, met schaduwen voor diepte en zonlicht door de ramen.',
     },
     shadow: {
         title: 'Schaduwen',
@@ -616,6 +637,26 @@ export const nl: typeof en = {
             '225': 'Schaduw naar linksboven',
             '270': 'Schaduw naar boven',
             '315': 'Schaduw naar rechtsboven',
+        },
+    },
+    sun: {
+        title: 'Zonlicht',
+        enabled: 'Zon door de ramen',
+        direction: 'Licht valt',
+        height: 'Zonnestand',
+        strength: 'Helderheid',
+        softness: 'Zachtheid',
+        hint: 'Licht valt binnen door ramen in buitenmuren. Een lage zon schijnt verder de kamer in.',
+        reset: 'Zonlicht herstellen',
+        directions: {
+            '0': 'Licht valt naar rechts',
+            '45': 'Licht valt naar rechtsonder',
+            '90': 'Licht valt naar beneden',
+            '135': 'Licht valt naar linksonder',
+            '180': 'Licht valt naar links',
+            '225': 'Licht valt naar linksboven',
+            '270': 'Licht valt naar boven',
+            '315': 'Licht valt naar rechtsboven',
         },
     },
     fill: {

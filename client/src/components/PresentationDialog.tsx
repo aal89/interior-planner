@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useLanguage } from '@/context/LanguageContext';
+import type { MarkerStyle } from '@/hooks/use-marker-style';
 import type { ShadowStyle } from '@/hooks/use-shadow-style';
 import { readLogo, type SheetSettings } from '@/hooks/use-sheet-settings';
 import type { SketchStyle } from '@/hooks/use-sketch-style';
@@ -26,7 +27,13 @@ const PAGE_MM = { w: 420, h: 297 };
 const PX_PER_MM = 96 / 25.4;
 
 /** How the plan is drawn on the sheet: the editor's look, without its tools. */
-export type SheetLook = { sketch: SketchStyle; shadow: ShadowStyle; sun: SunStyle; rotation: number };
+export type SheetLook = {
+    sketch: SketchStyle;
+    shadow: ShadowStyle;
+    sun: SunStyle;
+    marker: MarkerStyle;
+    rotation: number;
+};
 
 const noop = () => {};
 
@@ -52,6 +59,7 @@ const PlanPicture = ({ plan, look, dimensions }: { plan: FloorPlan; look: SheetL
         sketch={look.sketch}
         shadow={look.shadow}
         sun={look.sun}
+        marker={look.marker}
         paint={DEFAULT_PAINT}
         presentation={{ dimensions }}
     />

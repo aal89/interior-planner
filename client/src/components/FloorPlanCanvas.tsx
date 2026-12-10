@@ -13,6 +13,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLanguage } from '@/context/LanguageContext';
 import type { ShadowStyle } from '@/hooks/use-shadow-style';
 import type { SunStyle } from '@/hooks/use-sun-style';
+import type { MarkerStyle } from '@/hooks/use-marker-style';
+import { MARKER_ANGLE, MarkerFilter } from '@/components/MarkerFilter';
 import type { SketchStyle } from '@/hooks/use-sketch-style';
 import type { Underlay } from '@/hooks/use-underlay';
 import {
@@ -214,6 +216,7 @@ export const FloorPlanCanvas = ({
     sketch,
     shadow,
     sun,
+    marker,
     paint,
     presentation,
 }: {
@@ -248,6 +251,8 @@ export const FloorPlanCanvas = ({
     shadow: ShadowStyle;
     /** Sunlight through the windows onto the floor. */
     sun: SunStyle;
+    /** Floors coloured in as if with markers. */
+    marker: MarkerStyle;
     /** What the fill tool paints: floors get colour and pattern, furniture the colour; null colour erases. */
     paint: Paint;
     /**
@@ -1465,30 +1470,43 @@ export const FloorPlanCanvas = ({
                 </g>
 
                 {/* Area colours, on the floor under everything; muted in dark mode. */}
-                <g className="dark:opacity-40">
-                    {shown.fills.map((f) => {
-                        const region = roomAt(shown.walls, f.seed);
-                        if (!region || region === 'open') return null;
-                        const patternId = `${uid}floor-${f.id}`;
-                        return (
-                            <g key={f.id}>
-                                <defs>
-                                    <FloorPatternDef
-                                        id={patternId}
-                                        kind={f.pattern}
-                                        color={f.color}
-                                        angle={f.patternAngle}
-                                    />
-                                </defs>
-                                <path
-                                    d={region.path}
-                                    transform={worldTransform}
-                                    fill={floorFill(patternId, f.pattern, f.color)}
-                                    fillRule="evenodd"
-                                />
-                            </g>
-                        );
-                    })}
+                {marker.enabled && (
+                    <defs>
+                        <MarkerFilter id={`${uid}marker`} style={marker} />
+                    </defs>
+                )}
+                {/* In world cm, so patterns and the marker texture stay with the plan; the marker
+                    filter sits on a turned group so its strokes run diagonally. */}
+                <g className="dark:opacity-40" transform={worldTransform}>
+                    <g
+                        transform={marker.enabled ? `rotate(${MARKER_ANGLE})` : undefined}
+                        filter={marker.enabled ? `url(#${uid}marker)` : undefined}
+                    >
+                        <g transform={marker.enabled ? `rotate(${-MARKER_ANGLE})` : undefined}>
+                            {shown.fills.map((f) => {
+                                const region = roomAt(shown.walls, f.seed);
+                                if (!region || region === 'open') return null;
+                                const patternId = `${uid}floor-${f.id}`;
+                                return (
+                                    <g key={f.id}>
+                                        <defs>
+                                            <FloorPatternDef
+                                                id={patternId}
+                                                kind={f.pattern}
+                                                color={f.color}
+                                                angle={f.patternAngle}
+                                            />
+                                        </defs>
+                                        <path
+                                            d={region.path}
+                                            fill={floorFill(patternId, f.pattern, f.color)}
+                                            fillRule="evenodd"
+                                        />
+                                    </g>
+                                );
+                            })}
+                        </g>
+                    </g>
                 </g>
 
                 {/* The area the fill tool would paint, on the floor under the furniture */}

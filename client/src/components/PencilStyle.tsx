@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
 import { SHADOW_LIMITS, type ShadowStyle } from '@/hooks/use-shadow-style';
+import { MARKER_LIMITS, type MarkerStyle } from '@/hooks/use-marker-style';
 import { SUN_LIMITS, type SunStyle } from '@/hooks/use-sun-style';
 import { SKETCH_COLORS, SKETCH_LIMITS, type SketchColor, type SketchStyle } from '@/hooks/use-sketch-style';
 import { cn } from '@/lib/utils';
@@ -330,6 +331,63 @@ const SunSection = ({
     );
 };
 
+/** Marker colouring of floors: how streaky, how much paper shows, how dark the edges get. */
+const MarkerSection = ({
+    style,
+    onChange,
+    onReset,
+}: {
+    style: MarkerStyle;
+    onChange: (patch: Partial<MarkerStyle>) => void;
+    onReset: () => void;
+}) => {
+    const { t } = useLanguage();
+    const pct = (n: number) => `${Math.round(n * 100)}%`;
+    return (
+        <section aria-labelledby="style-marker" className="mt-5">
+            <h3 id="style-marker" className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                {t.marker.title}
+            </h3>
+            <SectionSwitch
+                label={t.marker.enabled}
+                checked={style.enabled}
+                onChange={(enabled) => onChange({ enabled })}
+            />
+            <div className={cn('flex flex-col gap-3.5', !style.enabled && 'opacity-50')}>
+                <Slider
+                    id="marker-streaks"
+                    label={t.marker.streaks}
+                    value={style.streaks}
+                    format={pct}
+                    limits={MARKER_LIMITS.streaks}
+                    onChange={(streaks) => onChange({ streaks, enabled: true })}
+                />
+                <Slider
+                    id="marker-paper"
+                    label={t.marker.paper}
+                    value={style.paper}
+                    format={pct}
+                    limits={MARKER_LIMITS.paper}
+                    onChange={(paper) => onChange({ paper, enabled: true })}
+                />
+                <Slider
+                    id="marker-edges"
+                    label={t.marker.edges}
+                    value={style.edges}
+                    format={pct}
+                    limits={MARKER_LIMITS.edges}
+                    onChange={(edges) => onChange({ edges, enabled: true })}
+                />
+                <p className="text-[11px] text-muted-foreground">{t.marker.hint}</p>
+                <Button variant="outline" size="sm" onClick={onReset}>
+                    <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" />
+                    {t.marker.reset}
+                </Button>
+            </div>
+        </section>
+    );
+};
+
 /** Side drawer with the drawing style (pencil and shadows), like the furniture library. */
 export const StylePanel = ({
     sketch,
@@ -341,6 +399,9 @@ export const StylePanel = ({
     sun,
     onSunChange,
     onSunReset,
+    marker,
+    onMarkerChange,
+    onMarkerReset,
     onClose,
 }: {
     sketch: SketchStyle;
@@ -352,6 +413,9 @@ export const StylePanel = ({
     sun: SunStyle;
     onSunChange: (patch: Partial<SunStyle>) => void;
     onSunReset: () => void;
+    marker: MarkerStyle;
+    onMarkerChange: (patch: Partial<MarkerStyle>) => void;
+    onMarkerReset: () => void;
     onClose: () => void;
 }) => {
     const { t } = useLanguage();
@@ -475,6 +539,7 @@ export const StylePanel = ({
 
                 <ShadowSection style={shadow} onChange={onShadowChange} onReset={onShadowReset} />
                 <SunSection style={sun} onChange={onSunChange} onReset={onSunReset} />
+                <MarkerSection style={marker} onChange={onMarkerChange} onReset={onMarkerReset} />
             </div>
         </aside>
     );

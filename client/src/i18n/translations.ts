@@ -279,6 +279,15 @@ export const en = {
         attachedTo: 'Pinned to {name}',
         detach: 'Unpin',
     },
+    marker: {
+        title: 'Marker',
+        enabled: 'Colour floors with markers',
+        streaks: 'Streaks',
+        paper: 'Paper showing through',
+        edges: 'Darker edges',
+        hint: 'Floor colours look coloured in by hand with felt-tip markers.',
+        reset: 'Reset marker',
+    },
     sun: {
         title: 'Sunlight',
         enabled: 'Sun through the windows',
@@ -773,6 +782,15 @@ export const nl: typeof en = {
         fromSpecHint: 'Toont de specificatie van het meubel. Typ je hier, dan wordt het je eigen tekst.',
         attachedTo: 'Vast aan {name}',
         detach: 'Losmaken',
+    },
+    marker: {
+        title: 'Stift',
+        enabled: 'Vloeren inkleuren met stift',
+        streaks: 'Strepen',
+        paper: 'Papier dat doorschijnt',
+        edges: 'Donkere randen',
+        hint: 'Vloerkleuren zien eruit alsof ze met de hand met stiften zijn ingekleurd.',
+        reset: 'Stift herstellen',
     },
     sun: {
         title: 'Zonlicht',

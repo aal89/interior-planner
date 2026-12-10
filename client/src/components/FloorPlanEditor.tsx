@@ -50,6 +50,7 @@ import { useFloorPlan } from '@/hooks/use-floor-plan';
 import { type Underlay, useUnderlay } from '@/hooks/use-underlay';
 import { useShadowStyle } from '@/hooks/use-shadow-style';
 import { useSunStyle } from '@/hooks/use-sun-style';
+import { useMarkerStyle } from '@/hooks/use-marker-style';
 import { useSheetSettings } from '@/hooks/use-sheet-settings';
 import { useSketchStyle } from '@/hooks/use-sketch-style';
 import { useViewRotation } from '@/hooks/use-view-rotation';
@@ -143,6 +144,7 @@ export const FloorPlanEditor = () => {
     const { style: sketch, update: updateSketch, reset: resetSketch } = useSketchStyle();
     const { style: shadow, update: updateShadow, reset: resetShadow } = useShadowStyle();
     const { style: sun, update: updateSun, reset: resetSun } = useSunStyle();
+    const { style: marker, update: updateMarker, reset: resetMarker } = useMarkerStyle();
     /** What the fill tool paints with; a null colour erases. */
     const [paint, setPaint] = useState<Paint>(DEFAULT_PAINT);
 
@@ -514,7 +516,7 @@ export const FloorPlanEditor = () => {
                     >
                         <HugeiconsIcon icon={DrawingModeIcon} />
                         {t.style.button}
-                        {(sketch.enabled || shadow.enabled || sun.enabled) && (
+                        {(sketch.enabled || shadow.enabled || sun.enabled || marker.enabled) && (
                             <span
                                 className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-[#2dd4bf]"
                                 aria-hidden="true"
@@ -587,6 +589,9 @@ export const FloorPlanEditor = () => {
                         sun={sun}
                         onSunChange={updateSun}
                         onSunReset={resetSun}
+                        marker={marker}
+                        onMarkerChange={updateMarker}
+                        onMarkerReset={resetMarker}
                         onClose={() => setDrawer(null)}
                     />
                 )}
@@ -611,6 +616,7 @@ export const FloorPlanEditor = () => {
                         sketch={sketch}
                         shadow={shadow}
                         sun={sun}
+                        marker={marker}
                         paint={paint}
                     />
                     {tool === 'select' && selectedWall && (
@@ -679,7 +685,7 @@ export const FloorPlanEditor = () => {
                 open={sheetOpen}
                 onOpenChange={setSheetOpen}
                 plan={plan}
-                look={{ sketch, shadow, sun, rotation }}
+                look={{ sketch, shadow, sun, marker, rotation }}
                 settings={sheet}
                 onSettingsChange={updateSheet}
             />

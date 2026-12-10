@@ -20,7 +20,6 @@ import {
     DEFAULT_STAIR_LENGTH,
     DEFAULT_STAIR_WIDTH,
     dist,
-    doorSwing,
     endpointsAt,
     type FloorPlan,
     type FurnitureItem,
@@ -64,6 +63,7 @@ import {
 } from '@/lib/floor-plan';
 import { catalogItem, placeFurniture } from '@/lib/furniture';
 import { type Region, roomAt } from '@/lib/rooms';
+import { coveringSymbol, doorSymbol } from '@/lib/openings';
 import { cubicPath, distToPolyline, endDirection, fitCubic, sampleCubic, simplify, smoothPath } from '@/lib/notes';
 import { cn } from '@/lib/utils';
 
@@ -962,6 +962,60 @@ export const FloorPlanCanvas = ({
                       ? 'stroke-muted-foreground'
                       : 'stroke-foreground';
         const ghost = state === 'preview' || state === 'invalid';
+        const symbol = o.kind === 'window' ? coveringSymbol(o, w) : doorSymbol(o, w);
+        const drawn = symbol && (
+            <>
+                {symbol.panels.map((pts, i) => (
+                    <polygon
+                        key={`p${i}`}
+                        points={pointsAttr(pts, toScreen)}
+                        className="fill-background"
+                        strokeWidth={1}
+                    />
+                ))}
+                {symbol.lines.map(([a, b], i) => {
+                    const p = toScreen(a);
+                    const q = toScreen(b);
+                    return <line key={`l${i}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} strokeWidth={1} />;
+                })}
+                {symbol.curves.map((pts, i) => (
+                    <polyline
+                        key={`c${i}`}
+                        points={pointsAttr(pts, toScreen)}
+                        className="fill-none"
+                        strokeWidth={1.25}
+                        strokeLinejoin="round"
+                    />
+                ))}
+                {symbol.leaves.map(([a, b], i) => {
+                    const p = toScreen(a);
+                    const q = toScreen(b);
+                    return (
+                        <line key={`f${i}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} strokeWidth={2} strokeLinecap="round" />
+                    );
+                })}
+                {symbol.arcs.map((arc, i) => {
+                    const from = toScreen(arc.from);
+                    const to = toScreen(arc.to);
+                    const r = arc.radius * v.s;
+                    return (
+                        <path
+                            key={`a${i}`}
+                            d={`M ${from.x} ${from.y} A ${r} ${r} 0 0 ${arc.sweep} ${to.x} ${to.y}`}
+                            className="fill-none"
+                            strokeWidth={1}
+                            strokeDasharray="4 3"
+                        />
+                    );
+                })}
+                {symbol.dots.map((d, i) => {
+                    const c = toScreen(d);
+                    return (
+                        <circle key={`d${i}`} cx={c.x} cy={c.y} r={3} className="fill-background" strokeWidth={1.25} />
+                    );
+                })}
+            </>
+        );
         if (o.kind === 'window') {
             const m0 = toScreen({ x: (l0.x + r0.x) / 2, y: (l0.y + r0.y) / 2 });
             const m1 = toScreen({ x: (l1.x + r1.x) / 2, y: (l1.y + r1.y) / 2 });
@@ -969,26 +1023,17 @@ export const FloorPlanCanvas = ({
                 <g key={o.id} className={cn(stroke, ghost && 'opacity-70')}>
                     <polygon points={pointsAttr(corners, toScreen)} className="fill-background" strokeWidth={1.25} />
                     <line x1={m0.x} y1={m0.y} x2={m1.x} y2={m1.y} strokeWidth={1.25} />
+                    {drawn}
                 </g>
             );
         }
-        const swing = doorSwing(o, w);
-        if (!swing) return null;
-        const h = toScreen(swing.hinge);
-        const op = toScreen(swing.open);
-        const cl = toScreen(swing.closed);
-        const r = swing.radius * v.s;
+        if (!symbol) return null;
         return (
             <g key={o.id} className={cn(stroke, 'fill-none', ghost && 'opacity-70')}>
                 {ghost && (
                     <polygon points={pointsAttr(corners, toScreen)} className="fill-[#38bdf8]/25" strokeWidth={1} />
                 )}
-                <line x1={h.x} y1={h.y} x2={op.x} y2={op.y} strokeWidth={2} strokeLinecap="round" />
-                <path
-                    d={`M ${op.x} ${op.y} A ${r} ${r} 0 0 ${swing.sweep} ${cl.x} ${cl.y}`}
-                    strokeWidth={1}
-                    strokeDasharray="4 3"
-                />
+                {drawn}
             </g>
         );
     };

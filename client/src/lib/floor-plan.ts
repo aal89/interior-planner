@@ -17,6 +17,14 @@ export type Wall = {
 
 export type OpeningKind = 'door' | 'window';
 
+/** How a door opens: one hinged leaf, two leaves meeting in the middle, a panel sliding along the wall, or a leaf turning on a pivot. */
+export const DOOR_STYLES = ['swing', 'double', 'sliding', 'pivot'] as const;
+export type DoorStyle = (typeof DOOR_STYLES)[number];
+
+/** What hangs in front of a window, on its `flip` side. */
+export const WINDOW_COVERINGS = ['none', 'curtain', 'blinds'] as const;
+export type WindowCovering = (typeof WINDOW_COVERINGS)[number];
+
 /** A door or window cut into a wall. It lives on the wall, so it moves and is deleted with it. */
 export type Opening = {
     id: string;
@@ -25,10 +33,17 @@ export type Opening = {
     /** Distance in cm from the wall's `a` end to the opening's centre. */
     offset: number;
     width: number;
-    /** Doors: open towards the wall's right-hand side (looking from a to b) instead of its left. */
+    /**
+     * Doors: open towards the wall's right-hand side (looking from a to b) instead of its left.
+     * Sliding doors hang on that side, and window coverings hang there.
+     */
     flip: boolean;
-    /** Doors: hinge at the end nearer `b` instead of the end nearer `a`. */
+    /** Doors: hinge at the end nearer `b` instead of the end nearer `a`; sliding doors open towards `b`. */
     hingeEnd: boolean;
+    /** Doors: how they open. Missing means `swing`, as in plans saved before there was a choice. */
+    style?: DoorStyle;
+    /** Windows: curtain or blinds. Missing means none. */
+    covering?: WindowCovering;
 };
 
 /** Which way a stair turns at one of its ends, seen by someone walking up. */
@@ -173,7 +188,7 @@ export const sub = (p: Point, q: Point): Point => ({ x: p.x - q.x, y: p.y - q.y 
 export const scale = (p: Point, s: number): Point => ({ x: p.x * s, y: p.y * s });
 export const dist = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y);
 export const samePoint = (p: Point, q: Point) => dist(p, q) < JOINT_EPSILON;
-const cross = (p: Point, q: Point) => p.x * q.y - p.y * q.x;
+export const cross = (p: Point, q: Point) => p.x * q.y - p.y * q.x;
 const normalize = (p: Point): Point => {
     const len = Math.hypot(p.x, p.y);
     return len === 0 ? { x: 0, y: 0 } : { x: p.x / len, y: p.y / len };
@@ -526,7 +541,8 @@ export const innerLength = (wall: Wall, labelled: FaceRun[]) =>
 
 // ---------- openings ----------
 
-const wallFrame = (w: Wall) => {
+/** A wall's length, direction, left normal and half thickness. */
+export const wallFrame = (w: Wall) => {
     const len = wallLength(w);
     const d = normalize(sub(w.b, w.a));
     return { len, d, n: leftNormal(d), half: w.thickness / 2 };
@@ -567,21 +583,6 @@ export const wallPieces = (w: Wall, polygon: Point[], openings: Opening[]): Poin
     }
     pieces.push([left, bl, br, right]);
     return pieces;
-};
-
-/** Door leaf and swing: the hinge, the leaf's open end, and the jamb the leaf closes onto. */
-export const doorSwing = (o: Opening, w: Wall) => {
-    const span = openingSpan(o, w);
-    if (!span) return null;
-    const { d, n, half } = wallFrame(w);
-    const side = o.flip ? -1 : 1;
-    const face = (t: number) => add(add(w.a, scale(d, t)), scale(n, side * half));
-    const hinge = face(o.hingeEnd ? span.t1 : span.t0);
-    const closed = face(o.hingeEnd ? span.t0 : span.t1);
-    const open = add(hinge, scale(n, side * o.width));
-    // SVG arc sweep: 1 when turning from `open` to `closed` is a positive angle (clockwise on screen).
-    const sweep = cross(sub(open, hinge), sub(closed, hinge)) > 0 ? 1 : 0;
-    return { hinge, open, closed, radius: o.width, sweep };
 };
 
 /** True if an opening would overlap another one on the same wall. */
@@ -846,7 +847,16 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                     isNum(o.width) &&
                     o.width > 0,
             )
-            .map((o) => ({ ...o, flip: o.flip === true, hingeEnd: o.hingeEnd === true }));
+            .map((o) => {
+                // Keep a door style or window covering only when it is a known one and not the default.
+                const { style, covering, ...rest } = o;
+                const opening: Opening = { ...rest, flip: o.flip === true, hingeEnd: o.hingeEnd === true };
+                if (o.kind === 'door' && style !== 'swing' && DOOR_STYLES.includes(style as DoorStyle))
+                    opening.style = style;
+                if (o.kind === 'window' && covering !== 'none' && WINDOW_COVERINGS.includes(covering as WindowCovering))
+                    opening.covering = covering;
+                return opening;
+            });
         const isTurn = (v: unknown): v is StairTurn => v === 'none' || v === 'left' || v === 'right';
         const stairs = (Array.isArray(data.stairs) ? data.stairs : [])
             .filter(

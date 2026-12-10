@@ -21,7 +21,9 @@ import { useLanguage } from '@/context/LanguageContext';
 import {
     type FurnitureItem,
     MAX_WALL_THICKNESS,
+    DOOR_STYLES,
     MIN_OPENING_WIDTH,
+    WINDOW_COVERINGS,
     MIN_WALL_THICKNESS,
     NOTE_COLORS,
     type Note,
@@ -203,6 +205,11 @@ export const OpeningInspector = ({
 }) => {
     const { t } = useLanguage();
     const door = opening.kind === 'door';
+    const style = opening.style ?? 'swing';
+    const covering = opening.covering ?? 'none';
+    const flipLabel = style === 'sliding' ? t.editor.hangOtherSide : t.editor.flipSwing;
+    const hingeLabel =
+        style === 'sliding' ? t.editor.slideOtherWay : style === 'pivot' ? t.editor.pivotOtherEnd : t.editor.flipHinge;
     return (
         <Panel title={door ? t.editor.door : t.editor.window} onClose={onClose} onDelete={onDelete}>
             <CmField
@@ -213,23 +220,84 @@ export const OpeningInspector = ({
                 max={Math.floor(maxWidth)}
                 onCommit={(width) => onChange({ width })}
             />
-            {door && (
+            {door ? (
                 <>
+                    <Segmented
+                        label={t.editor.doorStyle}
+                        options={DOOR_STYLES.map((value) => ({ value, label: t.editor.doorStyles[value] }))}
+                        value={style}
+                        onChange={(next) => onChange({ style: next === 'swing' ? undefined : next })}
+                    />
                     <ActionButton
                         icon={FlipHorizontalIcon}
-                        label={t.editor.flipSwing}
+                        label={flipLabel}
                         onClick={() => onChange({ flip: !opening.flip })}
                     />
-                    <ActionButton
-                        icon={ArrowDataTransferHorizontalIcon}
-                        label={t.editor.flipHinge}
-                        onClick={() => onChange({ hingeEnd: !opening.hingeEnd })}
+                    {style !== 'double' && (
+                        <ActionButton
+                            icon={ArrowDataTransferHorizontalIcon}
+                            label={hingeLabel}
+                            onClick={() => onChange({ hingeEnd: !opening.hingeEnd })}
+                        />
+                    )}
+                </>
+            ) : (
+                <>
+                    <Segmented
+                        label={t.editor.covering}
+                        options={WINDOW_COVERINGS.map((value) => ({ value, label: t.editor.coverings[value] }))}
+                        value={covering}
+                        onChange={(next) => onChange({ covering: next === 'none' ? undefined : next })}
                     />
+                    {covering !== 'none' && (
+                        <ActionButton
+                            icon={FlipHorizontalIcon}
+                            label={t.editor.hangOtherSide}
+                            onClick={() => onChange({ flip: !opening.flip })}
+                        />
+                    )}
                 </>
             )}
         </Panel>
     );
 };
+
+/** One choice out of a few, as a row (or two) of toggles. */
+const Segmented = <T extends string>({
+    label,
+    options,
+    value,
+    onChange,
+}: {
+    label: string;
+    options: { value: T; label: string }[];
+    value: T;
+    onChange: (value: T) => void;
+}) => (
+    <div>
+        <span className="mb-1 block text-xs text-muted-foreground">{label}</span>
+        <div
+            className={cn(
+                'grid gap-0.5 rounded-2xl border border-border p-0.5',
+                options.length === 4 ? 'grid-cols-2' : 'grid-flow-col auto-cols-fr',
+            )}
+            role="group"
+            aria-label={label}
+        >
+            {options.map((o) => (
+                <Toggle
+                    key={o.value}
+                    size="sm"
+                    pressed={value === o.value}
+                    onPressedChange={() => onChange(o.value)}
+                    className="h-7 text-xs aria-pressed:bg-[#2dd4bf]/15"
+                >
+                    {o.label}
+                </Toggle>
+            ))}
+        </div>
+    </div>
+);
 
 /** None / left / right, for one end of a stair. */
 const TurnPicker = ({

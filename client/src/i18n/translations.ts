@@ -145,6 +145,7 @@ export const en = {
             largeRug: 'Large rug',
             roundRug: 'Round rug',
             ovalRug: 'Oval rug',
+            organicRug: 'Organic rug',
             runner: 'Runner',
             plant: 'Plant',
             floorLamp: 'Floor lamp',
@@ -278,6 +279,11 @@ export const en = {
         fromSpecHint: 'Shows the item’s specification. Typing here makes it your own text.',
         attachedTo: 'Pinned to {name}',
         detach: 'Unpin',
+    },
+    detail: {
+        title: 'Furniture',
+        enabled: 'Detailed furniture',
+        hint: 'Cushions, wood grain, a hob and sink on the island, fringes on rugs and fuller plants.',
     },
     marker: {
         title: 'Marker',
@@ -647,6 +653,7 @@ export const nl: typeof en = {
             largeRug: 'Groot vloerkleed',
             roundRug: 'Rond vloerkleed',
             ovalRug: 'Ovaal vloerkleed',
+            organicRug: 'Organisch vloerkleed',
             runner: 'Loper',
             plant: 'Plant',
             floorLamp: 'Vloerlamp',
@@ -782,6 +789,11 @@ export const nl: typeof en = {
         fromSpecHint: 'Toont de specificatie van het meubel. Typ je hier, dan wordt het je eigen tekst.',
         attachedTo: 'Vast aan {name}',
         detach: 'Losmaken',
+    },
+    detail: {
+        title: 'Meubels',
+        enabled: 'Meubels met details',
+        hint: 'Kussens, houtnerf, kookplaat en spoelbak op het eiland, franjes aan vloerkleden en vollere planten.',
     },
     marker: {
         title: 'Stift',

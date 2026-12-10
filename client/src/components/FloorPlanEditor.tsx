@@ -51,6 +51,7 @@ import { type Underlay, useUnderlay } from '@/hooks/use-underlay';
 import { useShadowStyle } from '@/hooks/use-shadow-style';
 import { useSunStyle } from '@/hooks/use-sun-style';
 import { useMarkerStyle } from '@/hooks/use-marker-style';
+import { useFurnitureDetail } from '@/hooks/use-furniture-detail';
 import { useSheetSettings } from '@/hooks/use-sheet-settings';
 import { useSketchStyle } from '@/hooks/use-sketch-style';
 import { useViewRotation } from '@/hooks/use-view-rotation';
@@ -145,6 +146,7 @@ export const FloorPlanEditor = () => {
     const { style: shadow, update: updateShadow, reset: resetShadow } = useShadowStyle();
     const { style: sun, update: updateSun, reset: resetSun } = useSunStyle();
     const { style: marker, update: updateMarker, reset: resetMarker } = useMarkerStyle();
+    const { detail, setDetail } = useFurnitureDetail();
     /** What the fill tool paints with; a null colour erases. */
     const [paint, setPaint] = useState<Paint>(DEFAULT_PAINT);
 
@@ -592,6 +594,8 @@ export const FloorPlanEditor = () => {
                         marker={marker}
                         onMarkerChange={updateMarker}
                         onMarkerReset={resetMarker}
+                        detail={detail}
+                        onDetailChange={setDetail}
                         onClose={() => setDrawer(null)}
                     />
                 )}
@@ -617,6 +621,7 @@ export const FloorPlanEditor = () => {
                         shadow={shadow}
                         sun={sun}
                         marker={marker}
+                        detail={detail}
                         paint={paint}
                     />
                     {tool === 'select' && selectedWall && (
@@ -685,7 +690,7 @@ export const FloorPlanEditor = () => {
                 open={sheetOpen}
                 onOpenChange={setSheetOpen}
                 plan={plan}
-                look={{ sketch, shadow, sun, marker, rotation }}
+                look={{ sketch, shadow, sun, marker, detail, rotation }}
                 settings={sheet}
                 onSettingsChange={updateSheet}
             />

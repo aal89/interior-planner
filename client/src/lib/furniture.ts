@@ -57,6 +57,8 @@ export type FurnitureShape =
     | 'officeChair'
     | 'rug'
     | 'roundRug'
+    | 'organicRug'
+    | 'island'
     | 'plant'
     | 'lamp'
     | 'piano';
@@ -115,6 +117,8 @@ export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
     officeChair: 100,
     rug: 0,
     roundRug: 0,
+    organicRug: 0,
+    island: 90,
     plant: 120,
     lamp: 160,
     piano: 130,
@@ -154,7 +158,7 @@ export const CATALOG: CatalogItem[] = [
     item('hob', 'kitchen', 'hob', 60, 60, true),
     item('fridge', 'kitchen', 'fridge', 60, 65, true),
     item('dishwasher', 'kitchen', 'appliance', 60, 60, true),
-    item('kitchenIsland', 'kitchen', 'cabinet', 200, 90),
+    item('kitchenIsland', 'kitchen', 'island', 240, 100),
 
     item('doubleBed', 'bedroom', 'bed', 160, 210, true),
     item('kingBed', 'bedroom', 'bed', 180, 210, true),
@@ -178,6 +182,7 @@ export const CATALOG: CatalogItem[] = [
     item('largeRug', 'rugs', 'rug', 300, 200, false, true),
     item('roundRug', 'rugs', 'roundRug', 160, 160, false, true),
     item('ovalRug', 'rugs', 'roundRug', 300, 200, false, true),
+    item('organicRug', 'rugs', 'organicRug', 300, 220, false, true),
     item('runner', 'rugs', 'rug', 250, 80, false, true),
 
     item('plant', 'decor', 'plant', 50, 50),

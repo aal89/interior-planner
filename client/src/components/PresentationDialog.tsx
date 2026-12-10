@@ -32,6 +32,7 @@ export type SheetLook = {
     shadow: ShadowStyle;
     sun: SunStyle;
     marker: MarkerStyle;
+    detail: boolean;
     rotation: number;
 };
 
@@ -60,6 +61,7 @@ const PlanPicture = ({ plan, look, dimensions }: { plan: FloorPlan; look: SheetL
         shadow={look.shadow}
         sun={look.sun}
         marker={look.marker}
+        detail={look.detail}
         paint={DEFAULT_PAINT}
         presentation={{ dimensions }}
     />

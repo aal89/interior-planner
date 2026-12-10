@@ -15,7 +15,84 @@ const rugBody =
     'fill-[var(--furniture-fill,color-mix(in_srgb,#2dd4bf_8%,transparent))] dark:fill-[var(--furniture-fill-dark,color-mix(in_srgb,#2dd4bf_8%,transparent))]';
 const line = 'fill-none';
 
-type Props = { shape: FurnitureShape; width: number; depth: number; builtIn?: boolean };
+type Props = {
+    shape: FurnitureShape;
+    width: number;
+    depth: number;
+    builtIn?: boolean;
+    /** Draw the finer things too: cushions, wood grain, a hob on the island, fringes on rugs. */
+    detail?: boolean;
+};
+
+/** Accent fabric (cushions, throws), soft enough to sit with any paint. */
+const accent = 'fill-[#e8c8bb] dark:fill-[#7a5b52]';
+/** Faint detail lines: wood grain, rug rings. */
+const faint = 'fill-none opacity-35';
+
+/** A scatter cushion: a soft square turned a little, centred at (x, y). */
+const Cushion = ({ x, y, size, turn }: { x: number; y: number; size: number; turn: number }) => (
+    <g transform={`translate(${x} ${y}) rotate(${turn})`}>
+        <Rect x={-size / 2} y={-size / 2} w={size} h={size * 0.8} r={size * 0.28} className={accent} />
+        <Line x1={-size * 0.3} y1={-size * 0.05} x2={size * 0.3} y2={-size * 0.05} />
+    </g>
+);
+
+/**
+ * Wood grain across a table top, as a few long, gently wandering lines. `halfAt(y)` is the
+ * top's half width at height y, so the lines stay inside round and oval tops.
+ */
+const Grain = ({ hd, halfAt }: { hd: number; halfAt: (y: number) => number }) => {
+    const rows = Math.max(2, Math.floor((hd * 2) / 18));
+    return (
+        <g className={faint}>
+            {Array.from({ length: rows }, (_, i) => {
+                const y = -hd + ((hd * 2) / (rows + 1)) * (i + 1);
+                const half = halfAt(y) - 6;
+                if (half < 8) return null;
+                const bow = (i % 2 ? 1 : -1) * Math.min(4, hd * 0.08);
+                return (
+                    <path
+                        key={i}
+                        d={`M ${-half} ${y} C ${-half * 0.4} ${y + bow} ${half * 0.2} ${y - bow} ${half} ${y + bow * 0.4}`}
+                    />
+                );
+            })}
+            {halfAt(0) > 40 && <ellipse cx={-halfAt(0) * 0.35} cy={hd * 0.15} rx={7} ry={2.2} />}
+        </g>
+    );
+};
+
+/** A free-form rug: a soft, organic outline fitted to its size. */
+const ORGANIC_RUG: [number, number][] = [
+    [0, -1],
+    [0.55, -0.92],
+    [0.98, -0.45],
+    [0.9, 0.2],
+    [1, 0.7],
+    [0.5, 0.98],
+    [-0.2, 0.85],
+    [-0.75, 0.95],
+    [-1, 0.4],
+    [-0.88, -0.25],
+    [-0.6, -0.85],
+];
+const organicPath = (hw: number, hd: number) => {
+    const pts = ORGANIC_RUG.map(([x, y]) => ({ x: x * hw, y: y * hd }));
+    const n = pts.length;
+    const f = (v: number) => Math.round(v * 10) / 10;
+    let d = `M ${f(pts[0].x)} ${f(pts[0].y)}`;
+    // Closed Catmull–Rom spline through the points, as cubic Béziers.
+    for (let i = 0; i < n; i++) {
+        const p0 = pts[(i - 1 + n) % n];
+        const p1 = pts[i];
+        const p2 = pts[(i + 1) % n];
+        const p3 = pts[(i + 2) % n];
+        const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+        const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+        d += ` C ${f(c1.x)} ${f(c1.y)} ${f(c2.x)} ${f(c2.y)} ${f(p2.x)} ${f(p2.y)}`;
+    }
+    return `${d} Z`;
+};
 
 const Rect = ({
     x,
@@ -62,7 +139,7 @@ const Circle = ({
 }) => <circle cx={cx} cy={cy} r={Math.max(r, 0)} className={className} />;
 
 /** A seat with a back rest and arms; `seats` cushions. */
-const Sofa = ({ w, d, seats }: { w: number; d: number; seats: number }) => {
+const Sofa = ({ w, d, seats, detail = false }: { w: number; d: number; seats: number; detail?: boolean }) => {
     const hw = w / 2;
     const hd = d / 2;
     const back = Math.min(22, d * 0.25);
@@ -78,11 +155,20 @@ const Sofa = ({ w, d, seats }: { w: number; d: number; seats: number }) => {
                 const x = -hw + arm + seatW * (i + 1);
                 return <Line key={i} x1={x} y1={-hd + back + 4} x2={x} y2={hd - 4} />;
             })}
+            {detail &&
+                (seats === 1 ? (
+                    <Cushion x={0} y={-hd + back + 12} size={Math.min(34, seatW * 0.55)} turn={-6} />
+                ) : (
+                    <>
+                        <Cushion x={-hw + arm + 20} y={-hd + back + 13} size={Math.min(36, seatW * 0.5)} turn={14} />
+                        <Cushion x={hw - arm - 20} y={-hd + back + 13} size={Math.min(36, seatW * 0.5)} turn={-12} />
+                    </>
+                ))}
         </>
     );
 };
 
-const CornerSofa = ({ w, d }: { w: number; d: number }) => {
+const CornerSofa = ({ w, d, detail = false }: { w: number; d: number; detail?: boolean }) => {
     const hw = w / 2;
     const hd = d / 2;
     const seat = Math.min(95, d * 0.5, w * 0.45);
@@ -100,11 +186,18 @@ const CornerSofa = ({ w, d }: { w: number; d: number }) => {
             <Line x1={-hw + back} y1={hd - arm} x2={-hw + seat} y2={hd - arm} />
             <Line x1={-hw + seat} y1={-hd + back} x2={-hw + seat} y2={-hd + seat} />
             <Line x1={(-hw + seat + hw - arm) / 2} y1={-hd + back} x2={(-hw + seat + hw - arm) / 2} y2={-hd + seat} />
+            {detail && (
+                <>
+                    <Cushion x={-hw + back + 18} y={-hd + back + 18} size={34} turn={40} />
+                    <Cushion x={hw - arm - 22} y={-hd + back + 14} size={32} turn={-10} />
+                    <Cushion x={-hw + back + 14} y={hd - arm - 22} size={32} turn={80} />
+                </>
+            )}
         </>
     );
 };
 
-const Chair = ({ w, d }: { w: number; d: number }) => {
+const Chair = ({ w, d, detail = false }: { w: number; d: number; detail?: boolean }) => {
     const hw = w / 2;
     const hd = d / 2;
     const back = Math.min(8, d * 0.18);
@@ -112,11 +205,24 @@ const Chair = ({ w, d }: { w: number; d: number }) => {
         <>
             <Rect x={-hw + 2} y={-hd + back} w={w - 4} h={d - back} r={5} />
             <Rect x={-hw} y={-hd} w={w} h={back} r={3} />
+            {detail && w > 20 && (
+                <Rect x={-hw + 7} y={-hd + back + 5} w={w - 14} h={d - back - 10} r={4} className={line} />
+            )}
         </>
     );
 };
 
-const DiningSet = ({ w, d, oval = false }: { w: number; d: number; oval?: boolean }) => {
+const DiningSet = ({
+    w,
+    d,
+    oval = false,
+    detail = false,
+}: {
+    w: number;
+    d: number;
+    oval?: boolean;
+    detail?: boolean;
+}) => {
     const hw = w / 2;
     const hd = d / 2;
     const chairD = Math.min(45, d * 0.28);
@@ -133,20 +239,69 @@ const DiningSet = ({ w, d, oval = false }: { w: number; d: number; oval?: boolea
             {oval &&
                 [-1, 1].map((side) => (
                     <g key={`e${side}`} transform={`translate(${side * (hw - chairD / 2)} 0) rotate(${side * 90})`}>
-                        <Chair w={Math.min(45, tableD * 0.5)} d={chairD} />
+                        <Chair w={Math.min(45, tableD * 0.5)} d={chairD} detail={detail} />
                     </g>
                 ))}
             {xs.map((x) => (
                 <g key={`t${x}`} transform={`translate(${x} ${-hd + chairD / 2})`}>
-                    <Chair w={chairW} d={chairD} />
+                    <Chair w={chairW} d={chairD} detail={detail} />
                 </g>
             ))}
             {xs.map((x) => (
                 <g key={`b${x}`} transform={`translate(${x} ${hd - chairD / 2}) rotate(180)`}>
-                    <Chair w={chairW} d={chairD} />
+                    <Chair w={chairW} d={chairD} detail={detail} />
                 </g>
             ))}
             <Rect x={-tableW / 2} y={-tableD / 2} w={tableW} h={tableD} r={oval ? tableD / 2 : 3} />
+            {detail && <Grain hd={tableD / 2} halfAt={oval ? stadiumHalf(tableW / 2, tableD / 2) : () => tableW / 2} />}
+        </>
+    );
+};
+
+/** Half width at height y of a stadium (a rectangle with round ends) of half size hw × hd. */
+const stadiumHalf = (hw: number, hd: number) => (y: number) => hw - hd + Math.sqrt(Math.max(0, hd * hd - y * y));
+/** Half width at height y of an ellipse of half size hw × hd. */
+const ellipseHalf = (hw: number, hd: number) => (y: number) => hw * Math.sqrt(Math.max(0, 1 - (y / hd) ** 2));
+
+/** A kitchen island: worktop, and with detail a hob, a sink and the overhang for stools. */
+const Island = ({ w, d, detail }: { w: number; d: number; detail: boolean }) => {
+    const hw = w / 2;
+    const hd = d / 2;
+    const hob = Math.min(60, w * 0.28);
+    const burner = Math.min(9, hob * 0.16);
+    const sinkW = Math.min(50, w * 0.22);
+    return (
+        <>
+            <Rect x={-hw} y={-hd} w={w} h={d} r={2} />
+            <Line x1={-hw} y1={hd - 25} x2={hw} y2={hd - 25} />
+            {detail && (
+                <>
+                    <Rect x={-hw + w * 0.12} y={-hd + 8} w={hob} h={Math.min(52, d - 38)} r={2} className={line} />
+                    {[
+                        [0.28, 0.3],
+                        [0.72, 0.3],
+                        [0.28, 0.72],
+                        [0.72, 0.72],
+                    ].map(([fx, fy]) => (
+                        <Circle
+                            key={`${fx}${fy}`}
+                            cx={-hw + w * 0.12 + hob * fx}
+                            cy={-hd + 8 + Math.min(52, d - 38) * fy}
+                            r={burner}
+                            className={line}
+                        />
+                    ))}
+                    <Rect
+                        x={hw - w * 0.12 - sinkW}
+                        y={-hd + 10}
+                        w={sinkW}
+                        h={Math.min(40, d - 42)}
+                        r={6}
+                        className={line}
+                    />
+                    <Circle cx={hw - w * 0.12 - sinkW / 2} cy={-hd + 6} r={2.5} className="fill-current" />
+                </>
+            )}
         </>
     );
 };
@@ -175,7 +330,7 @@ const BuiltIn = ({ w, d }: { w: number; d: number }) => {
     );
 };
 
-const Bed = ({ w, d }: { w: number; d: number }) => {
+const Bed = ({ w, d, detail = false }: { w: number; d: number; detail?: boolean }) => {
     const hw = w / 2;
     const hd = d / 2;
     const head = Math.min(8, d * 0.05);
@@ -192,28 +347,48 @@ const Bed = ({ w, d }: { w: number; d: number }) => {
             ))}
             <Line x1={-hw} y1={fold} x2={hw} y2={fold} />
             <polyline points={`${hw - 28},${fold} ${hw},${fold + 28}`} className={line} />
+            {detail && (
+                <>
+                    <Rect x={-hw + 1} y={hd - d * 0.24} w={w - 2} h={d * 0.18} r={2} className={accent} />
+                    {[0.3, 0.7].map((f) => (
+                        <Line
+                            key={f}
+                            x1={-hw + 1}
+                            y1={hd - d * 0.24 + d * 0.18 * f}
+                            x2={hw - 1}
+                            y2={hd - d * 0.24 + d * 0.18 * f}
+                        />
+                    ))}
+                </>
+            )}
         </>
     );
 };
 
-export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false }: Props) => {
+export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, detail = false }: Props) => {
     const hw = w / 2;
     const hd = d / 2;
     const m = Math.min(w, d);
     if (builtIn && canBeBuiltIn(shape)) return <BuiltIn w={w} d={d} />;
     switch (shape) {
         case 'sofa':
-            return <Sofa w={w} d={d} seats={Math.max(1, Math.round((w - 40) / 65))} />;
+            return <Sofa w={w} d={d} seats={Math.max(1, Math.round((w - 40) / 65))} detail={detail} />;
         case 'armchair':
-            return <Sofa w={w} d={d} seats={1} />;
+            return <Sofa w={w} d={d} seats={1} detail={detail} />;
         case 'cornerSofa':
-            return <CornerSofa w={w} d={d} />;
+            return <CornerSofa w={w} d={d} detail={detail} />;
         case 'table':
-            return <Rect x={-hw} y={-hd} w={w} h={d} r={3} />;
+            return (
+                <>
+                    <Rect x={-hw} y={-hd} w={w} h={d} r={3} />
+                    {detail && <Grain hd={hd} halfAt={() => hw} />}
+                </>
+            );
         case 'desk':
             return (
                 <>
                     <Rect x={-hw} y={-hd} w={w} h={d} r={2} />
+                    {detail && <Grain hd={hd} halfAt={() => hw - Math.min(42, w * 0.3)} />}
                     <Rect
                         x={hw - Math.min(42, w * 0.3)}
                         y={-hd + 4}
@@ -224,15 +399,27 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false }: 
                 </>
             );
         case 'roundTable':
-            return <ellipse rx={hw} ry={hd} className={body} />;
+            return (
+                <>
+                    <ellipse rx={hw} ry={hd} className={body} />
+                    {detail && <Grain hd={hd} halfAt={ellipseHalf(hw, hd)} />}
+                </>
+            );
         case 'ovalTable':
-            return <Rect x={-hw} y={-hd} w={w} h={d} r={d / 2} />;
+            return (
+                <>
+                    <Rect x={-hw} y={-hd} w={w} h={d} r={d / 2} />
+                    {detail && <Grain hd={hd} halfAt={stadiumHalf(hw, hd)} />}
+                </>
+            );
         case 'diningSet':
-            return <DiningSet w={w} d={d} />;
+            return <DiningSet w={w} d={d} detail={detail} />;
         case 'ovalDiningSet':
-            return <DiningSet w={w} d={d} oval />;
+            return <DiningSet w={w} d={d} oval detail={detail} />;
         case 'chair':
-            return <Chair w={w} d={d} />;
+            return <Chair w={w} d={d} detail={detail} />;
+        case 'island':
+            return <Island w={w} d={d} detail={detail} />;
         case 'stool':
             return (
                 <>
@@ -360,7 +547,7 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false }: 
                 </>
             );
         case 'bed':
-            return <Bed w={w} d={d} />;
+            return <Bed w={w} d={d} detail={detail} />;
         case 'toilet': {
             const tank = Math.min(18, d * 0.3);
             return (
@@ -416,21 +603,73 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false }: 
                     <Circle r={4} />
                 </>
             );
-        case 'rug':
+        case 'rug': {
+            // Fringes along the short ends.
+            const along = w >= d;
+            const ends = along ? d : w;
+            const count = Math.max(4, Math.floor(ends / 6));
             return (
                 <>
                     <Rect x={-hw} y={-hd} w={w} h={d} r={2} className={rugBody} />
                     <Rect x={-hw + 8} y={-hd + 8} w={w - 16} h={d - 16} r={1} className={line} dashed />
+                    {detail &&
+                        Array.from({ length: count }, (_, i) => {
+                            const t = -ends / 2 + (ends / count) * (i + 0.5);
+                            return [-1, 1].map((side) =>
+                                along ? (
+                                    <Line key={`${i}${side}`} x1={side * hw} y1={t} x2={side * (hw + 6)} y2={t} />
+                                ) : (
+                                    <Line key={`${i}${side}`} x1={t} y1={side * hd} x2={t} y2={side * (hd + 6)} />
+                                ),
+                            );
+                        })}
                 </>
             );
+        }
         case 'roundRug':
             return (
                 <>
                     <ellipse rx={hw} ry={hd} className={rugBody} />
                     <ellipse rx={hw - 8} ry={hd - 8} className={line} strokeDasharray="4 3" />
+                    {detail &&
+                        [0.55, 0.3].map((f) => (
+                            <ellipse key={f} rx={hw * f} ry={hd * f} className={faint} strokeDasharray="10 6" />
+                        ))}
+                </>
+            );
+        case 'organicRug':
+            return (
+                <>
+                    <path d={organicPath(hw, hd)} className={rugBody} />
+                    <path d={organicPath(hw - 9, hd - 9)} className={line} strokeDasharray="4 3" />
+                    {detail && <path d={organicPath(hw * 0.45, hd * 0.45)} className={faint} strokeDasharray="10 6" />}
                 </>
             );
         case 'plant':
+            if (detail) {
+                // Two rings of leaves of different sizes, each with its midrib.
+                const leaves: [number, number][] = [
+                    ...[0, 45, 90, 135, 180, 225, 270, 315].map((a): [number, number] => [a + 10, 1]),
+                    ...[20, 92, 164, 236, 308].map((a): [number, number] => [a, 0.62]),
+                ];
+                return (
+                    <>
+                        {leaves.map(([a, k]) => (
+                            <g key={`${a}-${k}`} transform={`rotate(${a})`}>
+                                <ellipse
+                                    cx={0}
+                                    cy={-hd * 0.5 * k}
+                                    rx={hw * 0.2 * k + 1}
+                                    ry={hd * 0.5 * k}
+                                    className="fill-[#7fb89a]/45 dark:fill-[#2f6b4f]/60"
+                                />
+                                <Line x1={0} y1={0} x2={0} y2={-hd * 0.92 * k} />
+                            </g>
+                        ))}
+                        <Circle r={m * 0.12} />
+                    </>
+                );
+            }
             return (
                 <>
                     {[0, 60, 120, 180, 240, 300].map((a) => (
@@ -461,6 +700,7 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false }: 
 
 /** A small picture of an item for the library, fitted into a square. */
 export const FurnitureThumbnail = ({ shape, width, depth, className }: Props & { className?: string }) => {
+    // The library shows items with their details: it is where you choose them.
     const pad = Math.max(width, depth) * 0.08;
     return (
         <svg
@@ -469,7 +709,7 @@ export const FurnitureThumbnail = ({ shape, width, depth, className }: Props & {
             aria-hidden="true"
         >
             <g className="stroke-foreground/70 [&_*]:[vector-effect:non-scaling-stroke]" strokeWidth={1}>
-                <FurnitureSymbol shape={shape} width={width} depth={depth} />
+                <FurnitureSymbol shape={shape} width={width} depth={depth} detail />
             </g>
         </svg>
     );

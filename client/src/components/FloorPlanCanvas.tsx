@@ -217,6 +217,7 @@ export const FloorPlanCanvas = ({
     shadow,
     sun,
     marker,
+    detail,
     paint,
     presentation,
 }: {
@@ -253,6 +254,8 @@ export const FloorPlanCanvas = ({
     sun: SunStyle;
     /** Floors coloured in as if with markers. */
     marker: MarkerStyle;
+    /** Draw furniture with its finer details. */
+    detail: boolean;
     /** What the fill tool paints: floors get colour and pattern, furniture the colour; null colour erases. */
     paint: Paint;
     /**
@@ -1267,6 +1270,7 @@ export const FloorPlanCanvas = ({
                 width={item.width}
                 depth={item.depth}
                 builtIn={item.builtIn}
+                detail={detail}
             />
         );
         return (

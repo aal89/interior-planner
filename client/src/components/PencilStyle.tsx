@@ -402,6 +402,8 @@ export const StylePanel = ({
     marker,
     onMarkerChange,
     onMarkerReset,
+    detail,
+    onDetailChange,
     onClose,
 }: {
     sketch: SketchStyle;
@@ -416,6 +418,8 @@ export const StylePanel = ({
     marker: MarkerStyle;
     onMarkerChange: (patch: Partial<MarkerStyle>) => void;
     onMarkerReset: () => void;
+    detail: boolean;
+    onDetailChange: (detail: boolean) => void;
     onClose: () => void;
 }) => {
     const { t } = useLanguage();
@@ -540,6 +544,16 @@ export const StylePanel = ({
                 <ShadowSection style={shadow} onChange={onShadowChange} onReset={onShadowReset} />
                 <SunSection style={sun} onChange={onSunChange} onReset={onSunReset} />
                 <MarkerSection style={marker} onChange={onMarkerChange} onReset={onMarkerReset} />
+                <section aria-labelledby="style-detail" className="mt-5">
+                    <h3
+                        id="style-detail"
+                        className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    >
+                        {t.detail.title}
+                    </h3>
+                    <SectionSwitch label={t.detail.enabled} checked={detail} onChange={onDetailChange} />
+                    <p className="-mt-1 text-[11px] text-muted-foreground">{t.detail.hint}</p>
+                </section>
             </div>
         </aside>
     );

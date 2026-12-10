@@ -34,7 +34,7 @@ import {
     StairInspector,
     WallInspector,
 } from '@/components/FloorPlanInspector';
-import { FurnitureLibrary } from '@/components/FurnitureLibrary';
+import { FurnitureLibrary, furnitureName } from '@/components/FurnitureLibrary';
 import { DEFAULT_PAINT, type Paint, PaintPicker } from '@/components/FillPalette';
 import { StylePanel } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
@@ -75,6 +75,7 @@ import {
     wallLength,
     wallMeasurements,
 } from '@/lib/floor-plan';
+import { calloutFor, notePoints, noteText } from '@/lib/callouts';
 
 const isTypingTarget = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
@@ -223,6 +224,31 @@ export const FloorPlanEditor = () => {
         if (patch.color) setNoteColor(patch.color);
         if (patch.smooth !== undefined) setSmoothNotes(patch.smooth);
         commit({ ...plan, notes: plan.notes.map((n) => (n.id === note.id ? next : n)) });
+    };
+
+    const nameOf = (type: string) => furnitureName(t, type);
+
+    /** What a note's arrow is pinned to, by name, or null. */
+    const anchorName = (note: Note): string | null => {
+        const anchor = note.anchor;
+        if (!anchor) return null;
+        if (anchor.kind === 'wall') return plan.walls.some((w) => w.id === anchor.id) ? t.editor.wall : null;
+        const item = plan.furniture.find((f) => f.id === anchor.id);
+        return item ? item.spec?.name || nameOf(item.type) : null;
+    };
+
+    /** Select the item's callout, or add one that shows its specification. */
+    const callout = (item: FurnitureItem) => {
+        const existing = plan.notes.find((n) => n.fromSpec && n.anchor?.id === item.id);
+        if (existing) {
+            setSelection({ kind: 'note', id: existing.id });
+            return;
+        }
+        const note = calloutFor(item, plan);
+        commit({ ...plan, notes: [...plan.notes, note] });
+        setSelection({ kind: 'note', id: note.id });
+        // Its text sits outside the plan: bring it into view.
+        setFitRequest((n) => n + 1);
     };
 
     const duplicateItem = (item: FurnitureItem) => {
@@ -572,7 +598,17 @@ export const FloorPlanEditor = () => {
                     {tool === 'select' && selectedNote && (
                         <NoteInspector
                             note={selectedNote}
+                            shownText={noteText(selectedNote, plan, nameOf)}
+                            attachedTo={anchorName(selectedNote)}
                             onChange={(patch) => updateNote(selectedNote, patch)}
+                            onDetach={() =>
+                                updateNote(selectedNote, {
+                                    anchor: undefined,
+                                    fromSpec: undefined,
+                                    points: notePoints(selectedNote, plan),
+                                    text: noteText(selectedNote, plan, nameOf),
+                                })
+                            }
                             onDelete={deleteSelected}
                             onClose={() => setSelection(null)}
                         />
@@ -582,6 +618,8 @@ export const FloorPlanEditor = () => {
                             item={selectedItem}
                             onChange={(patch) => updateItem(selectedItem, patch)}
                             onDuplicate={() => duplicateItem(selectedItem)}
+                            hasCallout={plan.notes.some((n) => n.fromSpec && n.anchor?.id === selectedItem.id)}
+                            onCallout={() => callout(selectedItem)}
                             onDelete={deleteSelected}
                             onClose={() => setSelection(null)}
                         />

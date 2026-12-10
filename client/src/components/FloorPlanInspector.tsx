@@ -1,6 +1,7 @@
 import {
     ArrowDataTransferHorizontalIcon,
     Cancel01Icon,
+    Comment01Icon,
     Copy01Icon,
     Delete02Icon,
     FlipHorizontalIcon,
@@ -22,7 +23,9 @@ import {
     type FurnitureItem,
     MAX_WALL_THICKNESS,
     DOOR_STYLES,
+    type FurnitureSpec,
     MIN_OPENING_WIDTH,
+    SPEC_FIELDS,
     WINDOW_COVERINGS,
     MIN_WALL_THICKNESS,
     NOTE_COLORS,
@@ -121,7 +124,7 @@ const Panel = ({
 }) => {
     const { t } = useLanguage();
     return (
-        <div className="absolute top-3 right-3 w-60 rounded-2xl border border-border bg-background/95 p-3 shadow-sm backdrop-blur-sm">
+        <div className="absolute top-3 right-3 max-h-[calc(100%-1.5rem)] w-60 overflow-y-auto rounded-2xl border border-border bg-background/95 p-3 shadow-sm backdrop-blur-sm">
             <div className="mb-2 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-foreground">{title}</h2>
                 <Button variant="ghost" size="icon-xs" aria-label={t.editor.close} onClick={onClose}>
@@ -395,16 +398,108 @@ export const StairInspector = ({
     );
 };
 
+/** One line (or a few) of text, saved when the field loses focus. */
+const TextField = ({
+    id,
+    label,
+    value,
+    placeholder,
+    multiline = false,
+    onCommit,
+}: {
+    id: string;
+    label: string;
+    value: string;
+    placeholder?: string;
+    multiline?: boolean;
+    onCommit: (value: string) => void;
+}) => {
+    const [text, setText] = useState(value);
+    const [prev, setPrev] = useState(value);
+    if (value !== prev) {
+        setPrev(value);
+        setText(value);
+    }
+    const commit = () => text.trim() !== value.trim() && onCommit(text.trim());
+    return (
+        <div>
+            <label htmlFor={id} className="mb-1 block text-xs text-muted-foreground">
+                {label}
+            </label>
+            {multiline ? (
+                <Textarea
+                    id={id}
+                    value={text}
+                    rows={2}
+                    placeholder={placeholder}
+                    onChange={(e) => setText(e.target.value)}
+                    onBlur={commit}
+                    className="text-sm"
+                />
+            ) : (
+                <Input
+                    id={id}
+                    value={text}
+                    placeholder={placeholder}
+                    onChange={(e) => setText(e.target.value)}
+                    onBlur={commit}
+                    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                    className="h-8 text-sm"
+                />
+            )}
+        </div>
+    );
+};
+
+/** The item's product details, as the customer should read them in its callout. */
+const SpecFields = ({
+    item,
+    onChange,
+}: {
+    item: FurnitureItem;
+    onChange: (spec: FurnitureSpec | undefined) => void;
+}) => {
+    const { t } = useLanguage();
+    const set = (key: (typeof SPEC_FIELDS)[number], value: string) => {
+        const next: FurnitureSpec = { ...item.spec };
+        if (value) next[key] = value;
+        else delete next[key];
+        onChange(Object.keys(next).length > 0 ? next : undefined);
+    };
+    return (
+        <div className="flex flex-col gap-2 border-t border-border pt-2.5">
+            <span className="text-xs font-medium text-foreground">{t.spec.title}</span>
+            {SPEC_FIELDS.map((key) => (
+                <TextField
+                    key={`${item.id}-${key}`}
+                    id={`spec-${key}`}
+                    label={t.spec.fields[key]}
+                    placeholder={key === 'name' ? furnitureName(t, item.type) : t.spec.placeholders[key]}
+                    value={item.spec?.[key] ?? ''}
+                    multiline={key === 'notes'}
+                    onCommit={(value) => set(key, value)}
+                />
+            ))}
+        </div>
+    );
+};
+
 export const FurnitureInspector = ({
     item,
     onChange,
     onDuplicate,
+    hasCallout,
+    onCallout,
     onDelete,
     onClose,
 }: {
     item: FurnitureItem;
     onChange: (patch: Partial<FurnitureItem>) => void;
     onDuplicate: () => void;
+    /** Whether the item already has a callout on the plan. */
+    hasCallout: boolean;
+    /** Add a callout with its specification, or select the one it has. */
+    onCallout: () => void;
     onDelete: () => void;
     onClose: () => void;
 }) => {
@@ -457,6 +552,12 @@ export const FurnitureInspector = ({
             )}
             <FurnitureColorPicker value={item.color} onChange={(color) => onChange({ color })} />
             <ActionButton icon={Copy01Icon} label={t.furniture.duplicate} onClick={onDuplicate} />
+            <SpecFields item={item} onChange={(spec) => onChange({ spec })} />
+            <ActionButton
+                icon={Comment01Icon}
+                label={hasCallout ? t.spec.selectCallout : t.spec.addCallout}
+                onClick={onCallout}
+            />
         </Panel>
     );
 };
@@ -500,21 +601,29 @@ export const NoteColorPicker = ({
 
 export const NoteInspector = ({
     note,
+    shownText,
+    attachedTo,
     onChange,
+    onDetach,
     onDelete,
     onClose,
 }: {
     note: Note;
+    /** The text as shown: for a callout, its item's specification. */
+    shownText: string;
+    /** Name of what the arrow is pinned to, if anything. */
+    attachedTo: string | null;
     onChange: (patch: Partial<Note>) => void;
+    onDetach: () => void;
     onDelete: () => void;
     onClose: () => void;
 }) => {
     const { t } = useLanguage();
-    const [text, setText] = useState(note.text);
-    const [prev, setPrev] = useState(note.text);
-    if (note.text !== prev) {
-        setPrev(note.text);
-        setText(note.text);
+    const [text, setText] = useState(shownText);
+    const [prev, setPrev] = useState(shownText);
+    if (shownText !== prev) {
+        setPrev(shownText);
+        setText(shownText);
     }
     return (
         <Panel title={t.notes.note} onClose={onClose} onDelete={onDelete}>
@@ -527,10 +636,19 @@ export const NoteInspector = ({
                     value={text}
                     rows={3}
                     onChange={(e) => setText(e.target.value)}
-                    onBlur={() => text !== note.text && onChange({ text: text.trim() })}
+                    onBlur={() => text !== shownText && onChange({ text: text.trim(), fromSpec: undefined })}
                     className="font-hand text-xl md:text-xl"
                 />
+                {note.fromSpec && <p className="mt-1 text-[11px] text-muted-foreground">{t.spec.fromSpecHint}</p>}
             </div>
+            {attachedTo && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-xs text-muted-foreground">
+                    <span className="min-w-0 truncate">{t.spec.attachedTo.replace('{name}', attachedTo)}</span>
+                    <Button variant="ghost" size="xs" onClick={onDetach}>
+                        {t.spec.detach}
+                    </Button>
+                </div>
+            )}
             <div>
                 <span className="mb-1 block text-xs text-muted-foreground">{t.notes.color}</span>
                 <NoteColorPicker value={note.color} onChange={(color) => onChange({ color })} />

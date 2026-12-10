@@ -89,7 +89,20 @@ export type FurnitureItem = {
     color?: string;
     /** Fitted storage: drawn with a cross per unit instead of its own details. */
     builtIn?: boolean;
+    /** What it actually is, for the customer: shown in its callout. */
+    spec?: FurnitureSpec;
 };
+
+/** Product details of a piece of furniture. Every field is optional; empty ones are left out. */
+export const SPEC_FIELDS = ['name', 'brand', 'model', 'colour', 'notes'] as const;
+export type FurnitureSpec = Partial<Record<(typeof SPEC_FIELDS)[number], string>>;
+
+/**
+ * What a note's arrow points at, so the tip follows it when it moves. On furniture `u` and `v`
+ * are fractions of its width and depth from its centre (so it also follows a resize); on a wall
+ * `u` is the fraction of its length from `a` and `v` the distance in cm from its centre line.
+ */
+export type NoteAnchor = { kind: 'furniture' | 'wall'; id: string; u: number; v: number };
 
 export const NOTE_COLORS = ['pencil', 'teal', 'blue', 'red'] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
@@ -107,6 +120,10 @@ export type Note = {
     color: NoteColor;
     /** Draw the stroke as one clean curve through its general shape instead of as drawn. */
     smooth: boolean;
+    /** The arrow's tip is pinned to this; the text stays where it is and the line bends to follow. */
+    anchor?: NoteAnchor;
+    /** The text is the anchored item's specification, kept up to date, instead of `text`. */
+    fromSpec?: boolean;
 };
 
 /**
@@ -797,11 +814,30 @@ export const angleFacing = (front: Point) => {
 
 // ---------- plan integrity ----------
 
-/** Drop openings whose wall is gone. Run on every commit so deleting a wall takes its doors with it. */
+/**
+ * Drop openings whose wall is gone, and callouts whose item is gone; other notes pointing at
+ * something deleted keep their line where it was. Run on every commit so deleting a wall takes
+ * its doors with it.
+ */
 export const withoutOrphans = (plan: FloorPlan): FloorPlan => {
     const ids = new Set(plan.walls.map((w) => w.id));
     const openings = plan.openings.filter((o) => ids.has(o.wallId));
-    return openings.length === plan.openings.length ? plan : { ...plan, openings };
+    const itemIds = new Set(plan.furniture.map((f) => f.id));
+    const exists = (a: NoteAnchor) => (a.kind === 'wall' ? ids.has(a.id) : itemIds.has(a.id));
+    let notesChanged = false;
+    const notes: Note[] = [];
+    for (const n of plan.notes) {
+        if (!n.anchor || exists(n.anchor)) {
+            notes.push(n);
+            continue;
+        }
+        notesChanged = true;
+        if (n.fromSpec) continue;
+        const { anchor: _gone, ...rest } = n;
+        notes.push(rest);
+    }
+    if (openings.length === plan.openings.length && !notesChanged) return plan;
+    return { ...plan, openings, notes };
 };
 
 // ---------- persistence ----------
@@ -886,8 +922,17 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             )
             .map((f) => {
                 // Drop a colour that is not a plain hex colour, and a built-in mark that is not `true`.
-                const { color, builtIn, ...rest } = f;
+                const { color, builtIn, spec, ...rest } = f;
                 const item: FurnitureItem = builtIn === true ? { ...rest, builtIn } : rest;
+                // Keep only the known spec fields that hold text.
+                if (isObject(spec)) {
+                    const kept: FurnitureSpec = {};
+                    for (const key of SPEC_FIELDS) {
+                        const value = spec[key];
+                        if (typeof value === 'string' && value.trim()) kept[key] = value;
+                    }
+                    if (Object.keys(kept).length > 0) item.spec = kept;
+                }
                 return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? { ...item, color } : item;
             });
         const notes = (Array.isArray(data.notes) ? data.notes : [])
@@ -900,11 +945,27 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                     n.points.every(isPoint) &&
                     typeof n.text === 'string',
             )
-            .map((n) => ({
-                ...n,
-                color: (NOTE_COLORS as readonly unknown[]).includes(n.color) ? n.color : 'pencil',
-                smooth: n.smooth === true,
-            }));
+            .map((n) => {
+                const { anchor, fromSpec, ...rest } = n;
+                const note: Note = {
+                    ...rest,
+                    color: (NOTE_COLORS as readonly unknown[]).includes(n.color) ? n.color : 'pencil',
+                    smooth: n.smooth === true,
+                };
+                const a = anchor as Partial<NoteAnchor> | undefined;
+                if (
+                    n.points.length > 1 &&
+                    isObject(a) &&
+                    (a.kind === 'furniture' || a.kind === 'wall') &&
+                    typeof a.id === 'string' &&
+                    isNum(a.u) &&
+                    isNum(a.v)
+                ) {
+                    note.anchor = { kind: a.kind, id: a.id, u: a.u, v: a.v };
+                    if (fromSpec === true && a.kind === 'furniture') note.fromSpec = true;
+                }
+                return note;
+            });
         const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
         const fills = (Array.isArray(data.fills) ? data.fills : [])
             .filter((f): f is Fill => isObject(f) && typeof f.id === 'string' && isPoint(f.seed) && isHex(f.color))

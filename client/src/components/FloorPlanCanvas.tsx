@@ -66,6 +66,8 @@ import { catalogItem, placeFurniture } from '@/lib/furniture';
 import { type Region, roomAt } from '@/lib/rooms';
 import { coveringSymbol, doorSymbol } from '@/lib/openings';
 import { sunlight } from '@/lib/sunlight';
+import { anchorAt, notePoints, noteText as calloutText } from '@/lib/callouts';
+import { furnitureName } from '@/components/FurnitureLibrary';
 import { cubicPath, distToPolyline, endDirection, fitCubic, sampleCubic, simplify, smoothPath } from '@/lib/notes';
 import { cn } from '@/lib/utils';
 
@@ -155,6 +157,8 @@ const MAX_SCALE = 8;
 const SNAP_PX = 10;
 const HANDLE_PX = 6;
 const FIT_PADDING_PX = 64;
+/** The same, when there are notes whose text may stick out past the plan. */
+const FIT_PADDING_NOTES_PX = 140;
 /** How far from a wall (screen px) the door/window tools still find it. */
 const OPENING_REACH_PX = 24;
 /** A stair drag smaller than this (cm) is treated as a click and places a default flight. */
@@ -296,9 +300,9 @@ export const FloorPlanCanvas = ({
             const b = turn(bounds.max, rotation);
             const bw = Math.abs(b.x - a.x);
             const bh = Math.abs(b.y - a.y);
-            const s = clampScale(
-                Math.min((w - FIT_PADDING_PX * 2) / Math.max(bw, 1), (h - FIT_PADDING_PX * 2) / Math.max(bh, 1)),
-            );
+            // Note text runs past its line's end by a screen-sized amount: leave room for it.
+            const pad = plan.notes.length > 0 ? FIT_PADDING_NOTES_PX : FIT_PADDING_PX;
+            const s = clampScale(Math.min((w - pad * 2) / Math.max(bw, 1), (h - pad * 2) / Math.max(bh, 1)));
             const cx = (a.x + b.x) / 2;
             const cy = (a.y + b.y) / 2;
             return { tx: w / 2 - cx * s, ty: h / 2 - cy * s, s };
@@ -808,8 +812,17 @@ export const FloorPlanCanvas = ({
             const long = drag.points.some((p) => dist(toScreen(p), toScreen(start)) >= NOTE_MIN_STROKE_PX);
             const points = long ? simplify(drag.points, 1.5 / v.s) : [start];
             setNoteDraft(null);
+            // An arrow started on furniture or a wall stays pinned to it.
+            const anchor = long ? anchorAt(start, plan, SNAP_PX / 2 / v.s) : undefined;
             setEditing({
-                note: { id: newId(), points, text: '', color: noteColor, smooth: smoothNotes },
+                note: {
+                    id: newId(),
+                    points,
+                    text: '',
+                    color: noteColor,
+                    smooth: smoothNotes,
+                    ...(anchor && { anchor }),
+                },
                 isNew: true,
                 text: '',
             });
@@ -1073,15 +1086,23 @@ export const FloorPlanCanvas = ({
         );
     };
 
+    /** A note's text as shown: a callout's is its item's specification. */
+    function noteText(n: Note) {
+        return calloutText(n, shown, (type) => furnitureName(t, type));
+    }
+
     /** Where a note's stroke, arrowhead and text go on screen. */
-    function noteLayout(n: Note, text = n.text) {
+    function noteLayout(n: Note, text = noteText(n)) {
+        // The tip follows what it is pinned to.
+        const points = notePoints(n, shown);
         // Bézier curves survive the (affine) world-to-screen mapping, so fit once and map the controls.
-        const curve = n.smooth ? fitCubic(n.points) : null;
-        const pts = (curve ? sampleCubic(curve) : n.points).map(toScreen);
+        const curve = n.smooth ? fitCubic(points) : null;
+        const pts = (curve ? sampleCubic(curve) : points).map(toScreen);
         const end = pts[pts.length - 1];
         const lines = text.split('\n');
         let arrow: Point[] | null = null;
-        if (pts.length > 1) {
+        // A pinned tip ends in a dot on what it points at, as designers draw callouts.
+        if (pts.length > 1 && !n.anchor) {
             const tip = pts[0];
             const dir = endDirection(pts, 'start', 16);
             const wing = (deg: number) => {
@@ -1114,6 +1135,7 @@ export const FloorPlanCanvas = ({
         const left = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2;
         return {
             screen: pts,
+            pin: pts.length > 1 && n.anchor ? pts[0] : null,
             path: curve ? cubicPath(curve.map(toScreen) as typeof curve) : smoothPath(pts),
             arrow,
             lines,
@@ -1158,6 +1180,8 @@ export const FloorPlanCanvas = ({
                         {layout.arrow && <polyline points={pointsAttr(layout.arrow, (p) => p)} strokeWidth={2.2} />}
                     </g>
                 )}
+                {/* Takes the note's colour from the group around it. */}
+                {layout.pin && <circle cx={layout.pin.x} cy={layout.pin.y} r={3.2} className="stroke-none" />}
                 {state !== 'editing' && (
                     <text
                         x={layout.x}
@@ -1185,7 +1209,7 @@ export const FloorPlanCanvas = ({
         if (!editing) return;
         const text = keep ? editing.text.trim() : editing.note.text;
         setEditing(null);
-        const note = { ...editing.note, text };
+        const note: Note = { ...editing.note, text };
         if (editing.isNew) {
             // A click without a line and without text leaves nothing behind.
             if (note.points.length === 1 && !text) return;
@@ -1193,7 +1217,9 @@ export const FloorPlanCanvas = ({
             return;
         }
         const original = plan.notes.find((x) => x.id === note.id);
-        if (!keep || !original || (text === original.text && note.smooth === original.smooth)) return;
+        if (!keep || !original || (text === noteText(original) && note.smooth === original.smooth)) return;
+        // Typing over a callout's specification makes it an ordinary note with that text.
+        if (note.fromSpec && text !== noteText(original)) delete note.fromSpec;
         if (note.points.length === 1 && !text) {
             onCommit({ ...plan, notes: plan.notes.filter((x) => x.id !== note.id) });
             onSelect(null);
@@ -1407,7 +1433,7 @@ export const FloorPlanCanvas = ({
                     if (tool !== 'select') return;
                     const hit = hitAt(toWorld(screenPoint(e)));
                     const note = hit?.kind === 'note' ? plan.notes.find((n) => n.id === hit.id) : undefined;
-                    if (note) setEditing({ note, isNew: false, text: note.text });
+                    if (note) setEditing({ note, isNew: false, text: noteText(note) });
                 }}
                 onContextMenu={(e) => e.preventDefault()}
             >

@@ -1,4 +1,5 @@
 import {
+    ArrowDown01Icon,
     BrickWallIcon,
     Cursor01Icon,
     Delete02Icon,
@@ -11,6 +12,7 @@ import {
     Presentation01Icon,
     ShoppingCart01Icon,
     MagnetIcon,
+    Menu01Icon,
     Redo02Icon,
     StairsIcon,
     ArmchairIcon,
@@ -42,6 +44,15 @@ import { PresentationDialog } from '@/components/PresentationDialog';
 import { DEFAULT_PAINT, type Paint, PaintPicker } from '@/components/FillPalette';
 import { StylePanel } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuShortcut,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -484,85 +495,69 @@ export const FloorPlanEditor = () => {
 
                 <Separator orientation="vertical" className="my-3" />
 
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Toggle
-                                size="sm"
-                                variant="outline"
-                                pressed={drawer === 'furniture'}
-                                onPressedChange={(open) => setDrawer(open ? 'furniture' : null)}
-                                className="shrink-0 aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
-                            />
-                        }
-                    >
-                        <HugeiconsIcon icon={ArmchairIcon} />
-                        {t.furniture.library}
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">
-                        {t.furniture.library}
-                        <span className="opacity-60">L</span>
-                    </TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Toggle
-                                size="sm"
-                                variant="outline"
-                                pressed={drawer === 'style'}
-                                onPressedChange={(open) => setDrawer(open ? 'style' : null)}
-                                className="relative shrink-0 aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
-                            />
-                        }
-                    >
-                        <HugeiconsIcon icon={DrawingModeIcon} />
-                        {t.style.button}
-                        {(sketch.enabled || shadow.enabled || sun.enabled || marker.enabled) && (
+                <DropdownMenu>
+                    <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="relative shrink-0" />}>
+                        <HugeiconsIcon icon={Menu01Icon} data-icon="inline-start" />
+                        {t.editor.more}
+                        <HugeiconsIcon icon={ArrowDown01Icon} data-icon="inline-end" />
+                        {drawer !== null && (
                             <span
                                 className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-[#2dd4bf]"
                                 aria-hidden="true"
                             />
                         )}
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">{t.style.title}</TooltipContent>
-                </Tooltip>
-                <Button variant="outline" size="sm" onClick={() => setListOpen(true)} className="shrink-0">
-                    <HugeiconsIcon icon={ShoppingCart01Icon} data-icon="inline-start" />
-                    {t.list.button}
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setSheetOpen(true)} className="shrink-0">
-                    <HugeiconsIcon icon={Presentation01Icon} data-icon="inline-start" />
-                    {t.sheet.button}
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} className="shrink-0">
-                    <HugeiconsIcon icon={ImageUpload01Icon} data-icon="inline-start" />
-                    {t.importer.open}
-                </Button>
-                {underlay && (
-                    <>
-                        <Tooltip>
-                            <TooltipTrigger
-                                render={
-                                    <Toggle
-                                        size="sm"
-                                        aria-label={t.importer.showUnderlay}
-                                        pressed={underlayVisible}
-                                        onPressedChange={setUnderlayVisible}
-                                        className="aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
-                                    />
-                                }
-                            >
-                                <HugeiconsIcon icon={Image01Icon} />
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">{t.importer.showUnderlay}</TooltipContent>
-                        </Tooltip>
-                        <ToolbarButton label={t.importer.removeUnderlay} onClick={() => setUnderlay(null)}>
-                            <HugeiconsIcon icon={ImageDelete01Icon} />
-                        </ToolbarButton>
-                    </>
-                )}
-
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-56">
+                        <DropdownMenuCheckboxItem
+                            closeOnClick
+                            checked={drawer === 'furniture'}
+                            onCheckedChange={(open) => setDrawer(open ? 'furniture' : null)}
+                        >
+                            <HugeiconsIcon icon={ArmchairIcon} />
+                            {t.furniture.library}
+                            <DropdownMenuShortcut>L</DropdownMenuShortcut>
+                        </DropdownMenuCheckboxItem>
+                        <DropdownMenuCheckboxItem
+                            closeOnClick
+                            checked={drawer === 'style'}
+                            onCheckedChange={(open) => setDrawer(open ? 'style' : null)}
+                        >
+                            <HugeiconsIcon icon={DrawingModeIcon} />
+                            {t.style.button}
+                            {(sketch.enabled || shadow.enabled || sun.enabled || marker.enabled) && (
+                                <span className="size-2 rounded-full bg-[#2dd4bf]" aria-hidden="true" />
+                            )}
+                        </DropdownMenuCheckboxItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => setListOpen(true)}>
+                            <HugeiconsIcon icon={ShoppingCart01Icon} />
+                            {t.list.button}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setSheetOpen(true)}>
+                            <HugeiconsIcon icon={Presentation01Icon} />
+                            {t.sheet.button}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setImportOpen(true)}>
+                            <HugeiconsIcon icon={ImageUpload01Icon} />
+                            {t.importer.open}
+                        </DropdownMenuItem>
+                        {underlay && (
+                            <>
+                                <DropdownMenuCheckboxItem
+                                    checked={underlayVisible}
+                                    onCheckedChange={setUnderlayVisible}
+                                >
+                                    <HugeiconsIcon icon={Image01Icon} />
+                                    {t.importer.showUnderlay}
+                                </DropdownMenuCheckboxItem>
+                                <DropdownMenuItem onClick={() => setUnderlay(null)}>
+                                    <HugeiconsIcon icon={ImageDelete01Icon} />
+                                    {t.importer.removeUnderlay}
+                                </DropdownMenuItem>
+                            </>
+                        )}
+                    </DropdownMenuContent>
+                </DropdownMenu>
                 <span className="ml-auto hidden shrink-0 text-xs text-muted-foreground sm:inline">
                     {t.editor.savedLocally}
                 </span>

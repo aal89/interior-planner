@@ -26,6 +26,7 @@ export const en = {
         zoomOut: 'Zoom out',
         fit: 'Fit plan to screen',
         savedLocally: 'Saved in this browser',
+        more: 'More',
         emptyTitle: 'Draw your floor plan',
         emptyBody:
             'Pick the wall tool (W) and click to place the first corner, or import a drawing. No account needed: your plan is saved in this browser.',
@@ -533,6 +534,7 @@ export const nl: typeof en = {
         zoomOut: 'Uitzoomen',
         fit: 'Plattegrond passend maken',
         savedLocally: 'Opgeslagen in deze browser',
+        more: 'Meer',
         emptyTitle: 'Teken je plattegrond',
         emptyBody:
             'Kies het muurgereedschap (W) en klik om de eerste hoek te plaatsen, of importeer een tekening. Geen account nodig: je plattegrond wordt in deze browser bewaard.',

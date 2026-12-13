@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { storageKey } from '@/lib/app';
 import { EMPTY_PLAN, type FloorPlan, parsePlan, withoutOrphans } from '@/lib/floor-plan';
@@ -8,22 +8,40 @@ const HISTORY_LIMIT = 200;
 
 type History = { past: FloorPlan[]; present: FloorPlan; future: FloorPlan[] };
 
+/** Where a plan comes from and goes to, when it is not the anonymous plan kept in localStorage. */
+export type PlanSource = { initial: FloorPlan; onChange: (plan: FloorPlan) => void };
+
+/** The plan an anonymous visitor drew in this browser. */
+export const loadLocalPlan = (): FloorPlan => parsePlan(localStorage.getItem(STORAGE_KEY));
+
 /**
- * The plan being edited, with undo/redo. Persisted to localStorage on every change so anonymous
- * visitors keep their work across reloads without an account.
+ * The plan being edited, with undo/redo. Without a source it is persisted to localStorage on every
+ * change, so anonymous visitors keep their work across reloads without an account; with one, every
+ * change after the first render goes to `source.onChange` instead (a saved plan's autosave).
  *
  * Interactions that change the plan continuously (dragging) keep their own draft and call `commit`
  * once on release, so a drag is one undo step.
  */
-export const useFloorPlan = () => {
+export const useFloorPlan = (source?: PlanSource) => {
     const [history, setHistory] = useState<History>(() => ({
         past: [],
-        present: parsePlan(localStorage.getItem(STORAGE_KEY)),
+        present: source ? source.initial : loadLocalPlan(),
         future: [],
     }));
 
+    // A ref, so a caller passing a fresh callback each render does not count as a change of plan.
+    const onChange = useRef(source?.onChange);
     useEffect(() => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(history.present));
+        onChange.current = source?.onChange;
+    });
+    const loaded = useRef(history.present);
+
+    useEffect(() => {
+        if (!onChange.current) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(history.present));
+        } else if (history.present !== loaded.current) {
+            onChange.current(history.present);
+        }
     }, [history.present]);
 
     const commit = useCallback((next: FloorPlan) => {

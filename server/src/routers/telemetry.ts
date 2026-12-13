@@ -22,6 +22,7 @@ export const telemetryRouter = Router();
 // A page missing from this list reports nothing rather than reporting something unbounded.
 const ALLOWED_ROUTES = new Set([
     '/',
+    '/editor',
     '/login',
     '/signup',
     '/forgot-password',
@@ -29,8 +30,10 @@ const ALLOWED_ROUTES = new Set([
     '/verified/success',
     '/verified/fail',
     '/dashboard',
+    '/dashboard/projects/:id',
     '/dashboard/settings',
     '/dashboard/admin',
+    '/plans/:id',
 ]);
 
 const SESSION_EVENTS = ['heartbeat', 'end'];

@@ -22,6 +22,7 @@ export const SESSION_HEARTBEAT_MS = 60_000;
 // this list is rejected there, so a page added to App.tsx without being added here reports nothing.
 const ROUTE_PATTERNS = [
     '/',
+    '/editor',
     '/login',
     '/signup',
     '/forgot-password',
@@ -29,8 +30,10 @@ const ROUTE_PATTERNS = [
     '/verified/success',
     '/verified/fail',
     '/dashboard',
+    '/dashboard/projects/:id',
     '/dashboard/settings',
     '/dashboard/admin',
+    '/plans/:id',
 ];
 
 const routeObjects = ROUTE_PATTERNS.map((path) => ({ path }));

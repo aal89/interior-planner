@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AppLogo } from '@/components/AppLogo';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { ThemeSelector } from '@/components/ThemeSelector';
+import { buttonVariants } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { cn } from '@/lib/utils';
@@ -27,12 +28,17 @@ export const PublicNav = ({ fluid = false }: { fluid?: boolean }) => {
                             {t.nav.dashboard}
                         </Link>
                     ) : (
-                        <Link
-                            to="/login"
-                            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                            {t.nav.login}
-                        </Link>
+                        <>
+                            <Link
+                                to="/login"
+                                className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+                            >
+                                {t.nav.login}
+                            </Link>
+                            <Link to="/signup" className={cn(buttonVariants({ size: 'sm' }), 'hidden sm:inline-flex')}>
+                                {t.nav.signup}
+                            </Link>
+                        </>
                     )}
                     <ThemeSelector />
                     <LanguageSelector />

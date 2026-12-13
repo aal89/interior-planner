@@ -16,10 +16,12 @@ done, so work can focus on the planner itself.
 
 | Area | Features |
 | --- | --- |
-| Floor plan editor | Top-down 2D editor on the homepage, no account needed: walls (snapping to end points, walls, a 10 cm grid; Shift for 45°), doors and windows cut into walls (doors with swing side and hinge), stairs (straight, or winding with a quarter turn at either end); wall labels show inner lengths per room; the view turns in 90° steps (for upright drawings on a landscape screen); a furniture library (living, dining, kitchen, bedroom, bathroom, office, rugs, decor; click or drag to place, wall-standing items turn to face the room and line up against walls and each other, optionally drawn in a pencil style with its own settings drawer: thickness, grain, second pass, pencil colour, freehand rugs, walls in pencil; and drop shadows with strength, softness, distance and direction); a paint tool that colours the floor enclosed by walls, plain or as planks, parquet, tiles, checker or terrazzo (it follows the room when walls move), and colours furniture too; hand-drawn pencil notes (a curvy pointer line with handwritten text at its end) to show a customer what they are looking at; drag to edit, an inspector per element, undo/redo, saved to localStorage |
+| Floor plan editor | Top-down 2D editor at `/editor`, no account needed (saved to localStorage), and at `/plans/:id` for plans saved in an account (autosaved): walls (snapping to end points, walls, a 10 cm grid; Shift for 45°), doors and windows cut into walls (doors with swing side and hinge), stairs (straight, or winding with a quarter turn at either end); wall labels show inner lengths per room; the view turns in 90° steps (for upright drawings on a landscape screen); a furniture library (living, dining, kitchen, bedroom, bathroom, office, rugs, decor; click or drag to place, wall-standing items turn to face the room and line up against walls and each other, optionally drawn in a pencil style with its own settings drawer: thickness, grain, second pass, pencil colour, freehand rugs, walls in pencil; and drop shadows with strength, softness, distance and direction); a paint tool that colours the floor enclosed by walls, plain or as planks, parquet, tiles, checker or terrazzo (it follows the room when walls move), and colours furniture too; hand-drawn pencil notes (a curvy pointer line with handwritten text at its end) to show a customer what they are looking at; drag to edit, an inspector per element, undo/redo, saved to localStorage |
 | Drawing import | Turns an image of a floor plan (solid black walls, as in estate agent drawings) into walls, doors and windows, entirely in the browser; scale from a two-point measurement; the drawing stays as a faded background to check against |
 | Auth | Signup, login, email verification, forgot/reset password, change password, delete account, ban/unban |
-| Pages | Editor (home), auth pages, dashboard shell with sidebar, settings, admin |
+| Landing page | `/`: what the tool is, with sign-up and try-without-account calls to action; the hero image is `client/public/landing/plan.jpg`, a screenshot of a demo plan in the editor |
+| Projects | Logged-in users keep plans in projects (folders they create, rename and delete) at `/dashboard`; a project can take over the plan drawn in the browser before signing up. API: `/api/projects`, `/api/projects/:id/plans`, `/api/plans/:id`, all scoped to the owner |
+| Pages | Landing, editor, auth pages, dashboard shell with sidebar (projects, settings, admin), saved-plan editor |
 | Admin | User management (role, name, language, ban, delete), site feature flags, SQLite backup/restore/upload/download |
 | Site flags | Registration on/off with a custom message, theme toggle on/off |
 | Mail | Branded HTML + text templates (registration, verification, password reset) with a dev preview at `/dev/mail` |
@@ -57,10 +59,7 @@ The app name lives in `APP_NAME` / `SERVICE_NAME` in `server/src/constants.ts`, 
 
 1. Replace the placeholder logo in `client/src/components/AppLogo.tsx`,
    `client/public/favicon.svg` and `server/src/mail/templates/layout.ts`.
-2. Rewrite the `dashboard` copy in `client/src/i18n/translations.ts` and replace
-   `client/src/pages/Dashboard.tsx` with the planner.
-3. Add the schema with `cd server && bun run migration:make <name>`.
-4. Fill in or delete the deployment templates in `ci/`.
+2. Fill in or delete the deployment templates in `ci/`.
 
 Read [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md) before adding routers, pages, accessors or
 migrations. It is the agreed way to do each recurring thing in this repo.

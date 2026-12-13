@@ -13,7 +13,10 @@ import { Landing } from '@/pages/Landing';
 import { Login } from '@/pages/Login';
 import { ResetPassword } from '@/pages/ResetPassword';
 import { Signup } from '@/pages/Signup';
-import { Dashboard } from '@/pages/Dashboard';
+import { Editor } from '@/pages/Editor';
+import { PlanEditor } from '@/pages/PlanEditor';
+import { Project } from '@/pages/Project';
+import { Projects } from '@/pages/Projects';
 import { Admin } from '@/pages/Admin';
 import { EmailVerifiedFail } from '@/pages/EmailVerifiedFail';
 import { EmailVerifiedSuccess } from '@/pages/EmailVerifiedSuccess';
@@ -33,6 +36,7 @@ function App() {
                             <PageTelemetry />
                             <Routes>
                                 <Route path="/" element={<Landing />} />
+                                <Route path="/editor" element={<Editor />} />
                                 <Route path="/login" element={<Login />} />
                                 <Route path="/signup" element={<Signup />} />
                                 <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -47,11 +51,20 @@ function App() {
                                         </ProtectedRoute>
                                     }
                                 >
-                                    <Route index element={<Dashboard />} />
+                                    <Route index element={<Projects />} />
+                                    <Route path="projects/:id" element={<Project />} />
                                     <Route path="settings" element={<Settings />} />
                                     <Route path="admin" element={<Admin />} />
                                     <Route path="*" element={<Navigate to="/dashboard" replace />} />
                                 </Route>
+                                <Route
+                                    path="/plans/:id"
+                                    element={
+                                        <ProtectedRoute>
+                                            <PlanEditor />
+                                        </ProtectedRoute>
+                                    }
+                                />
                                 <Route path="*" element={<Navigate to="/" replace />} />
                             </Routes>
                         </AuthProvider>

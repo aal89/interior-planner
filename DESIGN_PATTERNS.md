@@ -438,7 +438,7 @@ and `x-correlation-id` are unprefixed by convention.
 | `app_lang` | `'en-US'` \| `'nl-NL'` |
 | `app_theme` | `'light'` \| `'dark'`; absent means follow the OS |
 | `app_theme_toggle` | Cached `theme_toggle_enabled` flag |
-| `app_floor_plan` | The editor's current plan (`FloorPlan` JSON from `lib/floor-plan.ts`), so anonymous users keep their work |
+| `app_floor_plan` | The anonymous editor's plan (`FloorPlan` JSON from `lib/floor-plan.ts`), so visitors keep their work; a project can take it over after sign-up. Saved plans live on the server instead |
 | `app_floor_plan_underlay` | Imported reference drawing (downscaled JPEG data URL plus its world rectangle); kept out of undo history |
 | `app_floor_plan_rotation` | Editor view rotation in quarter turns (0–3); turns the view only, not the plan |
 | `app_floor_plan_sketch` | Pencil-style settings (JSON: on/off, thickness, grain, second pass, colour, rug wander, walls); a view preference, not part of the plan |
@@ -511,11 +511,9 @@ files.
 | Rule | Outstanding |
 | --- | --- |
 | Arrow-const functions | Many client components and contexts still use `export function` |
-| Response envelope | Most error sites send bare `{ message }` and most success responses are unenveloped; `lib/http.ts` does not unwrap. **Breaking API change — routers, `http.ts` and every call site must move together** |
-| `AssertionError` → 400 | Not implemented in `middlewares/errors.ts`; every error is a 500 |
-| `nowSec()` helper | Does not exist; `Math.floor(Date.now() / 1000)` is inlined |
+| Response envelope | `lib/http.ts` unwraps `{ ok: true, data }`, and `routers/projects.ts` follows the envelope. The older routers (auth, settings, admin, public/features) still send bare `{ message }` and unenveloped success bodies; move each to the envelope as you touch it, since call sites already read the unwrapped data |
+| `nowSec()` helper | Lives in `server/src/utils/time.ts`; older code still inlines `Math.floor(Date.now() / 1000)` |
 | Booleans in accessors | `User.banned` / `User.email_verified` are exposed as `number` |
 
-Ordering note: the response envelope is the largest item and the only one that changes the wire
-format. Do it as one coordinated server + client change, or not at all — a half-migrated envelope is
-worse than either end state.
+Ordering note: when moving an older router to the envelope, check its call sites read the fields
+`http.ts` now hands them (the inner `data`), and that error bodies carry `message`.

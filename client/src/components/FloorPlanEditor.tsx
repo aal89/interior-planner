@@ -57,8 +57,8 @@ import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
-import { useFloorPlan } from '@/hooks/use-floor-plan';
-import { type Underlay, useUnderlay } from '@/hooks/use-underlay';
+import { type PlanSource, useFloorPlan } from '@/hooks/use-floor-plan';
+import { type Underlay, type UnderlaySource, useUnderlay } from '@/hooks/use-underlay';
 import { useShadowStyle } from '@/hooks/use-shadow-style';
 import { useSunStyle } from '@/hooks/use-sun-style';
 import { useMarkerStyle } from '@/hooks/use-marker-style';
@@ -130,17 +130,32 @@ const ToolbarButton = ({
     </Tooltip>
 );
 
-/** The top-down 2D floor plan editor. Works without an account; the plan lives in localStorage. */
-export const FloorPlanEditor = () => {
+/**
+ * The top-down 2D floor plan editor. Without a source it works without an account and the plan
+ * lives in localStorage; with one (a plan saved in a project) changes go to the source's callbacks.
+ * `status` replaces the "saved in this browser" note at the end of the toolbar.
+ */
+export const FloorPlanEditor = ({
+    source,
+    status,
+}: {
+    source?: { plan: PlanSource; underlay: UnderlaySource };
+    status?: React.ReactNode;
+} = {}) => {
     const { t } = useLanguage();
-    const { plan, commit, undo, redo, clear, canUndo, canRedo } = useFloorPlan();
+    const { plan, commit, undo, redo, clear, canUndo, canRedo } = useFloorPlan(source?.plan);
     const [tool, setTool] = useState<Tool>('wall');
     const [snap, setSnap] = useState(true);
     const [thickness, setThickness] = useState(DEFAULT_WALL_THICKNESS);
     const [doorWidth, setDoorWidth] = useState(DEFAULT_DOOR_WIDTH);
     const [windowWidth, setWindowWidth] = useState(DEFAULT_WINDOW_WIDTH);
     const [selection, setSelection] = useState<Selection>(null);
-    const { underlay, setUnderlay, visible: underlayVisible, setVisible: setUnderlayVisible } = useUnderlay();
+    const {
+        underlay,
+        setUnderlay,
+        visible: underlayVisible,
+        setVisible: setUnderlayVisible,
+    } = useUnderlay(source?.underlay);
     const [importOpen, setImportOpen] = useState(false);
     const [fitRequest, setFitRequest] = useState(0);
     const [listOpen, setListOpen] = useState(false);
@@ -559,7 +574,7 @@ export const FloorPlanEditor = () => {
                     </DropdownMenuContent>
                 </DropdownMenu>
                 <span className="ml-auto hidden shrink-0 text-xs text-muted-foreground sm:inline">
-                    {t.editor.savedLocally}
+                    {status ?? t.editor.savedLocally}
                 </span>
             </div>
 

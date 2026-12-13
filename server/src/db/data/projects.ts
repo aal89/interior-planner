@@ -1,0 +1,151 @@
+import { v4 as uuidv4 } from 'uuid';
+import { nowSec } from '../../utils/time';
+import { getDb } from '../sqlite';
+
+// Every accessor takes the owner's user id and matches on it, so a router can never hand one user's
+// project or plan to another by forgetting a check: a row that is not theirs reads as missing.
+
+export type Project = {
+    id: string;
+    name: string;
+    created_at: number;
+    updated_at: number;
+};
+
+export type ProjectSummary = Project & { plan_count: number };
+
+export type PlanSummary = {
+    id: string;
+    project_id: string;
+    name: string;
+    created_at: number;
+    updated_at: number;
+};
+
+export type Plan = PlanSummary & {
+    /** FloorPlan JSON text. */
+    data: string;
+    /** Underlay JSON text, or null when the plan has no reference drawing. */
+    underlay: string | null;
+};
+
+export const listProjects = (userId: string): ProjectSummary[] =>
+    getDb()
+        .prepare(
+            `SELECT p.id, p.name, p.created_at, p.updated_at, COUNT(pl.id) AS plan_count
+             FROM projects p LEFT JOIN plans pl ON pl.project_id = p.id
+             WHERE p.user_id = ?
+             GROUP BY p.id
+             ORDER BY p.updated_at DESC`,
+        )
+        .all(userId) as ProjectSummary[];
+
+export const getProject = (id: string, userId: string): Project | null =>
+    getDb()
+        .prepare('SELECT id, name, created_at, updated_at FROM projects WHERE id = ? AND user_id = ?')
+        .get(id, userId) as Project | null;
+
+export const createProject = (userId: string, name: string): Project => {
+    const project: Project = { id: uuidv4(), name, created_at: nowSec(), updated_at: nowSec() };
+    getDb()
+        .prepare('INSERT INTO projects (id, user_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+        .run(project.id, userId, project.name, project.created_at, project.updated_at);
+    return project;
+};
+
+export const renameProject = (id: string, userId: string, name: string): boolean =>
+    getDb()
+        .prepare('UPDATE projects SET name = ?, updated_at = ? WHERE id = ? AND user_id = ?')
+        .run(name, nowSec(), id, userId).changes > 0;
+
+/** Its plans go with it (ON DELETE CASCADE). */
+export const deleteProject = (id: string, userId: string): boolean =>
+    getDb().prepare('DELETE FROM projects WHERE id = ? AND user_id = ?').run(id, userId).changes > 0;
+
+export const listPlans = (projectId: string, userId: string): PlanSummary[] =>
+    getDb()
+        .prepare(
+            `SELECT pl.id, pl.project_id, pl.name, pl.created_at, pl.updated_at
+             FROM plans pl JOIN projects p ON p.id = pl.project_id
+             WHERE pl.project_id = ? AND p.user_id = ?
+             ORDER BY pl.updated_at DESC`,
+        )
+        .all(projectId, userId) as PlanSummary[];
+
+export const getPlan = (id: string, userId: string): Plan | null =>
+    getDb()
+        .prepare(
+            `SELECT pl.id, pl.project_id, pl.name, pl.data, pl.underlay, pl.created_at, pl.updated_at
+             FROM plans pl JOIN projects p ON p.id = pl.project_id
+             WHERE pl.id = ? AND p.user_id = ?`,
+        )
+        .get(id, userId) as Plan | null;
+
+const touchProject = (projectId: string, at: number) =>
+    getDb().prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(at, projectId);
+
+/** Null when the project is not the user's. */
+export const createPlan = (
+    projectId: string,
+    userId: string,
+    fields: { name: string; data: string; underlay: string | null },
+): PlanSummary | null => {
+    if (!getProject(projectId, userId)) return null;
+    const now = nowSec();
+    const plan: PlanSummary = {
+        id: uuidv4(),
+        project_id: projectId,
+        name: fields.name,
+        created_at: now,
+        updated_at: now,
+    };
+    const db = getDb();
+    db.transaction(() => {
+        db.prepare(
+            'INSERT INTO plans (id, project_id, name, data, underlay, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        ).run(plan.id, projectId, plan.name, fields.data, fields.underlay, now, now);
+        touchProject(projectId, now);
+    })();
+    return plan;
+};
+
+export type PlanPatch = { name?: string; data?: string; underlay?: string | null };
+
+/** Null when the plan is not the user's; otherwise its new updated_at. */
+export const updatePlan = (id: string, userId: string, patch: PlanPatch): number | null => {
+    const plan = getPlan(id, userId);
+    if (!plan) return null;
+
+    const updates: string[] = [];
+    const values: (string | number | null)[] = [];
+    if (patch.name !== undefined) {
+        updates.push('name = ?');
+        values.push(patch.name);
+    }
+    if (patch.data !== undefined) {
+        updates.push('data = ?');
+        values.push(patch.data);
+    }
+    if (patch.underlay !== undefined) {
+        updates.push('underlay = ?');
+        values.push(patch.underlay);
+    }
+
+    const now = nowSec();
+    updates.push('updated_at = ?');
+    values.push(now, id);
+
+    const db = getDb();
+    db.transaction(() => {
+        db.prepare(`UPDATE plans SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+        touchProject(plan.project_id, now);
+    })();
+    return now;
+};
+
+export const deletePlan = (id: string, userId: string): boolean => {
+    const plan = getPlan(id, userId);
+    if (!plan) return false;
+    getDb().prepare('DELETE FROM plans WHERE id = ?').run(id);
+    return true;
+};

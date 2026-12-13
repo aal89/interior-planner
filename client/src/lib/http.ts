@@ -27,6 +27,13 @@ function buildHeaders(): Record<string, string> {
     return headers;
 }
 
+// Routes that follow the response envelope send { ok: true, data }; hand call sites the inner data,
+// so they read res.data.x whichever shape the route uses. Unenveloped bodies pass through unchanged.
+const unwrap = (body: unknown): unknown =>
+    typeof body === 'object' && body !== null && (body as { ok?: unknown }).ok === true && 'data' in body
+        ? (body as { data: unknown }).data
+        : body;
+
 type ApiResponse<T> =
     | { ok: true; status: number; data: T }
     | { ok: false; status: number; data: { message?: string; error?: string } };
@@ -39,7 +46,7 @@ async function get<T>(url: string): Promise<ApiResponse<T>> {
     syncCorrelationId(res);
     const data = await res.json();
     return res.ok
-        ? { ok: true, status: res.status, data: data as T }
+        ? { ok: true, status: res.status, data: unwrap(data) as T }
         : { ok: false, status: res.status, data: data as { message?: string } };
 }
 
@@ -52,7 +59,7 @@ async function post<T>(url: string, body: unknown): Promise<ApiResponse<T>> {
     syncCorrelationId(res);
     const data = await res.json();
     return res.ok
-        ? { ok: true, status: res.status, data: data as T }
+        ? { ok: true, status: res.status, data: unwrap(data) as T }
         : { ok: false, status: res.status, data: data as { message?: string } };
 }
 
@@ -65,7 +72,7 @@ async function patch<T>(url: string, body: unknown): Promise<ApiResponse<T>> {
     syncCorrelationId(res);
     const data = await res.json();
     return res.ok
-        ? { ok: true, status: res.status, data: data as T }
+        ? { ok: true, status: res.status, data: unwrap(data) as T }
         : { ok: false, status: res.status, data: data as { message?: string } };
 }
 
@@ -119,7 +126,7 @@ async function upload<T>(url: string, file: File): Promise<ApiResponse<T>> {
     syncCorrelationId(res);
     const data = await res.json();
     return res.ok
-        ? { ok: true, status: res.status, data: data as T }
+        ? { ok: true, status: res.status, data: unwrap(data) as T }
         : { ok: false, status: res.status, data: data as { message?: string } };
 }
 

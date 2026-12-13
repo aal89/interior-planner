@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { adminRouter } from './routers/admin';
 import { authRouter } from './routers/auth';
 import { cronRouter } from './routers/cron';
+import { projectsRouter } from './routers/projects';
 import { publicRouter } from './routers/public';
 import { settingsRouter } from './routers/settings';
 import { telemetryRouter } from './routers/telemetry';
@@ -15,6 +16,7 @@ export const routes = [
     adminRouter,
     cronRouter,
     settingsRouter,
+    projectsRouter,
     publicRouter,
     telemetryRouter,
     notFoundRouter,

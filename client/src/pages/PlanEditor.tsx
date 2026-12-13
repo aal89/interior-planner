@@ -1,0 +1,220 @@
+import { Alert02Icon, ArrowLeft01Icon, CheckmarkCircle02Icon, Loading03Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
+
+import { AppMark } from '@/components/AppLogo';
+import { FloorPlanEditor } from '@/components/FloorPlanEditor';
+import { LanguageSelector } from '@/components/LanguageSelector';
+import { NameDialog } from '@/components/ProjectDialogs';
+import { ThemeSelector } from '@/components/ThemeSelector';
+import { buttonVariants } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useLanguage } from '@/context/LanguageContext';
+import type { Underlay } from '@/hooks/use-underlay';
+import { type FloorPlan, parsePlan } from '@/lib/floor-plan';
+import { http } from '@/lib/http';
+import type { Project, SavedPlan } from '@/lib/projects';
+import { cn } from '@/lib/utils';
+
+const SAVE_DELAY_MS = 800;
+const RETRY_DELAY_MS = 5000;
+
+type SaveStatus = 'saved' | 'saving' | 'error';
+
+/**
+ * Saves the plan a moment after the last change, one request at a time, retrying when a save fails.
+ * Whatever is still pending is sent when the page unmounts, and the browser asks before closing the
+ * tab while a change has not reached the server.
+ */
+const usePlanAutosave = (planId: string) => {
+    const [status, setStatus] = useState<SaveStatus>('saved');
+    const pending = useRef<FloorPlan | null>(null);
+    const inFlight = useRef(false);
+    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const warned = useRef(false);
+    const { t } = useLanguage();
+
+    const flush = useCallback(async () => {
+        clearTimeout(timer.current);
+        if (inFlight.current || !pending.current) return;
+        const data = pending.current;
+        pending.current = null;
+        inFlight.current = true;
+        setStatus('saving');
+
+        let ok = false;
+        let message: string | undefined;
+        try {
+            const res = await http.patch<{ updated_at: number }>(`/api/plans/${planId}`, { data });
+            ok = res.ok;
+            if (!res.ok) message = res.data.message;
+        } catch {
+            // Offline or the server is down: retried below like any other failure.
+        }
+        inFlight.current = false;
+
+        if (ok) {
+            warned.current = false;
+            if (pending.current) void flush();
+            else setStatus('saved');
+            return;
+        }
+        // A newer change supersedes this one; otherwise keep it for the retry.
+        pending.current ??= data;
+        setStatus('error');
+        if (!warned.current) {
+            warned.current = true;
+            toast.error(message ?? t.plans.saveError);
+        }
+        timer.current = setTimeout(() => void flush(), RETRY_DELAY_MS);
+    }, [planId, t]);
+
+    const schedule = useCallback(
+        (plan: FloorPlan) => {
+            pending.current = plan;
+            setStatus('saving');
+            clearTimeout(timer.current);
+            timer.current = setTimeout(() => void flush(), SAVE_DELAY_MS);
+        },
+        [flush],
+    );
+
+    useEffect(() => {
+        const beforeUnload = (e: BeforeUnloadEvent) => {
+            if (pending.current || inFlight.current) e.preventDefault();
+        };
+        window.addEventListener('beforeunload', beforeUnload);
+        return () => {
+            window.removeEventListener('beforeunload', beforeUnload);
+            void flush();
+        };
+    }, [flush]);
+
+    return { status, schedule };
+};
+
+const SaveStatusLabel = ({ status }: { status: SaveStatus }) => {
+    const { t } = useLanguage();
+    const [icon, label, className] =
+        status === 'saving'
+            ? [Loading03Icon, t.plans.saving, 'animate-spin']
+            : status === 'error'
+              ? [Alert02Icon, t.plans.saveFailed, 'text-destructive']
+              : [CheckmarkCircle02Icon, t.plans.saved, 'text-[#0d9488] dark:text-[#2dd4bf]'];
+    return (
+        <span className="inline-flex items-center gap-1.5" role="status">
+            <HugeiconsIcon icon={icon} size={14} className={className} />
+            {label}
+        </span>
+    );
+};
+
+/** A plan saved in one of the user's projects, full screen in the editor. */
+export const PlanEditor = () => {
+    const { id = '' } = useParams();
+    const { t } = useLanguage();
+    const [loaded, setLoaded] = useState<{ plan: SavedPlan; project: Project } | null>(null);
+    const [notFound, setNotFound] = useState(false);
+    const [name, setName] = useState('');
+    const [renaming, setRenaming] = useState(false);
+    const { status, schedule } = usePlanAutosave(id);
+
+    useEffect(() => {
+        http.get<{ plan: SavedPlan; project: Project }>(`/api/plans/${id}`).then((res) => {
+            if (res.ok) {
+                setLoaded(res.data);
+                setName(res.data.plan.name);
+            } else if (res.status === 404 || res.status === 400) {
+                setNotFound(true);
+            } else {
+                toast.error(res.data.message ?? t.plans.notFound);
+            }
+        });
+    }, [id, t]);
+
+    const saveUnderlay = useCallback(
+        async (underlay: Underlay | null) => {
+            const res = await http.patch(`/api/plans/${id}`, { underlay }).catch(() => null);
+            if (!res?.ok) toast.error((res && !res.ok && res.data.message) || t.plans.saveError);
+        },
+        [id, t],
+    );
+
+    // Built once per loaded plan: the editor reads `initial` only on its first render.
+    const source = useMemo(
+        () =>
+            loaded && {
+                plan: { initial: parsePlan(JSON.stringify(loaded.plan.data)), onChange: schedule },
+                underlay: { initial: loaded.plan.underlay, onChange: saveUnderlay },
+            },
+        [loaded, schedule, saveUnderlay],
+    );
+
+    const rename = async (next: string) => {
+        const res = await http.patch(`/api/plans/${id}`, { name: next });
+        if (!res.ok) return res.data.message ?? t.plans.saveError;
+        setName(next);
+        return null;
+    };
+
+    return (
+        <div className="flex h-dvh flex-col bg-background">
+            <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3">
+                <Link
+                    to={loaded ? `/dashboard/projects/${loaded.project.id}` : '/dashboard'}
+                    className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }))}
+                    aria-label={t.projects.back}
+                >
+                    <HugeiconsIcon icon={ArrowLeft01Icon} />
+                </Link>
+                <Link to="/dashboard" aria-label={t.projects.title}>
+                    <AppMark />
+                </Link>
+                {loaded ? (
+                    <nav className="flex min-w-0 items-center gap-1.5 text-sm">
+                        <Link
+                            to={`/dashboard/projects/${loaded.project.id}`}
+                            className="hidden truncate text-muted-foreground hover:text-foreground sm:inline"
+                        >
+                            {loaded.project.name}
+                        </Link>
+                        <span className="hidden text-muted-foreground sm:inline">/</span>
+                        <button
+                            type="button"
+                            className="truncate rounded-md px-1 font-medium text-foreground hover:bg-muted"
+                            title={t.plans.rename}
+                            onClick={() => setRenaming(true)}
+                        >
+                            {name}
+                        </button>
+                    </nav>
+                ) : (
+                    !notFound && <Skeleton className="h-5 w-40" />
+                )}
+                <div className="ml-auto flex items-center gap-2">
+                    <ThemeSelector />
+                    <LanguageSelector />
+                </div>
+            </header>
+
+            <main className="min-h-0 flex-1">
+                {notFound ? (
+                    <p className="p-6 text-sm text-muted-foreground">{t.plans.notFound}</p>
+                ) : (
+                    source && <FloorPlanEditor key={id} source={source} status={<SaveStatusLabel status={status} />} />
+                )}
+            </main>
+
+            <NameDialog
+                open={renaming}
+                onOpenChange={setRenaming}
+                title={t.plans.renameTitle}
+                initial={name}
+                submitLabel={t.projects.save}
+                onSubmit={rename}
+            />
+        </div>
+    );
+};

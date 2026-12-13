@@ -1,8 +1,4 @@
-import { useEffect, useState } from 'react';
-
-import { storageKey } from '@/lib/app';
-
-const STORAGE_KEY = storageKey('floor_plan_sketch');
+import type { Slot } from '@/hooks/use-editor-settings';
 
 export const SKETCH_COLORS = ['graphite', 'charcoal', 'sepia', 'blue'] as const;
 export type SketchColor = (typeof SKETCH_COLORS)[number];
@@ -45,11 +41,9 @@ export const SKETCH_LIMITS = {
     rugWander: { min: 0, max: 15, step: 0.5 },
 } as const;
 
-const parse = (raw: string | null): SketchStyle => {
-    // Before the settings existed only on/off was stored, as '1' or '0'.
-    if (raw === '1' || raw === '0') return { ...DEFAULT_SKETCH, enabled: raw === '1' };
+export const parseSketch = (raw: unknown): SketchStyle => {
     try {
-        const data = JSON.parse(raw ?? '') as Partial<Record<keyof SketchStyle, unknown>>;
+        const data = (raw ?? {}) as Partial<Record<keyof SketchStyle, unknown>>;
         const style = { ...DEFAULT_SKETCH };
         if (typeof data.enabled === 'boolean') style.enabled = data.enabled;
         if (typeof data.walls === 'boolean') style.walls = data.walls;
@@ -67,14 +61,10 @@ const parse = (raw: string | null): SketchStyle => {
 
 /**
  * The pencil-style settings. A way of looking at the plan, not part of it: out of undo history and
- * remembered per browser.
+ * saved with the plan's settings.
  */
-export const useSketchStyle = () => {
-    const [style, setStyle] = useState(() => parse(localStorage.getItem(STORAGE_KEY)));
-
-    useEffect(() => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(style));
-    }, [style]);
+export const useSketchStyle = (slot: Slot<SketchStyle>) => {
+    const [style, setStyle] = slot;
 
     const update = (patch: Partial<SketchStyle>) => setStyle((s) => ({ ...s, ...patch }));
     // Resetting keeps the style switched on or off as it was.

@@ -1,8 +1,4 @@
-import { useEffect, useState } from 'react';
-
-import { storageKey } from '@/lib/app';
-
-const STORAGE_KEY = storageKey('floor_plan_sheet');
+import type { Slot } from '@/hooks/use-editor-settings';
 
 /** What goes in a presentation sheet's title block, and what else it shows. */
 export type SheetSettings = {
@@ -36,9 +32,9 @@ export const DEFAULT_SHEET: SheetSettings = {
 
 const TEXT_KEYS = ['project', 'client', 'address', 'designer', 'date', 'remarks'] as const;
 
-const parse = (raw: string | null): SheetSettings => {
+export const parseSheet = (raw: unknown): SheetSettings => {
     try {
-        const data = JSON.parse(raw ?? '') as Partial<Record<keyof SheetSettings, unknown>>;
+        const data = (raw ?? {}) as Partial<Record<keyof SheetSettings, unknown>>;
         const settings = { ...DEFAULT_SHEET };
         for (const key of TEXT_KEYS) if (typeof data[key] === 'string') settings[key] = data[key] as string;
         if (typeof data.logo === 'string' && data.logo.startsWith('data:image/')) settings.logo = data.logo;
@@ -50,17 +46,9 @@ const parse = (raw: string | null): SheetSettings => {
     }
 };
 
-/** Presentation sheet settings, kept in this browser like the plan itself. */
-export const useSheetSettings = () => {
-    const [settings, setSettings] = useState(() => parse(localStorage.getItem(STORAGE_KEY)));
-
-    useEffect(() => {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-        } catch {
-            // A logo too big for storage: keep it for this session only.
-        }
-    }, [settings]);
+/** Presentation sheet settings, saved with the plan. */
+export const useSheetSettings = (slot: Slot<SheetSettings>) => {
+    const [settings, setSettings] = slot;
 
     const update = (patch: Partial<SheetSettings>) => setSettings((s) => ({ ...s, ...patch }));
     return { settings, update };

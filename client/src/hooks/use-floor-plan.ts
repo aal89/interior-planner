@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { storageKey } from '@/lib/app';
-import { EMPTY_PLAN, type FloorPlan, parsePlan, withoutOrphans } from '@shared/floor-plan';
+import { EMPTY_PLAN, type FloorPlan, withoutOrphans } from '@shared/floor-plan';
 
-const STORAGE_KEY = storageKey('floor_plan');
 const HISTORY_LIMIT = 200;
 
 type History = { past: FloorPlan[]; present: FloorPlan; future: FloorPlan[] };
 
-/** Where a plan comes from and goes to, when it is not the anonymous plan kept in localStorage. */
+/** Where a plan comes from and goes to: the server for a plan in a project, this browser for the demo. */
 export type PlanSource = {
     initial: FloorPlan;
     onChange: (plan: FloorPlan) => void;
@@ -19,32 +17,28 @@ export type PlanSource = {
     subscribe?: (receive: (plan: FloorPlan) => void) => () => void;
 };
 
-/** The plan an anonymous visitor drew in this browser. */
-export const loadLocalPlan = (): FloorPlan => parsePlan(localStorage.getItem(STORAGE_KEY));
-
 /**
- * The plan being edited, with undo/redo. Without a source it is persisted to localStorage on every
- * change, so anonymous visitors keep their work across reloads without an account; with one, every
- * change after the first render goes to `source.onChange` instead (a saved plan's autosave).
+ * The plan being edited, with undo/redo. Every change after the first render goes to
+ * `source.onChange` (a saved plan's autosave, or the demo's copy in this browser).
  *
  * Interactions that change the plan continuously (dragging) keep their own draft and call `commit`
  * once on release, so a drag is one undo step.
  */
-export const useFloorPlan = (source?: PlanSource) => {
+export const useFloorPlan = (source: PlanSource) => {
     const [history, setHistory] = useState<History>(() => ({
         past: [],
-        present: source ? source.initial : loadLocalPlan(),
+        present: source.initial,
         future: [],
     }));
 
     // A ref, so a caller passing a fresh callback each render does not count as a change of plan.
-    const onChange = useRef(source?.onChange);
+    const onChange = useRef(source.onChange);
     useEffect(() => {
-        onChange.current = source?.onChange;
+        onChange.current = source.onChange;
     });
     const loaded = useRef(history.present);
 
-    const subscribe = source?.subscribe;
+    const subscribe = source.subscribe;
     useEffect(() => {
         if (!subscribe) return;
         return subscribe((remote) => {
@@ -55,9 +49,7 @@ export const useFloorPlan = (source?: PlanSource) => {
     }, [subscribe]);
 
     useEffect(() => {
-        if (!onChange.current) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(history.present));
-        } else if (history.present !== loaded.current) {
+        if (history.present !== loaded.current) {
             onChange.current(history.present);
         }
     }, [history.present]);

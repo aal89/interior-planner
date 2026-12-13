@@ -22,6 +22,8 @@ const MAX_NAME = 100;
 // Well under express.json's 2 MB: a plan is a few hundred KB at most, the underlay a downscaled JPEG.
 const MAX_PLAN_CHARS = 1_000_000;
 const MAX_UNDERLAY_CHARS = 1_900_000;
+// The sheet's logo is the bulk of it: a PNG of at most 600 px.
+const MAX_SETTINGS_CHARS = 1_000_000;
 
 const EMPTY_PLAN = { version: 1, walls: [], openings: [], stairs: [], furniture: [], notes: [], fills: [] };
 
@@ -45,6 +47,18 @@ const checkPlanData = (data: unknown): { data: string } | { message: string } =>
     const text = JSON.stringify(data);
     if (text.length > MAX_PLAN_CHARS) return { message: 'This plan is too large to save' };
     return { data: text };
+};
+
+/**
+ * The plan's view and sheet settings as stored text, or a message. Like plan data only the outer
+ * shape is checked: the client reads each setting defensively and falls back to its default.
+ */
+const checkSettings = (settings: unknown): { settings: string | null } | { message: string } => {
+    if (settings === null) return { settings: null };
+    if (!isObject(settings)) return { message: 'settings must be an object' };
+    const text = JSON.stringify(settings);
+    if (text.length > MAX_SETTINGS_CHARS) return { message: 'These settings are too large to save' };
+    return { settings: text };
 };
 
 const checkUnderlay = (underlay: unknown): { underlay: string | null } | { message: string } => {
@@ -124,7 +138,7 @@ projectsRouter.delete('/projects/:id', authMiddleware, (req, res) => {
 projectsRouter.post('/projects/:id/plans', authMiddleware, (req, res) => {
     ok(req.params.id && typeof req.params.id === 'string');
     const user = res.locals.user as AuthUser;
-    const { name, data, underlay } = req.body ?? {};
+    const { name, data, underlay, settings } = req.body ?? {};
 
     const checkedName = checkName(name);
     if ('message' in checkedName) return res.status(400).json({ ok: false, message: checkedName.message });
@@ -132,11 +146,14 @@ projectsRouter.post('/projects/:id/plans', authMiddleware, (req, res) => {
     if ('message' in checkedData) return res.status(400).json({ ok: false, message: checkedData.message });
     const checkedUnderlay = checkUnderlay(underlay ?? null);
     if ('message' in checkedUnderlay) return res.status(400).json({ ok: false, message: checkedUnderlay.message });
+    const checkedSettings = checkSettings(settings ?? null);
+    if ('message' in checkedSettings) return res.status(400).json({ ok: false, message: checkedSettings.message });
 
     const plan = createPlan(req.params.id, user.sub, {
         name: checkedName.name,
         data: checkedData.data,
         underlay: checkedUnderlay.underlay,
+        settings: checkedSettings.settings,
     });
     if (!plan) return res.status(404).json({ ok: false, message: 'Project not found' });
     return res.status(201).json({ ok: true, data: plan });
@@ -151,12 +168,21 @@ projectsRouter.get('/plans/:id', authMiddleware, (req, res) => {
     const project = getProject(plan.project_id, user.sub);
     return res.json({
         ok: true,
-        data: { plan: { ...plan, data: parseJson(plan.data), underlay: parseJson(plan.underlay) }, project },
+        data: {
+            plan: {
+                ...plan,
+                data: parseJson(plan.data),
+                underlay: parseJson(plan.underlay),
+                settings: parseJson(plan.settings),
+            },
+            project,
+        },
     });
 });
 
-// PATCH /api/plans/:id: any of name, data and underlay (null removes it). The editor saves data on
-// its own and sends the underlay only when it changes, so an autosave never carries the image.
+// PATCH /api/plans/:id: any of name, data, underlay and settings (null removes them). The editor saves
+// data on its own and sends the underlay and settings only when they change, so an autosave never
+// carries the image or the logo.
 // With base_revision, data based on an older revision is refused with 409 and the current plan, so an
 // open editor never overwrites what an MCP client (or another tab) saved in the meantime.
 projectsRouter.patch('/plans/:id', authMiddleware, (req, res) => {
@@ -179,6 +205,11 @@ projectsRouter.patch('/plans/:id', authMiddleware, (req, res) => {
         const checked = checkUnderlay(body.underlay);
         if ('message' in checked) return res.status(400).json({ ok: false, message: checked.message });
         patch.underlay = checked.underlay;
+    }
+    if (body.settings !== undefined) {
+        const checked = checkSettings(body.settings);
+        if ('message' in checked) return res.status(400).json({ ok: false, message: checked.message });
+        patch.settings = checked.settings;
     }
     if (body.base_revision !== undefined) {
         if (!Number.isInteger(body.base_revision)) {

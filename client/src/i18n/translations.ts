@@ -28,7 +28,6 @@ export const en = {
         zoomIn: 'Zoom in',
         zoomOut: 'Zoom out',
         fit: 'Fit plan to screen',
-        savedLocally: 'Saved in this browser',
         more: 'More',
         emptyTitle: 'Draw your floor plan',
         emptyBody:
@@ -404,13 +403,25 @@ export const en = {
         navAdmin: 'Admin',
         logout: 'Log out',
     },
+    demo: {
+        banner: 'This is a demo. Your changes stay in this browser only and are not saved to an account, and the AI features do not work here. Create a free account to save your plans and work on them with AI.',
+        bannerLoggedIn:
+            'This is a demo. Your changes stay in this browser only and are not saved to your account, and the AI features do not work here. Make a plan in one of your projects to save it and work on it with AI.',
+        ctaSignup: 'Create a free account',
+        ctaProjects: 'Go to my projects',
+        savedLocally: 'Changes kept in this browser',
+        reset: 'Reset demo',
+        resetTitle: 'Reset the demo?',
+        resetBody: 'Your changes are thrown away and the demo plan comes back as it was. This cannot be undone.',
+        loadError: 'The demo could not be loaded. Try again later.',
+    },
     landing: {
         badge: 'For interior designers and home owners',
         title: 'Plan the room. Present it like a designer.',
         subtitle:
             'Draw walls, doors and windows, furnish every room and colour the floors. Then hand your client a presentation sheet that looks drawn by hand. Free, right in your browser.',
         ctaSignup: 'Create a free account',
-        ctaTry: 'Try it without an account',
+        ctaDemo: 'See the demo',
         ctaProjects: 'Go to my projects',
         previewAlt: 'A furnished floor plan with coloured floors, drawn in the editor',
         featuresTitle: 'Everything for a plan your client can keep',
@@ -428,6 +439,12 @@ export const en = {
         featureListBody: 'Every piece of furniture with its size and specs, to print or download as a spreadsheet.',
         featureSheetTitle: 'Presentation sheet',
         featureSheetBody: 'An A3 sheet with your plan, notes and legend, ready to print or save as PDF.',
+        featureAiTitle: 'Work with your AI assistant',
+        featureAiBody:
+            'Connect Claude to your account and ask it to draw rooms, furnish them or change a plan. You see it happen in the editor.',
+        featureStudioTitle: 'Furniture from a photo',
+        featureStudioBody:
+            'Upload a photo of a piece you love and AI turns it into furniture for your plans, with its own size, colour and material.',
         stepsTitle: 'How it works',
         step1Title: 'Create a project',
         step1Body: 'One project per client or per home, so every plan has its place.',
@@ -435,9 +452,9 @@ export const en = {
         step2Body: 'Each floor or each variant is its own plan. Everything is saved to your account as you draw.',
         step3Title: 'Present the result',
         step3Body: 'Print the presentation sheet and item list, or save them as PDF for your client.',
-        aiBadge: 'Coming soon',
+        aiBadge: 'New',
         aiTitle: 'Plan together with your AI assistant',
-        aiBody: 'We are building a connection (MCP) between your account and AI chat assistants. Ask your assistant to sketch a layout, add furniture or list what is in a plan, and see it appear in your project.',
+        aiBody: 'Connect your account to an AI chat assistant such as Claude, as a connector (MCP). Ask it to sketch a layout, add furniture or list what is in a plan, and see it appear in your project. Included with a free account.',
         finalTitle: 'Keep every plan in one place',
         finalBody:
             'With an account your projects and plans are saved on our server instead of in one browser, so you can pick them up on any computer.',
@@ -589,10 +606,10 @@ export const en = {
     plans: {
         new: 'New plan',
         newEmpty: 'Empty plan',
-        fromBrowser: 'Plan from this browser',
-        fromBrowserHint: 'The plan you drew without an account',
+        fromBrowser: 'Your version of the demo',
+        fromBrowserHint: 'The demo plan as you changed it in this browser',
         defaultName: 'Untitled plan',
-        browserName: 'Plan from browser',
+        browserName: 'Demo plan',
         emptyTitle: 'No plans in this project yet',
         emptyBody:
             'Start with an empty plan, or bring over the plan you drew in this browser before you had an account.',
@@ -692,7 +709,6 @@ export const nl: typeof en = {
         zoomIn: 'Inzoomen',
         zoomOut: 'Uitzoomen',
         fit: 'Plattegrond passend maken',
-        savedLocally: 'Opgeslagen in deze browser',
         more: 'Meer',
         emptyTitle: 'Teken je plattegrond',
         emptyBody:
@@ -1072,13 +1088,26 @@ export const nl: typeof en = {
         navAdmin: 'Admin',
         logout: 'Uitloggen',
     },
+    demo: {
+        banner: 'Dit is een demo. Je wijzigingen blijven alleen in deze browser en worden niet in een account opgeslagen, en de AI-functies werken hier niet. Maak een gratis account om je plattegronden te bewaren en er met AI aan te werken.',
+        bannerLoggedIn:
+            'Dit is een demo. Je wijzigingen blijven alleen in deze browser en worden niet in je account opgeslagen, en de AI-functies werken hier niet. Maak een plattegrond in een van je projecten om hem te bewaren en er met AI aan te werken.',
+        ctaSignup: 'Maak een gratis account',
+        ctaProjects: 'Naar mijn projecten',
+        savedLocally: 'Wijzigingen bewaard in deze browser',
+        reset: 'Demo herstellen',
+        resetTitle: 'De demo herstellen?',
+        resetBody:
+            'Je wijzigingen worden weggegooid en de demoplattegrond komt terug zoals hij was. Dit kan niet ongedaan worden gemaakt.',
+        loadError: 'De demo kon niet worden geladen. Probeer het later opnieuw.',
+    },
     landing: {
         badge: 'Voor interieurontwerpers en huiseigenaren',
         title: 'Plan de ruimte. Presenteer als een ontwerper.',
         subtitle:
             'Teken muren, deuren en ramen, richt elke kamer in en kleur de vloeren. Geef je klant daarna een presentatieblad dat eruitziet alsof het met de hand getekend is. Gratis, gewoon in je browser.',
         ctaSignup: 'Maak een gratis account',
-        ctaTry: 'Probeer zonder account',
+        ctaDemo: 'Bekijk de demo',
         ctaProjects: 'Naar mijn projecten',
         previewAlt: 'Een ingerichte plattegrond met gekleurde vloeren, getekend in de editor',
         featuresTitle: 'Alles voor een plattegrond die je klant wil bewaren',
@@ -1099,6 +1128,12 @@ export const nl: typeof en = {
         featureSheetTitle: 'Presentatieblad',
         featureSheetBody:
             'Een A3-blad met je plattegrond, notities en legenda, klaar om te printen of als pdf op te slaan.',
+        featureAiTitle: 'Werk samen met je AI-assistent',
+        featureAiBody:
+            'Koppel Claude aan je account en vraag hem kamers te tekenen, in te richten of een plattegrond aan te passen. Je ziet het gebeuren in de editor.',
+        featureStudioTitle: 'Meubels uit een foto',
+        featureStudioBody:
+            'Upload een foto van een meubel dat je mooi vindt en AI maakt er een meubel van voor je plattegronden, in de eigen maat, kleur en materiaal.',
         stepsTitle: 'Zo werkt het',
         step1Title: 'Maak een project',
         step1Body: 'Eén project per klant of per woning, zodat elke plattegrond zijn plek heeft.',
@@ -1107,9 +1142,9 @@ export const nl: typeof en = {
             'Elke verdieping of variant is een eigen plattegrond. Alles wordt tijdens het tekenen in je account bewaard.',
         step3Title: 'Presenteer het resultaat',
         step3Body: 'Print het presentatieblad en de meubellijst, of sla ze op als pdf voor je klant.',
-        aiBadge: 'Binnenkort',
+        aiBadge: 'Nieuw',
         aiTitle: 'Samen plannen met je AI-assistent',
-        aiBody: 'We bouwen een koppeling (MCP) tussen je account en AI-chatassistenten. Vraag je assistent een indeling te schetsen, meubels toe te voegen of op te sommen wat er in een plattegrond staat, en zie het verschijnen in je project.',
+        aiBody: 'Koppel je account aan een AI-chatassistent zoals Claude, als connector (MCP). Vraag hem een indeling te schetsen, meubels toe te voegen of op te sommen wat er in een plattegrond staat, en zie het verschijnen in je project. Inbegrepen bij een gratis account.',
         finalTitle: 'Al je plattegronden op één plek',
         finalBody:
             'Met een account worden je projecten en plattegronden op onze server bewaard in plaats van in één browser, zodat je op elke computer verder kunt.',
@@ -1264,10 +1299,10 @@ export const nl: typeof en = {
     plans: {
         new: 'Nieuwe plattegrond',
         newEmpty: 'Lege plattegrond',
-        fromBrowser: 'Plattegrond uit deze browser',
-        fromBrowserHint: 'De plattegrond die je zonder account tekende',
+        fromBrowser: 'Jouw versie van de demo',
+        fromBrowserHint: 'De demoplattegrond zoals je hem in deze browser aanpaste',
         defaultName: 'Naamloze plattegrond',
-        browserName: 'Plattegrond uit browser',
+        browserName: 'Demoplattegrond',
         emptyTitle: 'Nog geen plattegronden in dit project',
         emptyBody:
             'Begin met een lege plattegrond, of neem de plattegrond over die je in deze browser tekende voordat je een account had.',

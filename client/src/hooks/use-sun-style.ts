@@ -1,9 +1,5 @@
-import { useEffect, useState } from 'react';
-
 import { SHADOW_DIRECTIONS } from '@/hooks/use-shadow-style';
-import { storageKey } from '@/lib/app';
-
-const STORAGE_KEY = storageKey('floor_plan_sun');
+import type { Slot } from '@/hooks/use-editor-settings';
 
 /** Sunlight through the windows, lightening the floor where it falls. */
 export type SunStyle = {
@@ -32,9 +28,9 @@ export const SUN_LIMITS = {
     softness: { min: 0, max: 40, step: 1 },
 } as const;
 
-const parse = (raw: string | null): SunStyle => {
+export const parseSun = (raw: unknown): SunStyle => {
     try {
-        const data = JSON.parse(raw ?? '') as Partial<Record<keyof SunStyle, unknown>>;
+        const data = (raw ?? {}) as Partial<Record<keyof SunStyle, unknown>>;
         const style = { ...DEFAULT_SUN };
         if (typeof data.enabled === 'boolean') style.enabled = data.enabled;
         if ((SHADOW_DIRECTIONS as readonly unknown[]).includes(data.direction))
@@ -50,13 +46,9 @@ const parse = (raw: string | null): SunStyle => {
     }
 };
 
-/** Sun settings: a per-browser view preference, out of undo history, like the shadows. */
-export const useSunStyle = () => {
-    const [style, setStyle] = useState(() => parse(localStorage.getItem(STORAGE_KEY)));
-
-    useEffect(() => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(style));
-    }, [style]);
+/** Sun settings: a way of viewing the plan, out of undo history, like the shadows. */
+export const useSunStyle = (slot: Slot<SunStyle>) => {
+    const [style, setStyle] = slot;
 
     const update = (patch: Partial<SunStyle>) => setStyle((s) => ({ ...s, ...patch }));
     const reset = () => setStyle((s) => ({ ...DEFAULT_SUN, enabled: s.enabled }));

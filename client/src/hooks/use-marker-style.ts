@@ -1,8 +1,4 @@
-import { useEffect, useState } from 'react';
-
-import { storageKey } from '@/lib/app';
-
-const STORAGE_KEY = storageKey('floor_plan_marker');
+import type { Slot } from '@/hooks/use-editor-settings';
 
 /** Floors coloured in as if with felt-tip markers, like a hand-drawn presentation plan. */
 export type MarkerStyle = {
@@ -23,9 +19,9 @@ export const MARKER_LIMITS = {
     edges: { min: 0, max: 1, step: 0.05 },
 } as const;
 
-const parse = (raw: string | null): MarkerStyle => {
+export const parseMarker = (raw: unknown): MarkerStyle => {
     try {
-        const data = JSON.parse(raw ?? '') as Partial<Record<keyof MarkerStyle, unknown>>;
+        const data = (raw ?? {}) as Partial<Record<keyof MarkerStyle, unknown>>;
         const style = { ...DEFAULT_MARKER };
         if (typeof data.enabled === 'boolean') style.enabled = data.enabled;
         for (const key of Object.keys(MARKER_LIMITS) as (keyof typeof MARKER_LIMITS)[]) {
@@ -39,13 +35,9 @@ const parse = (raw: string | null): MarkerStyle => {
     }
 };
 
-/** Marker settings: a per-browser view preference, like the pencil style. */
-export const useMarkerStyle = () => {
-    const [style, setStyle] = useState(() => parse(localStorage.getItem(STORAGE_KEY)));
-
-    useEffect(() => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(style));
-    }, [style]);
+/** Marker settings: a way of viewing the plan, saved with it, like the pencil style. */
+export const useMarkerStyle = (slot: Slot<MarkerStyle>) => {
+    const [style, setStyle] = slot;
 
     const update = (patch: Partial<MarkerStyle>) => setStyle((s) => ({ ...s, ...patch }));
     const reset = () => setStyle((s) => ({ ...DEFAULT_MARKER, enabled: s.enabled }));

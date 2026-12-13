@@ -13,6 +13,7 @@ import { ThemeSelector } from '@/components/ThemeSelector';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/context/LanguageContext';
+import { type EditorSettings, parseSettings } from '@/hooks/use-editor-settings';
 import type { Underlay } from '@/hooks/use-underlay';
 import { type FloorPlan, parsePlan } from '@shared/floor-plan';
 import { http } from '@/lib/http';
@@ -206,14 +207,37 @@ export const PlanEditor = () => {
         [id, t],
     );
 
+    // Settings change continuously while a slider moves: save the last of them once it rests, and
+    // whatever is still waiting when the editor closes.
+    const pendingSettings = useRef<EditorSettings | null>(null);
+    const settingsTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const flushSettings = useCallback(async () => {
+        clearTimeout(settingsTimer.current);
+        const settings = pendingSettings.current;
+        if (!settings) return;
+        pendingSettings.current = null;
+        const res = await http.patch(`/api/plans/${id}`, { settings }).catch(() => null);
+        if (!res?.ok) toast.error((res && !res.ok && res.data.message) || t.plans.saveError);
+    }, [id, t]);
+    const saveSettings = useCallback(
+        (settings: EditorSettings) => {
+            pendingSettings.current = settings;
+            clearTimeout(settingsTimer.current);
+            settingsTimer.current = setTimeout(flushSettings, 800);
+        },
+        [flushSettings],
+    );
+    useEffect(() => () => void flushSettings(), [flushSettings]);
+
     // Built once per loaded plan: the editor reads `initial` only on its first render.
     const source = useMemo(
         () =>
             loaded && {
                 plan: { initial: parsePlan(JSON.stringify(loaded.plan.data)), onChange: schedule, subscribe },
                 underlay: { initial: loaded.plan.underlay, onChange: saveUnderlay },
+                settings: { initial: parseSettings(loaded.plan.settings), onChange: saveSettings },
             },
-        [loaded, schedule, subscribe, saveUnderlay],
+        [loaded, schedule, subscribe, saveUnderlay, saveSettings],
     );
 
     const studio = useStudioFurniture();

@@ -29,6 +29,8 @@ export type Plan = PlanSummary & {
     revision: number;
     /** Underlay JSON text, or null when the plan has no reference drawing. */
     underlay: string | null;
+    /** How the plan is shown and presented (styles, sheet), as JSON text; null means the defaults. */
+    settings: string | null;
 };
 
 export const listProjects = (userId: string): ProjectSummary[] =>
@@ -77,7 +79,7 @@ export const listPlans = (projectId: string, userId: string): PlanSummary[] =>
 export const getPlan = (id: string, userId: string): Plan | null =>
     getDb()
         .prepare(
-            `SELECT pl.id, pl.project_id, pl.name, pl.data, pl.revision, pl.underlay, pl.created_at, pl.updated_at
+            `SELECT pl.id, pl.project_id, pl.name, pl.data, pl.revision, pl.underlay, pl.settings, pl.created_at, pl.updated_at
              FROM plans pl JOIN projects p ON p.id = pl.project_id
              WHERE pl.id = ? AND p.user_id = ?`,
         )
@@ -90,7 +92,7 @@ const touchProject = (projectId: string, at: number) =>
 export const createPlan = (
     projectId: string,
     userId: string,
-    fields: { name: string; data: string; underlay: string | null },
+    fields: { name: string; data: string; underlay: string | null; settings?: string | null },
 ): PlanSummary | null => {
     if (!getProject(projectId, userId)) return null;
     const now = nowSec();
@@ -104,8 +106,8 @@ export const createPlan = (
     const db = getDb();
     db.transaction(() => {
         db.prepare(
-            'INSERT INTO plans (id, project_id, name, data, underlay, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        ).run(plan.id, projectId, plan.name, fields.data, fields.underlay, now, now);
+            'INSERT INTO plans (id, project_id, name, data, underlay, settings, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        ).run(plan.id, projectId, plan.name, fields.data, fields.underlay, fields.settings ?? null, now, now);
         touchProject(projectId, now);
     })();
     return plan;
@@ -115,6 +117,7 @@ export type PlanPatch = {
     name?: string;
     data?: string;
     underlay?: string | null;
+    settings?: string | null;
     /** The revision the new data was based on; when the plan has moved on since, nothing is saved. */
     baseRevision?: number;
 };
@@ -145,6 +148,10 @@ export const updatePlan = (id: string, userId: string, patch: PlanPatch): PlanUp
     if (patch.underlay !== undefined) {
         updates.push('underlay = ?');
         values.push(patch.underlay);
+    }
+    if (patch.settings !== undefined) {
+        updates.push('settings = ?');
+        values.push(patch.settings);
     }
 
     const now = nowSec();

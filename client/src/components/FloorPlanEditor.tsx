@@ -63,6 +63,7 @@ import { useShadowStyle } from '@/hooks/use-shadow-style';
 import { useSunStyle } from '@/hooks/use-sun-style';
 import { useMarkerStyle } from '@/hooks/use-marker-style';
 import { useFurnitureDetail } from '@/hooks/use-furniture-detail';
+import { type SettingsSource, useEditorSettings } from '@/hooks/use-editor-settings';
 import { useSheetSettings } from '@/hooks/use-sheet-settings';
 import { useSketchStyle } from '@/hooks/use-sketch-style';
 import { useViewRotation } from '@/hooks/use-view-rotation';
@@ -131,19 +132,19 @@ const ToolbarButton = ({
 );
 
 /**
- * The top-down 2D floor plan editor. Without a source it works without an account and the plan
- * lives in localStorage; with one (a plan saved in a project) changes go to the source's callbacks.
- * `status` replaces the "saved in this browser" note at the end of the toolbar.
+ * The top-down 2D floor plan editor. The source says where the plan, its underlay and its settings
+ * come from and go to: the server for a plan in a project, this browser for the demo. `status` sits
+ * at the end of the toolbar (save state, or the demo's reset button).
  */
 export const FloorPlanEditor = ({
     source,
     status,
 }: {
-    source?: { plan: PlanSource; underlay: UnderlaySource };
-    status?: React.ReactNode;
-} = {}) => {
+    source: { plan: PlanSource; underlay: UnderlaySource; settings: SettingsSource };
+    status: React.ReactNode;
+}) => {
     const { t } = useLanguage();
-    const { plan, commit, undo, redo, clear, canUndo, canRedo } = useFloorPlan(source?.plan);
+    const { plan, commit, undo, redo, clear, canUndo, canRedo } = useFloorPlan(source.plan);
     const [tool, setTool] = useState<Tool>('wall');
     const [snap, setSnap] = useState(true);
     const [thickness, setThickness] = useState(DEFAULT_WALL_THICKNESS);
@@ -155,24 +156,25 @@ export const FloorPlanEditor = ({
         setUnderlay,
         visible: underlayVisible,
         setVisible: setUnderlayVisible,
-    } = useUnderlay(source?.underlay);
+    } = useUnderlay(source.underlay);
     const [importOpen, setImportOpen] = useState(false);
     const [fitRequest, setFitRequest] = useState(0);
     const [listOpen, setListOpen] = useState(false);
     const [sheetOpen, setSheetOpen] = useState(false);
-    const { settings: sheet, update: updateSheet } = useSheetSettings();
-    const [rotation, setRotation] = useViewRotation();
+    const slot = useEditorSettings(source.settings);
+    const { settings: sheet, update: updateSheet } = useSheetSettings(slot('sheet'));
+    const [rotation, setRotation] = useViewRotation(slot('rotation'));
     /** The side drawer: the furniture library or the pencil-style settings, one at a time. */
     const [drawer, setDrawer] = useState<'furniture' | 'style' | null>(null);
     /** Catalogue type being placed with the furniture tool or dragged in from the library. */
     const [placing, setPlacing] = useState<string | null>(null);
     const [noteColor, setNoteColor] = useState<NoteColor>('pencil');
     const [smoothNotes, setSmoothNotes] = useState(false);
-    const { style: sketch, update: updateSketch, reset: resetSketch } = useSketchStyle();
-    const { style: shadow, update: updateShadow, reset: resetShadow } = useShadowStyle();
-    const { style: sun, update: updateSun, reset: resetSun } = useSunStyle();
-    const { style: marker, update: updateMarker, reset: resetMarker } = useMarkerStyle();
-    const { detail, setDetail } = useFurnitureDetail();
+    const { style: sketch, update: updateSketch, reset: resetSketch } = useSketchStyle(slot('sketch'));
+    const { style: shadow, update: updateShadow, reset: resetShadow } = useShadowStyle(slot('shadow'));
+    const { style: sun, update: updateSun, reset: resetSun } = useSunStyle(slot('sun'));
+    const { style: marker, update: updateMarker, reset: resetMarker } = useMarkerStyle(slot('marker'));
+    const { detail, setDetail } = useFurnitureDetail(slot('detail'));
     /** What the fill tool paints with; a null colour erases. */
     const [paint, setPaint] = useState<Paint>(DEFAULT_PAINT);
 
@@ -573,8 +575,8 @@ export const FloorPlanEditor = ({
                         )}
                     </DropdownMenuContent>
                 </DropdownMenu>
-                <span className="ml-auto hidden shrink-0 text-xs text-muted-foreground sm:inline">
-                    {status ?? t.editor.savedLocally}
+                <span className="ml-auto hidden shrink-0 items-center gap-2 text-xs text-muted-foreground sm:flex">
+                    {status}
                 </span>
             </div>
 

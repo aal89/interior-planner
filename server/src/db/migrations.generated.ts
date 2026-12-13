@@ -6,10 +6,12 @@ import * as m20261031120000_init from './migrations/20261031120000_init';
 import * as m20261213120000_projects from './migrations/20261213120000_projects';
 import * as m20261213150000_studio_furniture from './migrations/20261213150000_studio_furniture';
 import * as m20261214100000_mcp from './migrations/20261214100000_mcp';
+import * as m20261214110000_plan_settings from './migrations/20261214110000_plan_settings';
 
 export const bundledMigrations: Record<string, Knex.Migration> = {
     '20261031120000_init.ts': m20261031120000_init,
     '20261213120000_projects.ts': m20261213120000_projects,
     '20261213150000_studio_furniture.ts': m20261213150000_studio_furniture,
     '20261214100000_mcp.ts': m20261214100000_mcp,
+    '20261214110000_plan_settings.ts': m20261214110000_plan_settings,
 };

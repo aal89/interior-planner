@@ -1,6 +1,7 @@
 import {
     AiChat02Icon,
     ArmchairIcon,
+    Camera01Icon,
     DrawingModeIcon,
     ImageUpload01Icon,
     Presentation01Icon,
@@ -17,7 +18,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { cn } from '@/lib/utils';
 
-/** The two calls to action: an account (or, logged in, the projects) and the editor without one. */
+/** The two calls to action: an account (or, logged in, the projects) and the demo. */
 const Ctas = ({ className }: { className?: string }) => {
     const { t } = useLanguage();
     const { state } = useAuth();
@@ -33,13 +34,13 @@ const Ctas = ({ className }: { className?: string }) => {
                 </Link>
             )}
             <Link to="/editor" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-                {t.landing.ctaTry}
+                {t.landing.ctaDemo}
             </Link>
         </div>
     );
 };
 
-/** What the tool is, for visitors: the way in to an account, and to the editor without one. */
+/** What the tool is, for visitors: the way in to an account, and to the demo. */
 export const Landing = () => {
     const { t } = useLanguage();
 
@@ -50,6 +51,8 @@ export const Landing = () => {
         { icon: ImageUpload01Icon, title: t.landing.featureImportTitle, body: t.landing.featureImportBody },
         { icon: ShoppingCart01Icon, title: t.landing.featureListTitle, body: t.landing.featureListBody },
         { icon: Presentation01Icon, title: t.landing.featureSheetTitle, body: t.landing.featureSheetBody },
+        { icon: AiChat02Icon, title: t.landing.featureAiTitle, body: t.landing.featureAiBody },
+        { icon: Camera01Icon, title: t.landing.featureStudioTitle, body: t.landing.featureStudioBody },
     ];
     const steps = [
         { title: t.landing.step1Title, body: t.landing.step1Body },
@@ -96,7 +99,7 @@ export const Landing = () => {
                             {t.landing.featuresTitle}
                         </h2>
                         <p className="mt-2 text-muted-foreground">{t.landing.featuresBody}</p>
-                        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                             {features.map((f) => (
                                 <li key={f.title} className="rounded-2xl border border-border bg-card p-5">
                                     <div className="flex size-10 items-center justify-center rounded-xl bg-[#2dd4bf]/12 text-[#0d9488] dark:text-[#2dd4bf]">
@@ -130,7 +133,7 @@ export const Landing = () => {
                     </ol>
                 </section>
 
-                {/* AI assistant, coming soon */}
+                {/* AI assistant */}
                 <section className="mx-auto max-w-6xl px-4 pb-20 md:px-6">
                     <div className="flex flex-col gap-6 rounded-3xl border border-[#38bdf8]/30 bg-gradient-to-br from-[#2dd4bf]/10 to-[#38bdf8]/10 p-8 md:flex-row md:items-center md:p-10">
                         <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-background text-[#0284c7] shadow-sm dark:text-[#38bdf8]">

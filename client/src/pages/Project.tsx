@@ -22,17 +22,10 @@ import {
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/context/LanguageContext';
-import { loadLocalPlan } from '@/hooks/use-floor-plan';
-import { loadLocalUnderlay } from '@/hooks/use-underlay';
+import { demoChanged, loadDemo } from '@/lib/demo';
 import { http } from '@/lib/http';
 import type { PlanSummary, Project as ProjectType } from '@/lib/projects';
 import { cn } from '@/lib/utils';
-
-/** Whether this browser holds a plan drawn without an account, worth offering to bring over. */
-const hasLocalPlan = () => {
-    const plan = loadLocalPlan();
-    return plan.walls.length + plan.furniture.length + plan.stairs.length + plan.notes.length > 0;
-};
 
 /** One project: its plans, and making new ones. */
 export const Project = () => {
@@ -47,7 +40,8 @@ export const Project = () => {
     const [deletingProject, setDeletingProject] = useState(false);
     const [renaming, setRenaming] = useState<PlanSummary | null>(null);
     const [deleting, setDeleting] = useState<PlanSummary | null>(null);
-    const [localPlan] = useState(hasLocalPlan);
+    // Someone who changed the demo in this browser can keep their version in a project.
+    const [localPlan] = useState(demoChanged);
 
     useEffect(() => {
         http.get<{ project: ProjectType; plans: PlanSummary[] }>(`/api/projects/${id}`).then((res) => {
@@ -64,8 +58,9 @@ export const Project = () => {
 
     const createPlan = async (fromBrowser: boolean) => {
         setLoading(true);
-        const body = fromBrowser
-            ? { name: t.plans.browserName, data: loadLocalPlan(), underlay: loadLocalUnderlay() }
+        const demo = fromBrowser ? await loadDemo().catch(() => null) : null;
+        const body = demo
+            ? { name: t.plans.browserName, data: demo.plan, underlay: demo.underlay, settings: demo.settings }
             : { name: t.plans.defaultName };
         const res = await http.post<PlanSummary>(`/api/projects/${id}/plans`, body);
         setLoading(false);

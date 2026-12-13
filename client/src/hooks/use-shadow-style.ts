@@ -1,8 +1,4 @@
-import { useEffect, useState } from 'react';
-
-import { storageKey } from '@/lib/app';
-
-const STORAGE_KEY = storageKey('floor_plan_shadow');
+import type { Slot } from '@/hooks/use-editor-settings';
 
 /** Drop shadows under furniture (and optionally walls), for a sense of depth. */
 export type ShadowStyle = {
@@ -37,9 +33,9 @@ export const SHADOW_LIMITS = {
 /** The eight directions offered, in degrees. */
 export const SHADOW_DIRECTIONS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
 
-const parse = (raw: string | null): ShadowStyle => {
+export const parseShadow = (raw: unknown): ShadowStyle => {
     try {
-        const data = JSON.parse(raw ?? '') as Partial<Record<keyof ShadowStyle, unknown>>;
+        const data = (raw ?? {}) as Partial<Record<keyof ShadowStyle, unknown>>;
         const style = { ...DEFAULT_SHADOW };
         if (typeof data.enabled === 'boolean') style.enabled = data.enabled;
         if (typeof data.walls === 'boolean') style.walls = data.walls;
@@ -56,13 +52,9 @@ const parse = (raw: string | null): ShadowStyle => {
     }
 };
 
-/** Shadow settings: a per-browser view preference, out of undo history, like the pencil style. */
-export const useShadowStyle = () => {
-    const [style, setStyle] = useState(() => parse(localStorage.getItem(STORAGE_KEY)));
-
-    useEffect(() => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(style));
-    }, [style]);
+/** Shadow settings: a way of viewing the plan, out of undo history, like the pencil style. */
+export const useShadowStyle = (slot: Slot<ShadowStyle>) => {
+    const [style, setStyle] = slot;
 
     const update = (patch: Partial<ShadowStyle>) => setStyle((s) => ({ ...s, ...patch }));
     const reset = () => setStyle((s) => ({ ...DEFAULT_SHADOW, enabled: s.enabled }));

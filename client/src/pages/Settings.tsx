@@ -33,6 +33,74 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     );
 }
 
+type Connection = { client_id: string; name: string; connected_at: number; last_used_at: number | null };
+
+/** The address to give an AI assistant, and the assistants already connected to this account. */
+function ConnectedApps() {
+    const { t, lang } = useLanguage();
+    const [connections, setConnections] = useState<Connection[] | null>(null);
+    const [copied, setCopied] = useState(false);
+    const address = `${window.location.origin}/mcp`;
+    const date = (sec: number) =>
+        new Date(sec * 1000).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
+
+    useEffect(() => {
+        http.get<Connection[]>('/api/oauth/connections').then((res) => setConnections(res.ok ? res.data : []));
+    }, []);
+
+    const disconnect = async (c: Connection) => {
+        const res = await http.delete(`/api/oauth/connections/${encodeURIComponent(c.client_id)}`);
+        if (res.ok) setConnections((list) => list?.filter((x) => x.client_id !== c.client_id) ?? null);
+        else toast.error(t.connections.disconnectError);
+    };
+
+    return (
+        <Section title={t.connections.title} description={t.connections.description}>
+            <div className="flex flex-col gap-1.5">
+                <p className="text-sm text-foreground">{t.connections.howTo}</p>
+                <div className="flex gap-2">
+                    <Input readOnly value={address} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
+                    <Button
+                        variant="outline"
+                        onClick={() => {
+                            void navigator.clipboard.writeText(address);
+                            setCopied(true);
+                            setTimeout(() => setCopied(false), 1500);
+                        }}
+                    >
+                        {copied ? t.connections.copied : t.connections.copy}
+                    </Button>
+                </div>
+            </div>
+            <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium text-foreground">{t.connections.connected}</p>
+                {connections !== null && connections.length === 0 && (
+                    <p className="text-sm text-muted-foreground">{t.connections.none}</p>
+                )}
+                {connections?.map((c) => (
+                    <div
+                        key={c.client_id}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2"
+                    >
+                        <div className="min-w-0">
+                            <p className="truncate text-sm text-foreground">{c.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                                {t.connections.since.replace('{date}', date(c.connected_at))}
+                                {c.last_used_at
+                                    ? ` · ${t.connections.lastUsed.replace('{date}', date(c.last_used_at))}`
+                                    : ''}
+                            </p>
+                        </div>
+                        <Button variant="outline" size="sm" onClick={() => disconnect(c)}>
+                            {t.connections.disconnect}
+                        </Button>
+                    </div>
+                ))}
+            </div>
+        </Section>
+    );
+}
+
 function DeleteModal({
     onConfirm,
     onCancel,
@@ -274,6 +342,8 @@ export function Settings() {
             </Section>
 
             {/* Change password */}
+            <ConnectedApps />
+
             <Section title={t.settings.changePasswordTitle} description={t.settings.changePasswordDescription}>
                 <Field label={t.settings.currentPassword}>
                     <Input

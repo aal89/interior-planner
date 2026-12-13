@@ -6,7 +6,7 @@ import { PrintArea, printPage } from '@/components/PrintArea';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useLanguage } from '@/context/LanguageContext';
-import type { FloorPlan } from '@/lib/floor-plan';
+import type { FloorPlan } from '@shared/floor-plan';
 import { type ItemRow, itemList, itemListCsv } from '@/lib/item-list';
 import { cn } from '@/lib/utils';
 

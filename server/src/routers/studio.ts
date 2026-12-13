@@ -10,7 +10,8 @@ import {
 } from '../db/data/studioFurniture';
 import { log } from '../log';
 import { authMiddleware, type AuthUser } from '../middlewares/auth';
-import { FURNITURE_CATEGORIES, FURNITURE_SHAPES, suggestFurniture, VisionError } from '../services/furnitureVision';
+import { FURNITURE_CATEGORIES, FURNITURE_SHAPES } from '../../../shared/furniture';
+import { suggestFurniture, VisionError } from '../services/furnitureVision';
 
 export const studioRouter = Router();
 

@@ -17,8 +17,8 @@ import {
     scale,
     sub,
     wallFrame,
-} from '@/lib/floor-plan';
-import { catalogItem } from '@/lib/furniture';
+} from '@shared/floor-plan';
+import { catalogItem } from '@shared/furniture';
 
 const dot = (p: Point, q: Point) => p.x * q.x + p.y * q.y;
 

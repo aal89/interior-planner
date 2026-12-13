@@ -12,7 +12,7 @@ import {
     scale,
     snapToGrid,
     sub,
-} from '@/lib/floor-plan';
+} from './floor-plan';
 
 export const FURNITURE_CATEGORIES = [
     'living',
@@ -93,6 +93,47 @@ const item = (
     againstWall = false,
     flat = false,
 ): CatalogItem => ({ type, category, shape, width, depth, againstWall, flat });
+
+/** What each shape looks like, for an AI model choosing one (Studio photo analysis, MCP tools). */
+export const SHAPE_DESCRIPTIONS: Record<FurnitureShape, string> = {
+    sofa: 'a straight sofa or bench seat with back and arms',
+    cornerSofa: 'an L-shaped corner sofa',
+    armchair: 'a single armchair or lounge chair',
+    table: 'a rectangular table: coffee, dining or side table',
+    roundTable: 'a round table',
+    ovalTable: 'an oval table',
+    diningSet: 'a rectangular dining table with chairs around it',
+    ovalDiningSet: 'an oval dining table with chairs around it',
+    chair: 'a dining or side chair',
+    stool: 'a stool or bar stool',
+    cabinet: 'a low cabinet, sideboard, dresser, chest of drawers or nightstand',
+    tallCabinet: 'a tall cabinet or column unit',
+    shelf: 'a bookcase or open shelving',
+    tvCabinet: 'a low TV or media unit',
+    sink: 'a kitchen sink unit',
+    hob: 'a cooktop or hob unit',
+    fridge: 'a fridge or freezer',
+    appliance: 'a built-in appliance such as a dishwasher or oven',
+    washer: 'a washing machine or dryer',
+    bed: 'a bed',
+    wardrobe: 'a wardrobe or closet',
+    toilet: 'a toilet',
+    basin: 'a washbasin or vanity',
+    bathtub: 'a bathtub',
+    shower: 'a shower tray or enclosure',
+    desk: 'a desk',
+    officeChair: 'an office chair',
+    rug: 'a rectangular rug or runner',
+    roundRug: 'a round or oval rug',
+    organicRug: 'an irregular, free-form rug',
+    island: 'a kitchen island',
+    plant: 'a potted plant',
+    lamp: 'a floor lamp',
+    piano: 'a piano',
+};
+
+/** Every shape, in the order SHAPE_DESCRIPTIONS lists them. */
+export const FURNITURE_SHAPES = Object.keys(SHAPE_DESCRIPTIONS) as FurnitureShape[];
 
 /** Rough height of each shape in cm: how long a shadow it throws in the sun. Rugs throw none. */
 export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
@@ -211,6 +252,9 @@ export const setStudioCatalog = (items: CatalogItem[]) => {
 
 /** Studio pieces the library offers. */
 export const studioCatalog = () => [...studio.values()].filter((c) => !c.retired);
+
+/** Whether a type is in the catalogue or the Studio (also pieces taken out of the library). */
+export const isKnownType = (type: string) => BY_TYPE.has(type) || studio.has(type);
 
 /** The catalogue entry for a type; unknown types (from a newer version, say) get a plain box. */
 export const catalogItem = (type: string): CatalogItem =>

@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useLanguage } from '@/context/LanguageContext';
 import type { Underlay } from '@/hooks/use-underlay';
-import { dist, type FloorPlan, formatLength, type Point } from '@/lib/floor-plan';
+import { dist, type FloorPlan, formatLength, type Point } from '@shared/floor-plan';
 import {
     ASSUMED_EXTERIOR_WALL_CM,
     type Detection,

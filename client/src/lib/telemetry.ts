@@ -35,6 +35,7 @@ const ROUTE_PATTERNS = [
     '/dashboard/settings',
     '/dashboard/admin',
     '/plans/:id',
+    '/oauth/consent',
 ];
 
 const routeObjects = ROUTE_PATTERNS.map((path) => ({ path }));

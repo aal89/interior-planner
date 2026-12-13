@@ -35,6 +35,7 @@ const ALLOWED_ROUTES = new Set([
     '/dashboard/settings',
     '/dashboard/admin',
     '/plans/:id',
+    '/oauth/consent',
 ]);
 
 const SESSION_EVENTS = ['heartbeat', 'end'];

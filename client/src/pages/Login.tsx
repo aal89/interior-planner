@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { AppLogo } from '@/components/AppLogo';
@@ -12,6 +12,11 @@ import type { AuthUser } from '@/context/AuthContext';
 
 export function Login() {
     const navigate = useNavigate();
+    const [params] = useSearchParams();
+    // Where to go after logging in: a page that sent us here (connecting an app, say), else the dashboard.
+    // Only paths on this site, so a crafted link cannot send someone elsewhere.
+    const next = params.get('next');
+    const after = next?.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
     const auth = useAuth();
     const { t, setLang } = useLanguage();
     const [email, setEmail] = useState('');
@@ -42,7 +47,7 @@ export function Login() {
 
             if (result.data.user.lang) setLang(result.data.user.lang as Parameters<typeof setLang>[0]);
             auth.login(result.data.token, result.data.user);
-            navigate('/dashboard');
+            navigate(after);
         } catch {
             setError(t.login.errorUnreachable);
         } finally {
@@ -104,7 +109,10 @@ export function Login() {
 
                 <p className="mt-5 text-center text-sm text-muted-foreground">
                     {t.login.noAccount}{' '}
-                    <Link to="/signup" className="font-medium text-[#2dd4bf] hover:underline">
+                    <Link
+                        to={next ? `/signup?next=${encodeURIComponent(next)}` : '/signup'}
+                        className="font-medium text-[#2dd4bf] hover:underline"
+                    >
                         {t.login.signupLink}
                     </Link>
                 </p>

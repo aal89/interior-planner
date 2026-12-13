@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { storageKey } from '@/lib/app';
-import { EMPTY_PLAN, type FloorPlan, parsePlan, withoutOrphans } from '@/lib/floor-plan';
+import { EMPTY_PLAN, type FloorPlan, parsePlan, withoutOrphans } from '@shared/floor-plan';
 
 const STORAGE_KEY = storageKey('floor_plan');
 const HISTORY_LIMIT = 200;
@@ -9,7 +9,15 @@ const HISTORY_LIMIT = 200;
 type History = { past: FloorPlan[]; present: FloorPlan; future: FloorPlan[] };
 
 /** Where a plan comes from and goes to, when it is not the anonymous plan kept in localStorage. */
-export type PlanSource = { initial: FloorPlan; onChange: (plan: FloorPlan) => void };
+export type PlanSource = {
+    initial: FloorPlan;
+    onChange: (plan: FloorPlan) => void;
+    /**
+     * Hands over plans saved elsewhere (an MCP client, another tab) as they arrive. Each one becomes
+     * the current plan as one undo step, and is not sent back to `onChange`.
+     */
+    subscribe?: (receive: (plan: FloorPlan) => void) => () => void;
+};
 
 /** The plan an anonymous visitor drew in this browser. */
 export const loadLocalPlan = (): FloorPlan => parsePlan(localStorage.getItem(STORAGE_KEY));
@@ -35,6 +43,16 @@ export const useFloorPlan = (source?: PlanSource) => {
         onChange.current = source?.onChange;
     });
     const loaded = useRef(history.present);
+
+    const subscribe = source?.subscribe;
+    useEffect(() => {
+        if (!subscribe) return;
+        return subscribe((remote) => {
+            // Marked as loaded, so the save effect below does not send it straight back.
+            loaded.current = remote;
+            setHistory((h) => ({ past: [...h.past, h.present].slice(-HISTORY_LIMIT), present: remote, future: [] }));
+        });
+    }, [subscribe]);
 
     useEffect(() => {
         if (!onChange.current) {

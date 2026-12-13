@@ -20,7 +20,8 @@ export type StudioFurnitureFields = {
 /** A piece as the library lists it: everything but the full photo. */
 export type StudioFurniture = StudioFurnitureFields & {
     id: string;
-    thumbnail: string;
+    /** Null for pieces made without a photo (through MCP, from a description). */
+    thumbnail: string | null;
     user_id: string | null;
     creator_name: string | null;
     created_at: number;
@@ -58,7 +59,7 @@ export const getStudioFurniture = (id: string): StudioFurniture | null => {
 
 export const createStudioFurniture = (
     userId: string,
-    fields: StudioFurnitureFields & { thumbnail: string; photo: string },
+    fields: StudioFurnitureFields & { thumbnail: string | null; photo: string | null },
 ): StudioFurniture => {
     const id = uuidv4();
     getDb()
@@ -110,3 +111,28 @@ export const updateStudioFurniture = (id: string, fields: StudioFurnitureFields)
 export const removeStudioFurniture = (id: string): void => {
     getDb().prepare('UPDATE studio_furniture SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(nowSec(), id);
 };
+
+type CatalogRow = Omit<StudioFurnitureFields, 'against_wall'> & {
+    id: string;
+    against_wall: number;
+    deleted_at: number | null;
+    creator_name: string | null;
+};
+
+export type StudioCatalogEntry = StudioFurnitureFields & { id: string; deleted: boolean; creator_name: string | null };
+
+/** Every piece without its images: what the server needs to place and describe furniture. */
+export const listStudioCatalog = (): StudioCatalogEntry[] =>
+    (
+        getDb()
+            .prepare(
+                `SELECT f.id, f.name, f.category, f.shape, f.width, f.depth, f.color, f.against_wall, f.material,
+                    NULL AS swatch, f.deleted_at, u.name AS creator_name
+                 FROM studio_furniture f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.created_at DESC`,
+            )
+            .all() as CatalogRow[]
+    ).map(({ against_wall, deleted_at, ...row }) => ({
+        ...row,
+        against_wall: against_wall === 1,
+        deleted: deleted_at !== null,
+    }));

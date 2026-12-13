@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { useAuth } from '@/context/AuthContext';
-import { setStudioCatalog } from '@/lib/furniture';
+import { setStudioCatalog } from '@shared/furniture';
 import { http } from '@/lib/http';
 import { type StudioPiece, toCatalogItem } from '@/lib/studio';
 

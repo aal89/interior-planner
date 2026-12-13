@@ -30,6 +30,8 @@ settles its own rules.
 | Hooks, lib, `ui/` files | `kebab-case.ts` |
 | Copy | `t.section.key` — except admin-only UI, which may hardcode English |
 | New localStorage keys | `storageKey('name')` → `app_*` |
+| Code for client and server | In `shared/` (no React, DOM or Node); see `shared/README.md` |
+| MCP tools | `server/src/mcp/`: zod input schemas, errors as `isError` results the model can act on |
 
 ## Server
 
@@ -295,6 +297,25 @@ await withSpan('payments POST', { 'url.full': url }, async (span) => { ... }, Sp
 
 Outside prod no provider is registered and the API hands back a no-op tracer, so the helpers cost
 nothing and never need an environment check — the same bargain `metrics.ts` makes with its meter.
+
+### MCP server
+
+`server/src/mcp/` is a second way into the same data, for AI assistants. It is mounted at the root in
+`app.ts`, before the app's CORS policy, because MCP clients call from other origins with OAuth bearer
+tokens: `router.ts` (OAuth endpoints from the MCP SDK, `/mcp`), `oauthProvider.ts` (backed by
+`db/data/oauth.ts`; tokens are stored as SHA-256 hashes), `server.ts` (the tools), `planEdits.ts`
+(edit operations) and `planSummary.ts` (how `get_plan` describes a plan).
+
+- The transport is stateless: a fresh `McpServer` per request, built for the token's user. Every
+  tool goes through the same user-scoped accessors as the REST API.
+- Tools speak in plan terms, not raw JSON: rooms, walls by id, compass directions, furniture types.
+  Geometry comes from `shared/`, never re-implemented, so results match the editor.
+- Mistakes the model can fix are returned as `isError` results that say what to do instead
+  (`EditError` in `planEdits.ts`); an edit with any failing operation changes nothing.
+- Plans carry a `revision`. `edit_plan` takes `base_revision`, and the editor's saves send theirs
+  (`PATCH /api/plans/:id` with `base_revision`, 409 when stale); the editor polls
+  `GET /api/plans/:id/revision` to pick up changes made elsewhere.
+- No account management through MCP: profile, password and connections stay in the app.
 
 ## Client
 

@@ -1,0 +1,16 @@
+# shared/
+
+Code that runs in both the browser and the server: the floor plan model and its geometry
+(`floor-plan.ts`), the furniture catalogue and Studio registry (`furniture.ts`), the English and
+Dutch furniture names (`furniture-names.ts`), and room detection (`rooms.ts`).
+
+The editor uses it to draw and edit plans; the MCP server (`server/src/mcp/`) uses the same code to
+read and change plans for AI assistants, so a sofa placed through MCP lands exactly where dragging
+it in the editor would put it.
+
+- The client imports it as `@shared/…` (an alias in `client/vite.config.ts` and
+  `client/tsconfig.app.json`); the server imports it by relative path (`../../../shared/…`).
+- Keep it free of React, DOM and Node APIs, and of imports from `client/` or `server/`.
+- It must typecheck under both configs, including the server's `noUncheckedIndexedAccess` and
+  `exactOptionalPropertyTypes`: `bun run typecheck` at the root checks both.
+- Lint and format with `npx biome check --write` in this folder (`shared/biome.json`).

@@ -1,61 +1,18 @@
 import Anthropic from '@anthropic-ai/sdk';
 import config from '../config';
 
-// Mirrors of FURNITURE_CATEGORIES and FurnitureShape in the client's lib/furniture.ts: keep in sync.
-export const FURNITURE_CATEGORIES = [
-    'living',
-    'dining',
-    'kitchen',
-    'bedroom',
-    'bathroom',
-    'office',
-    'rugs',
-    'decor',
-] as const;
-
-/** Each shape the plan can draw, with what it looks like, so Claude can pick the closest. */
-const SHAPES = {
-    sofa: 'a straight sofa or bench seat with back and arms',
-    cornerSofa: 'an L-shaped corner sofa',
-    armchair: 'a single armchair or lounge chair',
-    table: 'a rectangular table: coffee, dining or side table',
-    roundTable: 'a round table',
-    ovalTable: 'an oval table',
-    diningSet: 'a rectangular dining table with chairs around it',
-    ovalDiningSet: 'an oval dining table with chairs around it',
-    chair: 'a dining or side chair',
-    stool: 'a stool or bar stool',
-    cabinet: 'a low cabinet, sideboard, dresser, chest of drawers or nightstand',
-    tallCabinet: 'a tall cabinet or column unit',
-    shelf: 'a bookcase or open shelving',
-    tvCabinet: 'a low TV or media unit',
-    sink: 'a kitchen sink unit',
-    hob: 'a cooktop or hob unit',
-    fridge: 'a fridge or freezer',
-    appliance: 'a built-in appliance such as a dishwasher or oven',
-    washer: 'a washing machine or dryer',
-    bed: 'a bed',
-    wardrobe: 'a wardrobe or closet',
-    toilet: 'a toilet',
-    basin: 'a washbasin or vanity',
-    bathtub: 'a bathtub',
-    shower: 'a shower tray or enclosure',
-    desk: 'a desk',
-    officeChair: 'an office chair',
-    rug: 'a rectangular rug or runner',
-    roundRug: 'a round or oval rug',
-    organicRug: 'an irregular, free-form rug',
-    island: 'a kitchen island',
-    plant: 'a potted plant',
-    lamp: 'a floor lamp',
-    piano: 'a piano',
-} as const;
-export const FURNITURE_SHAPES = Object.keys(SHAPES) as (keyof typeof SHAPES)[];
+import {
+    FURNITURE_CATEGORIES,
+    FURNITURE_SHAPES,
+    type FurnitureCategory,
+    type FurnitureShape,
+    SHAPE_DESCRIPTIONS,
+} from '../../../shared/furniture';
 
 export type FurnitureSuggestion = {
     name: string;
-    category: (typeof FURNITURE_CATEGORIES)[number];
-    shape: keyof typeof SHAPES;
+    category: FurnitureCategory;
+    shape: FurnitureShape;
     width: number;
     depth: number;
     color: string;
@@ -100,7 +57,7 @@ const SCHEMA = {
         shape: {
             type: 'string',
             enum: FURNITURE_SHAPES,
-            description: `The closest top-down symbol: ${Object.entries(SHAPES)
+            description: `The closest top-down symbol: ${Object.entries(SHAPE_DESCRIPTIONS)
                 .map(([k, v]) => `${k} = ${v}`)
                 .join('; ')}.`,
         },
@@ -194,7 +151,7 @@ export const suggestFurniture = async (image: string, language: 'en' | 'nl'): Pr
                 .trim()
                 .slice(0, 80) || 'Piece of furniture',
         category: (FURNITURE_CATEGORIES as readonly unknown[]).includes(out.category)
-            ? (out.category as FurnitureSuggestion['category'])
+            ? (out.category as FurnitureCategory)
             : 'decor',
         shape: (FURNITURE_SHAPES as unknown[]).includes(out.shape)
             ? (out.shape as FurnitureSuggestion['shape'])

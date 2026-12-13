@@ -1,8 +1,8 @@
 // The shopping list: every piece of furniture on the plan, identical ones counted together.
 // Pure: no React, no DOM.
 
-import type { FloorPlan } from '@/lib/floor-plan';
-import { catalogItem, FURNITURE_CATEGORIES, type FurnitureCategory } from '@/lib/furniture';
+import type { FloorPlan } from '@shared/floor-plan';
+import { catalogItem, FURNITURE_CATEGORIES, type FurnitureCategory } from '@shared/furniture';
 
 export type ItemRow = {
     key: string;

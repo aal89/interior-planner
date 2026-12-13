@@ -20,7 +20,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
-import { FURNITURE_CATEGORIES, type FurnitureCategory, type FurnitureShape } from '@/lib/furniture';
+import { FURNITURE_CATEGORIES, type FurnitureCategory, type FurnitureShape } from '@shared/furniture';
 import { http } from '@/lib/http';
 import {
     cutSwatch,
@@ -354,8 +354,25 @@ const PieceCard = ({ piece, onEdit, onRemove }: { piece: StudioPiece; onEdit: ()
     return (
         <li className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card">
             <div className="relative aspect-[4/3] bg-muted">
-                <img src={piece.thumbnail} alt="" className="size-full object-contain" />
-                <div className="absolute right-2 bottom-2 rounded-lg border border-border bg-background/95 p-1 shadow-sm">
+                {piece.thumbnail ? (
+                    <img src={piece.thumbnail} alt="" className="size-full object-contain" />
+                ) : (
+                    // Made without a photo: the plan symbol is the picture.
+                    <FurnitureThumbnail
+                        shape={piece.shape}
+                        width={piece.width}
+                        depth={piece.depth}
+                        swatch={piece.swatch ?? undefined}
+                        color={piece.color ?? undefined}
+                        className="size-full p-6"
+                    />
+                )}
+                <div
+                    className={cn(
+                        'absolute right-2 bottom-2 rounded-lg border border-border bg-background/95 p-1 shadow-sm',
+                        !piece.thumbnail && 'hidden',
+                    )}
+                >
                     <FurnitureThumbnail
                         shape={piece.shape}
                         width={piece.width}

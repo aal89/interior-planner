@@ -16,6 +16,7 @@ import { Signup } from '@/pages/Signup';
 import { Editor } from '@/pages/Editor';
 import { PlanEditor } from '@/pages/PlanEditor';
 import { Project } from '@/pages/Project';
+import { OAuthConsent } from '@/pages/OAuthConsent';
 import { Projects } from '@/pages/Projects';
 import { Studio } from '@/pages/Studio';
 import { Admin } from '@/pages/Admin';
@@ -59,6 +60,14 @@ function App() {
                                     <Route path="admin" element={<Admin />} />
                                     <Route path="*" element={<Navigate to="/dashboard" replace />} />
                                 </Route>
+                                <Route
+                                    path="/oauth/consent"
+                                    element={
+                                        <ProtectedRoute>
+                                            <OAuthConsent />
+                                        </ProtectedRoute>
+                                    }
+                                />
                                 <Route
                                     path="/plans/:id"
                                     element={

@@ -40,8 +40,8 @@ import {
     type StairTurn,
     type Wall,
     wallLength,
-} from '@/lib/floor-plan';
-import { canBeBuiltIn, catalogItem } from '@/lib/furniture';
+} from '@shared/floor-plan';
+import { canBeBuiltIn, catalogItem } from '@shared/furniture';
 import { cn } from '@/lib/utils';
 
 /** A numeric input that commits on blur or Enter and reverts on Escape or invalid input. */

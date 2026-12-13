@@ -1,6 +1,6 @@
 // Geometry for hand-drawn notes. Pure: no React, no DOM.
 
-import { dist, type Point, projectOnSegment } from '@/lib/floor-plan';
+import { dist, type Point, projectOnSegment } from '@shared/floor-plan';
 
 /** Ramer–Douglas–Peucker: drop points closer than `tolerance` to the line through their neighbours. */
 export const simplify = (points: Point[], tolerance: number): Point[] => {

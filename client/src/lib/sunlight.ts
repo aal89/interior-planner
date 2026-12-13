@@ -4,9 +4,9 @@
 // along the sun's direction as far as the top of the window reaches at the sun's height. Furniture
 // standing in it throws a sun shadow of its own.
 
-import { add, type FloorPlan, furnitureCorners, openingSpan, type Point, scale, wallFrame } from '@/lib/floor-plan';
-import { catalogItem, SHAPE_HEIGHT } from '@/lib/furniture';
-import { roomAt } from '@/lib/rooms';
+import { add, type FloorPlan, furnitureCorners, openingSpan, type Point, scale, wallFrame } from '@shared/floor-plan';
+import { catalogItem, SHAPE_HEIGHT } from '@shared/furniture';
+import { roomAt } from '@shared/rooms';
 
 /** Height of the top of a window above the floor, in cm. */
 const WINDOW_HEAD = 210;

@@ -47,6 +47,11 @@ let config: {
     anthropic: {
         apiKey: string;
     };
+    mcp: {
+        // Origin of the OAuth authorization server and the MCP endpoint (/mcp), and where the consent
+        // page lives. PUBLIC_URL in production; locally the Vite dev server, which proxies to this one.
+        issuerUrl: string;
+    };
 };
 
 const isDeploymentEnv = (value: string | undefined): value is 'local' | 'test' | 'prod' =>
@@ -116,6 +121,9 @@ export default {
             },
             anthropic: {
                 apiKey: process.env.ANTHROPIC_API_KEY ?? '',
+            },
+            mcp: {
+                issuerUrl: (process.env.PUBLIC_URL ?? '').replace(/\/$/, '') || 'http://localhost:5173',
             },
         };
     },

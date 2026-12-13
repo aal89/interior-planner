@@ -318,7 +318,7 @@ export const snapPoint = (
 /** Topmost wall whose body (thickness plus tolerance) contains p. */
 export const hitWall = (p: Point, walls: Wall[], tolerance: number): Wall | null => {
     for (let i = walls.length - 1; i >= 0; i--) {
-        const w = walls[i];
+        const w = walls[i]!;
         const { point } = projectOnSegment(p, w.a, w.b);
         if (dist(point, p) <= w.thickness / 2 + tolerance) return w;
     }
@@ -396,9 +396,10 @@ export const wallPolygons = (walls: Wall[]): { id: string; points: Point[] }[] =
             const joint = jointOf(w, end);
             const others = joint?.members.filter((m) => m.wall.id !== w.id) ?? [];
             if (others.length === 1) {
-                const o = others[0].wall;
-                const op = o[others[0].end];
-                const od = normalize(sub(others[0].end === 'a' ? o.b : o.a, op));
+                const other = others[0]!;
+                const o = other.wall;
+                const op = o[other.end];
+                const od = normalize(sub(other.end === 'a' ? o.b : o.a, op));
                 const on = leftNormal(od);
                 const oh = o.thickness / 2;
                 // This wall's left edge meets the other wall's right edge, and vice versa.
@@ -451,13 +452,13 @@ export const formatLength = (cm: number) => (cm >= 100 ? `${(cm / 100).toFixed(2
  */
 const clipToConvex = (p: Point, q: Point, poly: Point[]): [number, number] | null => {
     let area = 0;
-    for (let i = 0; i < poly.length; i++) area += cross(poly[i], poly[(i + 1) % poly.length]);
+    for (let i = 0; i < poly.length; i++) area += cross(poly[i]!, poly[(i + 1) % poly.length]!);
     const d = sub(q, p);
     let t0 = 0;
     let t1 = 1;
     for (let i = 0; i < poly.length; i++) {
-        const a = poly[i];
-        const e = sub(poly[(i + 1) % poly.length], a);
+        const a = poly[i]!;
+        const e = sub(poly[(i + 1) % poly.length]!, a);
         const inward = area > 0 ? { x: -e.y, y: e.x } : { x: e.y, y: -e.x };
         const num = inward.x * (p.x - a.x) + inward.y * (p.y - a.y);
         const den = inward.x * d.x + inward.y * d.y;
@@ -510,8 +511,8 @@ export const wallMeasurements = (walls: Wall[]): { runs: FaceRun[]; labelled: Fa
         const others = polygons.filter((p) => p.id !== id);
         // Polygon order is [a-left, b-left, b-right, a-right]; both faces run from a to b.
         for (const [side, p, q] of [
-            [1, points[0], points[1]],
-            [-1, points[3], points[2]],
+            [1, points[0]!, points[1]!],
+            [-1, points[3]!, points[2]!],
         ] as const) {
             const covered = others
                 .map((o) => clipToConvex(p, q, o.points))
@@ -582,7 +583,7 @@ export const openingSpan = (o: Opening, w: Wall): { t0: number; t1: number } | n
 };
 
 /** The four corners of the hole an opening cuts: left face t0, left face t1, right face t1, right face t0. */
-export const openingCorners = (w: Wall, span: { t0: number; t1: number }): Point[] => {
+export const openingCorners = (w: Wall, span: { t0: number; t1: number }): [Point, Point, Point, Point] => {
     const { d, n, half } = wallFrame(w);
     const at = (t: number, side: number) => add(add(w.a, scale(d, t)), scale(n, side * half));
     return [at(span.t0, 1), at(span.t1, 1), at(span.t1, -1), at(span.t0, -1)];
@@ -596,7 +597,7 @@ export const wallPieces = (w: Wall, polygon: Point[], openings: Opening[]): Poin
         .filter((sp): sp is { t0: number; t1: number } => sp !== null)
         .sort((p, q) => p.t0 - q.t0);
     if (spans.length === 0) return [polygon];
-    const [al, bl, br, ar] = polygon;
+    const [al, bl, br, ar] = polygon as [Point, Point, Point, Point];
     const pieces: Point[][] = [];
     let left = al;
     let right = ar;
@@ -646,7 +647,7 @@ export const placeOpening = (
 
 export const hitOpening = (p: Point, plan: FloorPlan, tolerance: number): Opening | null => {
     for (let i = plan.openings.length - 1; i >= 0; i--) {
-        const o = plan.openings[i];
+        const o = plan.openings[i]!;
         const w = plan.walls.find((x) => x.id === o.wallId);
         const span = w ? openingSpan(o, w) : null;
         if (!w || !span) continue;
@@ -732,9 +733,9 @@ export const stairGeometry = (s: Stair) => {
     } else {
         walk.push(at(l - Math.min(going / 2, 10), 0));
     }
-    const path = walk.filter((p, i) => i === 0 || dist(p, walk[i - 1]) > 0.01);
+    const path = walk.filter((p, i) => i === 0 || dist(p, walk[i - 1]!) > 0.01);
 
-    const tip = path[path.length - 1];
+    const tip = path[path.length - 1]!;
     const prev = path[path.length - 2] ?? at(-l, 0);
     const dir = normalize(sub(tip, prev));
     const side = leftNormal(dir);
@@ -749,7 +750,7 @@ export const stairGeometry = (s: Stair) => {
 
 export const hitStair = (p: Point, stairs: Stair[], tolerance: number): Stair | null => {
     for (let i = stairs.length - 1; i >= 0; i--) {
-        const s = stairs[i];
+        const s = stairs[i]!;
         const { d, n, c } = stairFrame(s);
         const rel = sub(p, c);
         const along = rel.x * d.x + rel.y * d.y;
@@ -912,9 +913,9 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                 const { style, covering, ...rest } = o;
                 const opening: Opening = { ...rest, flip: o.flip === true, hingeEnd: o.hingeEnd === true };
                 if (o.kind === 'door' && style !== 'swing' && DOOR_STYLES.includes(style as DoorStyle))
-                    opening.style = style;
+                    opening.style = style as DoorStyle;
                 if (o.kind === 'window' && covering !== 'none' && WINDOW_COVERINGS.includes(covering as WindowCovering))
-                    opening.covering = covering;
+                    opening.covering = covering as WindowCovering;
                 return opening;
             });
         const isTurn = (v: unknown): v is StairTurn => v === 'none' || v === 'left' || v === 'right';

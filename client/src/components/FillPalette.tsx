@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
-import { FLOOR_PATTERNS, type FloorPatternKind } from '@/lib/floor-plan';
+import { FLOOR_PATTERNS, type FloorPatternKind } from '@shared/floor-plan';
 import { cn } from '@/lib/utils';
 
 /** Soft colours for floors and areas, then deeper ones that suit furniture. */

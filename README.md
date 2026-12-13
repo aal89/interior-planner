@@ -21,6 +21,8 @@ done, so work can focus on the planner itself.
 | Auth | Signup, login, email verification, forgot/reset password, change password, delete account, ban/unban |
 | Landing page | `/`: what the tool is, with sign-up and try-without-account calls to action; the hero image is `client/public/landing/plan.jpg`, a screenshot of a demo plan in the editor |
 | Projects | Logged-in users keep plans in projects (folders they create, rename and delete) at `/dashboard`; a project can take over the plan drawn in the browser before signing up. API: `/api/projects`, `/api/projects/:id/plans`, `/api/plans/:id`, all scoped to the owner |
+| Studio | `/dashboard/studio`: upload a photo of a piece of furniture and Claude suggests its kind, size and colour; cut a swatch of its material to draw it with. Pieces are shared by every user and appear in the editor's furniture library. Photo recognition needs `ANTHROPIC_API_KEY` |
+| MCP server | `/mcp` lets AI assistants (Claude, as a custom connector) manage projects and plans, edit plans with plan-level operations (rooms, doors, furniture against walls, floors, notes) and add Studio furniture. Users connect through OAuth (`/authorize`, `/token`, `/register`, with a consent page at `/oauth/consent`) and see and disconnect assistants in Settings. An open editor picks up changes made this way |
 | Pages | Landing, editor, auth pages, dashboard shell with sidebar (projects, settings, admin), saved-plan editor |
 | Admin | User management (role, name, language, ban, delete), site feature flags, SQLite backup/restore/upload/download |
 | Site flags | Registration on/off with a custom message, theme toggle on/off |
@@ -80,6 +82,9 @@ server/                  Bun + Express API (also serves the built client from pu
   src/middlewares/       Auth, request context/tracing, error handler
   src/services/          Domain logic and external clients (backup.ts)
   src/utils/             Pure helpers (crypto, object paths, route templates)
+shared/                  Plan geometry, furniture catalogue and rooms, used by both the client
+                         (as @shared/…) and the server's MCP tools (see shared/README.md)
+server/src/mcp/          MCP server: tools, plan edit operations, OAuth provider and /mcp router
 ci/                      Dockerfile and example Concourse/Nomad/compose files
 ```
 

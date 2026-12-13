@@ -1,0 +1,698 @@
+import { z } from 'zod';
+import {
+    add,
+    angleFacing,
+    DEFAULT_DOOR_WIDTH,
+    DEFAULT_STAIR_LENGTH,
+    DEFAULT_STAIR_WIDTH,
+    DEFAULT_WALL_THICKNESS,
+    DEFAULT_WINDOW_WIDTH,
+    DOOR_STYLES,
+    dist,
+    endpointsAt,
+    FLOOR_PATTERNS,
+    type FloorPlan,
+    type FurnitureItem,
+    furnitureCorners,
+    MAX_WALL_THICKNESS,
+    MIN_OPENING_WIDTH,
+    MIN_WALL_THICKNESS,
+    NOTE_COLORS,
+    type Note,
+    newId,
+    type Opening,
+    offsetEndpoints,
+    openingOverlaps,
+    type Point,
+    projectOnSegment,
+    pruneWalls,
+    scale,
+    setEndpoints,
+    type Stair,
+    stepsFor,
+    sub,
+    type Wall,
+    WALL_FINISH_KINDS,
+    wallFrame,
+    wallLength,
+    wallMeasurements,
+    WINDOW_COVERINGS,
+    withoutOrphans,
+} from '../../../shared/floor-plan';
+import { CATALOG, canBeBuiltIn, catalogItem, isKnownType, placeFurniture } from '../../../shared/furniture';
+import { roomAt } from '../../../shared/rooms';
+
+// Edits an MCP client makes to a plan, as a list of operations applied in order. They work in the
+// plan's own terms (rooms, walls by id, furniture types) and use the editor's own geometry from
+// shared/, so a sofa placed against a wall here sits exactly where dragging it there would put it.
+
+/** A mistake in an operation, told to the AI model so it can correct it. Nothing is saved. */
+export class EditError extends Error {}
+
+// ---- Directions ----------------------------------------------------------------------------------
+// The plan is seen from above with north up: x grows to the east (right), y to the south (down).
+
+export const COMPASS = ['north', 'east', 'south', 'west'] as const;
+export type Compass = (typeof COMPASS)[number];
+
+/** Furniture angle that makes an item's front face each way (0° faces south). */
+const FACING_ANGLE: Record<Compass, number> = { south: 0, west: 90, north: 180, east: 270 };
+/** Stair angle for going up towards each way (0° goes east). */
+const STAIR_ANGLE: Record<Compass, number> = { east: 0, south: 90, west: 180, north: 270 };
+
+/** The compass direction of a vector, when it is (nearly) one of the four. */
+export const compassOf = (v: Point): Compass | null => {
+    const len = Math.hypot(v.x, v.y);
+    if (len === 0) return null;
+    const x = v.x / len;
+    const y = v.y / len;
+    if (y < -0.98) return 'north';
+    if (y > 0.98) return 'south';
+    if (x > 0.98) return 'east';
+    if (x < -0.98) return 'west';
+    return null;
+};
+
+/** Which way an item at this angle faces, when it is one of the four. */
+export const facingOf = (angle: number): Compass | null => {
+    const a = ((Math.round(angle) % 360) + 360) % 360;
+    return (Object.entries(FACING_ANGLE).find(([, v]) => v === a)?.[0] as Compass | undefined) ?? null;
+};
+
+// ---- Operation schemas ---------------------------------------------------------------------------
+
+const cm = z.number().finite();
+const size = z.number().finite().positive();
+const point = z.object({ x: cm, y: cm });
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour as #rrggbb');
+const side = z.enum(['left', 'right']).describe('A wall side, as get_plan lists it for each wall.');
+const spec = z
+    .object({
+        name: z.string().max(100).optional(),
+        brand: z.string().max(100).optional(),
+        model: z.string().max(100).optional(),
+        colour: z.string().max(100).optional(),
+        notes: z.string().max(500).optional(),
+    })
+    .describe("What it actually is, for the client's item list and callouts");
+
+export const operationSchema = z.discriminatedUnion('op', [
+    z
+        .object({
+            op: z.literal('add_room'),
+            x: cm.describe('West edge of the floor inside the room'),
+            y: cm.describe('North edge of the floor inside the room'),
+            width: size.describe('Inside size from west to east'),
+            depth: size.describe('Inside size from north to south'),
+            wall_thickness: z.number().min(MIN_WALL_THICKNESS).max(MAX_WALL_THICKNESS).optional(),
+        })
+        .describe(
+            'Four walls around a rectangle of floor. A side that lies exactly on an existing wall reuses it, so rooms can share walls: put the next room one wall thickness further.',
+        ),
+    z
+        .object({
+            op: z.literal('add_walls'),
+            points: z.array(point).min(2).describe('Centre line of the walls, corner by corner'),
+            closed: z.boolean().optional().describe('Also join the last point back to the first'),
+            thickness: z.number().min(MIN_WALL_THICKNESS).max(MAX_WALL_THICKNESS).optional(),
+        })
+        .describe('Walls along a line of points, joined at the corners.'),
+    z
+        .object({
+            op: z.literal('move_wall'),
+            wall_id: z.string(),
+            dx: cm.describe('Shift east (negative: west)'),
+            dy: cm.describe('Shift south (negative: north)'),
+        })
+        .describe('Shifts a wall. Walls joined to its ends stretch along, so rooms stay closed.'),
+    z
+        .object({
+            op: z.literal('update_wall'),
+            wall_id: z.string(),
+            from: point.optional().describe('New position of its first end; joined walls follow'),
+            to: point.optional().describe('New position of its second end; joined walls follow'),
+            thickness: z.number().min(MIN_WALL_THICKNESS).max(MAX_WALL_THICKNESS).optional(),
+        })
+        .describe('Moves the ends of a wall, or changes its thickness.'),
+    z
+        .object({
+            op: z.literal('add_opening'),
+            kind: z.enum(['door', 'window']),
+            wall_id: z.string(),
+            offset: cm
+                .optional()
+                .describe("Distance from the wall's first end to the opening's centre; default the middle"),
+            width: z.number().min(MIN_OPENING_WIDTH).optional().describe('Default 85 for doors, 120 for windows'),
+            style: z.enum(DOOR_STYLES).optional().describe('Doors: how they open'),
+            covering: z.enum(WINDOW_COVERINGS).optional().describe('Windows: curtain or blinds'),
+            opens_to: side
+                .optional()
+                .describe(
+                    'Doors: the side the door swings or slides into (the room it opens into); windows: the side the covering hangs on. Default: the side facing a room.',
+                ),
+            hinge: z
+                .enum(['first', 'second'])
+                .optional()
+                .describe("Doors: which of the wall's ends the hinge is nearer"),
+        })
+        .describe('A door or window in a wall.'),
+    z
+        .object({
+            op: z.literal('update_opening'),
+            opening_id: z.string(),
+            offset: cm.optional(),
+            width: z.number().min(MIN_OPENING_WIDTH).optional(),
+            style: z.enum(DOOR_STYLES).optional(),
+            covering: z.enum(WINDOW_COVERINGS).optional(),
+            opens_to: side.optional(),
+            hinge: z.enum(['first', 'second']).optional(),
+        })
+        .describe('Changes a door or window.'),
+    z
+        .object({
+            op: z.literal('place_furniture'),
+            type: z.string().describe('A type from search_furniture'),
+            x: cm.optional().describe('Centre, unless against_wall is given'),
+            y: cm.optional(),
+            against_wall: z
+                .object({
+                    wall_id: z.string(),
+                    along: cm
+                        .optional()
+                        .describe("Distance from the wall's first end to the item's centre; default the middle"),
+                    side: side
+                        .optional()
+                        .describe('Which side of the wall it stands on; default the side facing a room'),
+                })
+                .optional()
+                .describe('Stand it with its back flush against this wall, facing into the room'),
+            facing: z
+                .enum(COMPASS)
+                .optional()
+                .describe('Which way its front faces (a sofa: where you look when seated)'),
+            angle: cm
+                .optional()
+                .describe('Exact turn in degrees instead of facing: 0 faces south, 90 west, 180 north, 270 east'),
+            width: size.optional().describe('Default: its usual size'),
+            depth: size.optional(),
+            color: hex.optional().describe('Paint for its body; default its natural look'),
+            built_in: z.boolean().optional().describe('Cabinets, wardrobes and shelves: draw as fitted storage'),
+            spec: spec.optional(),
+        })
+        .describe(
+            'Places a piece of furniture. Items that stand against walls (sofas, beds, cabinets) and are placed by x and y within about 25 cm of a wall turn around and move flush against it, like in the editor.',
+        ),
+    z
+        .object({
+            op: z.literal('update_furniture'),
+            furniture_id: z.string(),
+            type: z.string().optional().describe('Swap it for another type, keeping where it stands'),
+            x: cm.optional(),
+            y: cm.optional(),
+            facing: z.enum(COMPASS).optional(),
+            angle: cm.optional(),
+            width: size.optional(),
+            depth: size.optional(),
+            color: hex.nullable().optional().describe('null: back to its natural look'),
+            built_in: z.boolean().optional(),
+            spec: spec.nullable().optional().describe('null removes it'),
+        })
+        .describe('Moves, turns, resizes or restyles a piece of furniture. Exact: no snapping to walls.'),
+    z
+        .object({
+            op: z.literal('set_floor'),
+            at: point.describe('Any point inside the room'),
+            color: hex.describe('Base colour; patterns are drawn in shades of it'),
+            pattern: z.enum(FLOOR_PATTERNS).optional().describe('Default solid'),
+            pattern_angle: z
+                .union([z.literal(0), z.literal(90)])
+                .optional()
+                .describe('90 turns planks and parquet'),
+        })
+        .describe("Colours a room's floor, replacing any floor it had. The room must be closed off by walls."),
+    z
+        .object({
+            op: z.literal('set_wall_finish'),
+            wall_id: z.string(),
+            side,
+            kind: z.enum(WALL_FINISH_KINDS).nullable().describe('null removes the finish'),
+            color: hex.optional(),
+        })
+        .describe('Paint, wallpaper, panelling or tiles on one side of a wall.'),
+    z
+        .object({
+            op: z.literal('add_note'),
+            text: z.string().min(1).max(500),
+            at: point.describe('Where the text sits'),
+            points_to: point.optional().describe('Draw a leader line from the text to this point'),
+            furniture_id: z
+                .string()
+                .optional()
+                .describe('Point the leader line at this item and keep pointing at it when it moves'),
+            color: z.enum(NOTE_COLORS).optional(),
+        })
+        .describe('A handwritten remark for the client, optionally with a leader line to what it is about.'),
+    z
+        .object({
+            op: z.literal('update_note'),
+            note_id: z.string(),
+            text: z.string().min(1).max(500).optional(),
+            color: z.enum(NOTE_COLORS).optional(),
+        })
+        .describe('Changes the text or colour of a note.'),
+    z
+        .object({
+            op: z.literal('add_stair'),
+            x: cm.describe('Centre of its footprint'),
+            y: cm,
+            width: size.optional().describe('Default 90'),
+            length: size.optional().describe('Default 300'),
+            up_towards: z.enum(COMPASS).optional().describe('Which way you walk going up; default north'),
+            bottom_turn: z.enum(['none', 'left', 'right']).optional(),
+            top_turn: z.enum(['none', 'left', 'right']).optional(),
+        })
+        .describe('A flight of stairs.'),
+    z
+        .object({
+            op: z.literal('delete'),
+            ids: z.array(z.string()).min(1),
+        })
+        .describe(
+            'Removes walls (with their doors and windows), doors, windows, furniture, stairs, notes or floors by id.',
+        ),
+]);
+
+export type Operation = z.infer<typeof operationSchema>;
+
+// ---- Helpers -------------------------------------------------------------------------------------
+
+const round = (v: number) => Math.round(v * 10) / 10;
+const roundPoint = (p: Point): Point => ({ x: round(p.x), y: round(p.y) });
+
+const wallById = (plan: FloorPlan, id: string): Wall => {
+    const wall = plan.walls.find((w) => w.id === id);
+    if (!wall) throw new EditError(`There is no wall ${id}. get_plan lists the walls.`);
+    return wall;
+};
+
+/** The unit normal pointing out of a wall's side. */
+export const sideNormal = (wall: Wall, s: 'left' | 'right'): Point => {
+    const { n } = wallFrame(wall);
+    return s === 'left' ? n : scale(n, -1);
+};
+
+/** Whether the area just beyond a wall's side is closed off (a room) rather than the outside. */
+const facesRoom = (plan: FloorPlan, wall: Wall, s: 'left' | 'right') => {
+    const { half } = wallFrame(wall);
+    const mid = scale(add(wall.a, wall.b), 0.5);
+    const region = roomAt(plan.walls, add(mid, scale(sideNormal(wall, s), half + 15)), false);
+    return region !== null && region !== 'open';
+};
+
+/** The side to use when none was given: the one facing a room, else the left. */
+const roomSide = (plan: FloorPlan, wall: Wall): 'left' | 'right' =>
+    !facesRoom(plan, wall, 'left') && facesRoom(plan, wall, 'right') ? 'right' : 'left';
+
+/**
+ * Whether an existing wall already stands where a new room wants its side a–b: running its whole
+ * length, with the side's centre line inside the wall. A room put against a thicker wall then
+ * shares it instead of getting a second wall inside the first.
+ */
+const coversSide = (w: Wall, a: Point, b: Point, half: number) => {
+    const reach = Math.max(1, w.thickness / 2 - half + 1);
+    return [a, b].every((p) => dist(projectOnSegment(p, w.a, w.b).point, p) <= reach);
+};
+
+/** Two items' footprints overlap (separating axis test on their rectangles). */
+const overlaps = (a: FurnitureItem, b: FurnitureItem) => {
+    const pa = furnitureCorners(a);
+    const pb = furnitureCorners(b);
+    for (const poly of [pa, pb]) {
+        for (let i = 0; i < poly.length; i++) {
+            const e = sub(poly[(i + 1) % poly.length] as Point, poly[i] as Point);
+            const axis = { x: -e.y, y: e.x };
+            const project = (ps: Point[]) => ps.map((p) => p.x * axis.x + p.y * axis.y);
+            const ra = project(pa);
+            const rb = project(pb);
+            if (Math.max(...ra) <= Math.min(...rb) + 1 || Math.max(...rb) <= Math.min(...ra) + 1) return false;
+        }
+    }
+    return true;
+};
+
+const angleFrom = (op: { facing?: Compass | undefined; angle?: number | undefined }): number | undefined =>
+    op.angle !== undefined ? ((op.angle % 360) + 360) % 360 : op.facing ? FACING_ANGLE[op.facing] : undefined;
+
+const checkType = (type: string) => {
+    if (isKnownType(type)) return;
+    const word = type.toLowerCase();
+    const close = CATALOG.map((c) => c.type)
+        .filter((t) => t.toLowerCase().includes(word) || word.includes(t.toLowerCase()))
+        .slice(0, 6);
+    const hint = close.length > 0 ? ` (did you mean ${close.join(', ')}?)` : '';
+    throw new EditError(
+        `There is no furniture type "${type}"${hint}. Use search_furniture to find one, or create_furniture.`,
+    );
+};
+
+/** Warnings worth telling the model about a placed item: overlaps, standing outside every room. */
+const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
+    const warnings: string[] = [];
+    if (!catalogItem(item.type).flat) {
+        const hit = plan.furniture.filter((o) => o.id !== item.id && !catalogItem(o.type).flat && overlaps(o, item));
+        if (hit.length > 0) warnings.push(`${item.id} overlaps ${hit.map((o) => o.id).join(', ')}`);
+    }
+    if (plan.walls.length > 0) {
+        const region = roomAt(plan.walls, { x: item.x, y: item.y }, false);
+        if (region === null) warnings.push(`${item.id} has its centre inside a wall`);
+        else if (region === 'open') warnings.push(`${item.id} is not inside a closed room`);
+        else if (!catalogItem(item.type).flat) {
+            // Corners pulled in a little, so standing flush against a wall is not counted.
+            const centre = { x: item.x, y: item.y };
+            const corners = furnitureCorners(item).map((c) => {
+                const v = sub(centre, c);
+                const len = Math.hypot(v.x, v.y) || 1;
+                return add(c, scale(v, 3 / len));
+            });
+            if (!corners.every((c) => region.contains(c)))
+                warnings.push(`${item.id} sticks out of its room, through a wall`);
+        }
+    }
+    return warnings;
+};
+
+// ---- Applying operations -------------------------------------------------------------------------
+
+export type EditResult = {
+    plan: FloorPlan;
+    /** Per operation: what it made, by id. */
+    results: Record<string, unknown>[];
+    warnings: string[];
+};
+
+/** Applies the operations in order. Throws an EditError (naming the operation) at the first that fails. */
+export const applyOperations = (start: FloorPlan, operations: Operation[]): EditResult => {
+    let plan = start;
+    const results: Record<string, unknown>[] = [];
+    const warnings: string[] = [];
+    operations.forEach((op, index) => {
+        try {
+            const out = applyOne(plan, op);
+            plan = withoutOrphans(out.plan);
+            results.push({ op: op.op, ...out.result });
+            warnings.push(...(out.warnings ?? []));
+        } catch (err) {
+            if (err instanceof EditError) throw new EditError(`Operation ${index + 1} (${op.op}): ${err.message}`);
+            throw err;
+        }
+    });
+    return { plan, results, warnings };
+};
+
+type One = { plan: FloorPlan; result: Record<string, unknown>; warnings?: string[] };
+
+const applyOne = (plan: FloorPlan, op: Operation): One => {
+    switch (op.op) {
+        case 'add_room': {
+            const t = op.wall_thickness ?? DEFAULT_WALL_THICKNESS;
+            const h = t / 2;
+            const nw = { x: op.x - h, y: op.y - h };
+            const ne = { x: op.x + op.width + h, y: op.y - h };
+            const se = { x: op.x + op.width + h, y: op.y + op.depth + h };
+            const sw = { x: op.x - h, y: op.y + op.depth + h };
+            const walls = [...plan.walls];
+            const ids: Record<string, string> = {};
+            for (const [name, a, b] of [
+                ['north', nw, ne],
+                ['east', ne, se],
+                ['south', se, sw],
+                ['west', sw, nw],
+            ] as const) {
+                const shared = walls.find((w) => coversSide(w, a, b, h));
+                if (shared) {
+                    ids[name] = shared.id;
+                    continue;
+                }
+                const wall: Wall = { id: newId(), a, b, thickness: t };
+                walls.push(wall);
+                ids[name] = wall.id;
+            }
+            return { plan: { ...plan, walls }, result: { walls: ids } };
+        }
+        case 'add_walls': {
+            const t = op.thickness ?? DEFAULT_WALL_THICKNESS;
+            const pts = op.closed ? [...op.points, op.points[0] as Point] : op.points;
+            const walls: Wall[] = [];
+            for (let i = 0; i + 1 < pts.length; i++) {
+                const a = pts[i] as Point;
+                const b = pts[i + 1] as Point;
+                if (dist(a, b) < 1) continue;
+                walls.push({ id: newId(), a, b, thickness: t });
+            }
+            if (walls.length === 0) throw new EditError('the points are all in the same place');
+            return { plan: { ...plan, walls: [...plan.walls, ...walls] }, result: { walls: walls.map((w) => w.id) } };
+        }
+        case 'move_wall': {
+            const wall = wallById(plan, op.wall_id);
+            const ends = [...endpointsAt(plan.walls, wall.a), ...endpointsAt(plan.walls, wall.b)];
+            const walls = pruneWalls(offsetEndpoints(plan.walls, ends, { x: op.dx, y: op.dy }));
+            return { plan: { ...plan, walls }, result: { wall: wall.id } };
+        }
+        case 'update_wall': {
+            const wall = wallById(plan, op.wall_id);
+            let walls = plan.walls;
+            if (op.from) walls = setEndpoints(walls, endpointsAt(walls, wall.a), op.from);
+            if (op.to) walls = setEndpoints(walls, endpointsAt(walls, wall.b), op.to);
+            if (op.thickness !== undefined) {
+                const thickness = op.thickness;
+                walls = walls.map((w) => (w.id === wall.id ? { ...w, thickness } : w));
+            }
+            const moved = walls.find((w) => w.id === wall.id);
+            if (!moved || wallLength(moved) < 1) throw new EditError('the wall would have no length');
+            return { plan: { ...plan, walls: pruneWalls(walls) }, result: { wall: wall.id } };
+        }
+        case 'add_opening': {
+            const wall = wallById(plan, op.wall_id);
+            const len = wallLength(wall);
+            const width = op.width ?? (op.kind === 'door' ? DEFAULT_DOOR_WIDTH : DEFAULT_WINDOW_WIDTH);
+            if (width > len)
+                throw new EditError(`a ${width} cm ${op.kind} does not fit in wall ${wall.id} (${round(len)} cm)`);
+            const opening: Opening = {
+                id: newId(),
+                kind: op.kind,
+                wallId: wall.id,
+                offset: Math.min(Math.max(op.offset ?? len / 2, width / 2), len - width / 2),
+                width,
+                flip: (op.opens_to ?? roomSide(plan, wall)) === 'right',
+                hingeEnd: op.hinge === 'second',
+            };
+            if (op.kind === 'door' && op.style && op.style !== 'swing') opening.style = op.style;
+            if (op.kind === 'window' && op.covering && op.covering !== 'none') opening.covering = op.covering;
+            if (openingOverlaps(opening, plan.openings, wall)) {
+                const others = plan.openings
+                    .filter((o) => o.wallId === wall.id)
+                    .map((o) => `${o.id} at ${round(o.offset)}`);
+                throw new EditError(`it would overlap another opening in wall ${wall.id} (${others.join(', ')})`);
+            }
+            return { plan: { ...plan, openings: [...plan.openings, opening] }, result: { opening: opening.id } };
+        }
+        case 'update_opening': {
+            const found = plan.openings.find((o) => o.id === op.opening_id);
+            if (!found) throw new EditError(`There is no door or window ${op.opening_id}.`);
+            const wall = wallById(plan, found.wallId);
+            const next: Opening = { ...found };
+            if (op.width !== undefined) next.width = op.width;
+            if (op.offset !== undefined) next.offset = op.offset;
+            const len = wallLength(wall);
+            if (next.width > len) throw new EditError(`it does not fit in wall ${wall.id} (${round(len)} cm)`);
+            next.offset = Math.min(Math.max(next.offset, next.width / 2), len - next.width / 2);
+            if (op.opens_to) next.flip = op.opens_to === 'right';
+            if (op.hinge) next.hingeEnd = op.hinge === 'second';
+            if (op.style && next.kind === 'door') {
+                if (op.style === 'swing') delete next.style;
+                else next.style = op.style;
+            }
+            if (op.covering && next.kind === 'window') {
+                if (op.covering === 'none') delete next.covering;
+                else next.covering = op.covering;
+            }
+            if (openingOverlaps(next, plan.openings, wall)) throw new EditError('it would overlap another opening');
+            return {
+                plan: { ...plan, openings: plan.openings.map((o) => (o.id === next.id ? next : o)) },
+                result: { opening: next.id },
+            };
+        }
+        case 'place_furniture': {
+            checkType(op.type);
+            const entry = catalogItem(op.type);
+            const width = op.width ?? entry.width;
+            const depth = op.depth ?? entry.depth;
+            const base = { id: newId(), type: op.type, width, depth };
+            let item: FurnitureItem;
+            if (op.against_wall) {
+                const wall = wallById(plan, op.against_wall.wall_id);
+                const { len, d, half } = wallFrame(wall);
+                const s = op.against_wall.side ?? roomSide(plan, wall);
+                const out = sideNormal(wall, s);
+                const along = Math.min(
+                    Math.max(op.against_wall.along ?? len / 2, width / 2),
+                    Math.max(width / 2, len - width / 2),
+                );
+                const centre = add(add(wall.a, scale(d, along)), scale(out, half + depth / 2));
+                item = { ...base, ...roundPoint(centre), angle: angleFacing(out) };
+            } else {
+                if (op.x === undefined || op.y === undefined) throw new EditError('give x and y, or against_wall');
+                const angle = angleFrom(op) ?? 0;
+                item = { ...base, x: op.x, y: op.y, angle };
+                // Like dropping it in the editor: things that stand against walls go flush when close.
+                if (entry.againstWall) {
+                    const { runs } = wallMeasurements(plan.walls);
+                    item = placeFurniture(item, { x: op.x, y: op.y }, runs, true, plan.furniture).item;
+                }
+            }
+            if (op.color) item.color = op.color;
+            if (op.built_in && canBeBuiltIn(entry.shape)) item.builtIn = true;
+            if (op.spec) item.spec = cleanSpec(op.spec);
+            return {
+                plan: { ...plan, furniture: [...plan.furniture, item] },
+                result: { furniture: item.id, x: item.x, y: item.y, angle: item.angle, facing: facingOf(item.angle) },
+                warnings: placementWarnings(plan, item),
+            };
+        }
+        case 'update_furniture': {
+            const found = plan.furniture.find((f) => f.id === op.furniture_id);
+            if (!found) throw new EditError(`There is no furniture ${op.furniture_id}.`);
+            const next: FurnitureItem = { ...found };
+            if (op.type !== undefined) {
+                checkType(op.type);
+                next.type = op.type;
+                // A new kind of thing comes in its own size unless a size is given too.
+                next.width = catalogItem(op.type).width;
+                next.depth = catalogItem(op.type).depth;
+            }
+            if (op.x !== undefined) next.x = op.x;
+            if (op.y !== undefined) next.y = op.y;
+            const angle = angleFrom(op);
+            if (angle !== undefined) next.angle = angle;
+            if (op.width !== undefined) next.width = op.width;
+            if (op.depth !== undefined) next.depth = op.depth;
+            if (op.color === null) delete next.color;
+            else if (op.color) next.color = op.color;
+            if (op.built_in === false) delete next.builtIn;
+            else if (op.built_in && canBeBuiltIn(catalogItem(next.type).shape)) next.builtIn = true;
+            if (op.spec === null) delete next.spec;
+            else if (op.spec) next.spec = cleanSpec(op.spec);
+            const others = plan.furniture.map((f) => (f.id === next.id ? next : f));
+            return {
+                plan: { ...plan, furniture: others },
+                result: { furniture: next.id },
+                warnings: placementWarnings({ ...plan, furniture: others }, next),
+            };
+        }
+        case 'set_floor': {
+            const region = roomAt(plan.walls, op.at, false);
+            if (region === null) throw new EditError('that point is inside a wall');
+            if (region === 'open') throw new EditError('that point is not inside a room closed off by walls');
+            const fill = {
+                id: newId(),
+                seed: op.at,
+                color: op.color.toLowerCase(),
+                pattern: op.pattern ?? 'solid',
+                patternAngle: op.pattern_angle ?? 0,
+            };
+            const fills = [...plan.fills.filter((f) => !region.contains(f.seed)), fill];
+            return { plan: { ...plan, fills }, result: { floor: fill.id } };
+        }
+        case 'set_wall_finish': {
+            const wall = wallById(plan, op.wall_id);
+            const finishes = { ...wall.finishes };
+            if (op.kind === null) delete finishes[op.side];
+            else finishes[op.side] = { kind: op.kind, color: (op.color ?? '#f2efe9').toLowerCase() };
+            const next: Wall = { ...wall };
+            if (Object.keys(finishes).length > 0) next.finishes = finishes;
+            else delete next.finishes;
+            return {
+                plan: { ...plan, walls: plan.walls.map((w) => (w.id === wall.id ? next : w)) },
+                result: { wall: wall.id },
+            };
+        }
+        case 'add_note': {
+            const note: Note = {
+                id: newId(),
+                points: [op.at],
+                text: op.text,
+                color: op.color ?? 'pencil',
+                smooth: true,
+            };
+            if (op.furniture_id) {
+                const item = plan.furniture.find((f) => f.id === op.furniture_id);
+                if (!item) throw new EditError(`There is no furniture ${op.furniture_id}.`);
+                note.points = [{ x: item.x, y: item.y }, op.at];
+                note.anchor = { kind: 'furniture', id: item.id, u: 0, v: 0 };
+            } else if (op.points_to) {
+                note.points = [op.points_to, op.at];
+            }
+            return { plan: { ...plan, notes: [...plan.notes, note] }, result: { note: note.id } };
+        }
+        case 'update_note': {
+            const found = plan.notes.find((n) => n.id === op.note_id);
+            if (!found) throw new EditError(`There is no note ${op.note_id}.`);
+            const next: Note = { ...found };
+            if (op.text !== undefined) {
+                next.text = op.text;
+                delete next.fromSpec;
+            }
+            if (op.color) next.color = op.color;
+            return {
+                plan: { ...plan, notes: plan.notes.map((n) => (n.id === next.id ? next : n)) },
+                result: { note: next.id },
+            };
+        }
+        case 'add_stair': {
+            const shape = {
+                width: op.width ?? DEFAULT_STAIR_WIDTH,
+                length: op.length ?? DEFAULT_STAIR_LENGTH,
+                bottomTurn: op.bottom_turn ?? 'none',
+                topTurn: op.top_turn ?? 'none',
+            } as const;
+            const stair: Stair = {
+                id: newId(),
+                x: op.x,
+                y: op.y,
+                angle: STAIR_ANGLE[op.up_towards ?? 'north'],
+                ...shape,
+                steps: stepsFor(shape),
+            };
+            return { plan: { ...plan, stairs: [...plan.stairs, stair] }, result: { stair: stair.id } };
+        }
+        case 'delete': {
+            const ids = new Set(op.ids);
+            const known = new Set(
+                [plan.walls, plan.openings, plan.furniture, plan.stairs, plan.notes, plan.fills].flatMap((list) =>
+                    list.map((x) => x.id),
+                ),
+            );
+            const missing = op.ids.filter((id) => !known.has(id));
+            if (missing.length > 0) throw new EditError(`nothing has the id ${missing.join(', ')}`);
+            const keep = <T extends { id: string }>(list: T[]) => list.filter((x) => !ids.has(x.id));
+            return {
+                plan: {
+                    ...plan,
+                    walls: keep(plan.walls),
+                    openings: keep(plan.openings),
+                    furniture: keep(plan.furniture),
+                    stairs: keep(plan.stairs),
+                    notes: keep(plan.notes),
+                    fills: keep(plan.fills),
+                },
+                result: { deleted: op.ids },
+            };
+        }
+    }
+};
+
+const cleanSpec = (s: z.infer<typeof spec>) => {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(s)) if (typeof v === 'string' && v.trim()) out[k] = v.trim();
+    return out;
+};

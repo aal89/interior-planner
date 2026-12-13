@@ -19,7 +19,7 @@ import type { ShadowStyle } from '@/hooks/use-shadow-style';
 import { readLogo, type SheetSettings } from '@/hooks/use-sheet-settings';
 import type { SketchStyle } from '@/hooks/use-sketch-style';
 import type { SunStyle } from '@/hooks/use-sun-style';
-import type { FloorPlan } from '@/lib/floor-plan';
+import type { FloorPlan } from '@shared/floor-plan';
 import { itemList } from '@/lib/item-list';
 
 /** A3 landscape, in mm and in CSS px (96 per inch). */

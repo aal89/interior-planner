@@ -1,7 +1,7 @@
 // Furniture made in the Studio: the server's shape of a piece, how it becomes a catalogue entry,
 // and the image work done in the browser (downscaling the photo, cutting out the material swatch).
 
-import { type CatalogItem, type FurnitureCategory, type FurnitureShape, STUDIO_TYPE_PREFIX } from '@/lib/furniture';
+import { type CatalogItem, type FurnitureCategory, type FurnitureShape, STUDIO_TYPE_PREFIX } from '@shared/furniture';
 
 export type StudioPiece = {
     id: string;
@@ -14,7 +14,8 @@ export type StudioPiece = {
     against_wall: boolean;
     material: string;
     swatch: string | null;
-    thumbnail: string;
+    /** Null for pieces made without a photo (through MCP, from a description). */
+    thumbnail: string | null;
     creator_name: string | null;
     created_at: number;
     /** Taken out of the library by its maker; plans that use it still draw it. */

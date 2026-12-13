@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AppLogo } from '@/components/AppLogo';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,10 @@ import type { AuthUser } from '@/context/AuthContext';
 
 export function Signup() {
     const navigate = useNavigate();
+    const [params] = useSearchParams();
+    // Where to go once signed up: see Login.
+    const next = params.get('next');
+    const after = next?.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
     const auth = useAuth();
     const { t, lang, setLang } = useLanguage();
     const [name, setName] = useState('');
@@ -50,7 +54,7 @@ export function Signup() {
 
             if (result.data.user.lang) setLang(result.data.user.lang as Parameters<typeof setLang>[0]);
             auth.login(result.data.token, result.data.user);
-            navigate('/dashboard');
+            navigate(after);
         } catch {
             setError(t.signup.errorUnreachable);
         } finally {

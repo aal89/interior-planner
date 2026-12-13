@@ -1,6 +1,16 @@
 // Plan symbols for doors and window coverings, in world centimetres. Pure: no React, no DOM.
 
-import { add, cross, type Opening, openingSpan, type Point, scale, sub, type Wall, wallFrame } from '@/lib/floor-plan';
+import {
+    add,
+    cross,
+    type Opening,
+    openingSpan,
+    type Point,
+    scale,
+    sub,
+    type Wall,
+    wallFrame,
+} from '@shared/floor-plan';
 
 export type Arc = { from: Point; to: Point; radius: number; sweep: 0 | 1 };
 

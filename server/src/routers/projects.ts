@@ -6,6 +6,7 @@ import {
     deletePlan,
     deleteProject,
     getPlan,
+    getPlanRevision,
     getProject,
     listPlans,
     listProjects,
@@ -156,6 +157,8 @@ projectsRouter.get('/plans/:id', authMiddleware, (req, res) => {
 
 // PATCH /api/plans/:id: any of name, data and underlay (null removes it). The editor saves data on
 // its own and sends the underlay only when it changes, so an autosave never carries the image.
+// With base_revision, data based on an older revision is refused with 409 and the current plan, so an
+// open editor never overwrites what an MCP client (or another tab) saved in the meantime.
 projectsRouter.patch('/plans/:id', authMiddleware, (req, res) => {
     ok(req.params.id && typeof req.params.id === 'string');
     const user = res.locals.user as AuthUser;
@@ -177,10 +180,33 @@ projectsRouter.patch('/plans/:id', authMiddleware, (req, res) => {
         if ('message' in checked) return res.status(400).json({ ok: false, message: checked.message });
         patch.underlay = checked.underlay;
     }
+    if (body.base_revision !== undefined) {
+        if (!Number.isInteger(body.base_revision)) {
+            return res.status(400).json({ ok: false, message: 'base_revision must be a whole number' });
+        }
+        patch.baseRevision = body.base_revision;
+    }
 
-    const updatedAt = updatePlan(req.params.id, user.sub, patch);
-    if (updatedAt === null) return res.status(404).json({ ok: false, message: 'Plan not found' });
-    return res.json({ ok: true, data: { updated_at: updatedAt } });
+    const result = updatePlan(req.params.id, user.sub, patch);
+    if (result === null) return res.status(404).json({ ok: false, message: 'Plan not found' });
+    if ('conflict' in result) {
+        const { data, revision } = result.conflict;
+        return res.status(409).json({
+            ok: false,
+            message: 'This plan was changed elsewhere',
+            plan: { data: parseJson(data), revision },
+        });
+    }
+    return res.json({ ok: true, data: result });
+});
+
+// GET /api/plans/:id/revision: cheap enough for an open editor to poll for changes made elsewhere.
+projectsRouter.get('/plans/:id/revision', authMiddleware, (req, res) => {
+    ok(req.params.id && typeof req.params.id === 'string');
+    const user = res.locals.user as AuthUser;
+    const revision = getPlanRevision(req.params.id, user.sub);
+    if (revision === null) return res.status(404).json({ ok: false, message: 'Plan not found' });
+    return res.json({ ok: true, data: { revision } });
 });
 
 projectsRouter.delete('/plans/:id', authMiddleware, (req, res) => {

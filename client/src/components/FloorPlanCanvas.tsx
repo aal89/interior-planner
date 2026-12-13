@@ -63,9 +63,9 @@ import {
     wallMeasurements,
     wallPieces,
     wallPolygons,
-} from '@/lib/floor-plan';
-import { catalogItem, placeFurniture } from '@/lib/furniture';
-import { type Region, roomAt } from '@/lib/rooms';
+} from '@shared/floor-plan';
+import { catalogItem, placeFurniture } from '@shared/furniture';
+import { type Region, roomAt } from '@shared/rooms';
 import { coveringSymbol, doorSymbol } from '@/lib/openings';
 import { sunlight } from '@/lib/sunlight';
 import { finishBands } from '@/lib/wall-finish';

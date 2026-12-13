@@ -1,4 +1,4 @@
-import type { FloorPatternKind } from '@/lib/floor-plan';
+import type { FloorPatternKind } from '@shared/floor-plan';
 
 // Floor patterns as SVG <pattern>s in world centimetres: drawn inside a path that carries the
 // world-to-screen transform, they scale and turn with the plan like real boards and tiles.

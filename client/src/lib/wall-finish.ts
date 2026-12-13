@@ -14,7 +14,7 @@ import {
     type WallSide,
     wallFrame,
     wallPolygons,
-} from '@/lib/floor-plan';
+} from '@shared/floor-plan';
 
 /** How far the band reaches out from the wall face, in cm. */
 const BAND = 6;

@@ -5,7 +5,7 @@
 // traced back into a path in world centimetres. Being raster-based it handles any wall layout,
 // angled walls included; edges are hidden under the walls they meet.
 
-import { type Point, type Wall, wallPolygons } from '@/lib/floor-plan';
+import { type Point, type Wall, wallPolygons } from './floor-plan';
 
 /** Grid resolution in cm. */
 const CELL = 4;
@@ -30,8 +30,8 @@ type Grid = {
 const insideConvex = (p: Point, poly: Point[]) => {
     let sign = 0;
     for (let i = 0; i < poly.length; i++) {
-        const a = poly[i];
-        const b = poly[(i + 1) % poly.length];
+        const a = poly[i]!;
+        const b = poly[(i + 1) % poly.length]!;
         const c = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
         if (Math.abs(c) < 1e-9) continue;
         const s = Math.sign(c);
@@ -119,8 +119,8 @@ const traceOutline = (g: Grid, inside: Uint8Array): string => {
             // Keep only the corners where the outline turns.
             const pts = corners.map((k) => ({ x: k % W, y: Math.floor(k / W) }));
             const kept = pts.filter((p, idx) => {
-                const a = pts[(idx - 1 + pts.length) % pts.length];
-                const b = pts[(idx + 1) % pts.length];
+                const a = pts[(idx - 1 + pts.length) % pts.length]!;
+                const b = pts[(idx + 1) % pts.length]!;
                 return (p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x) !== 0;
             });
             if (kept.length < 3) continue;
@@ -186,4 +186,93 @@ export const roomAt = (walls: Wall[], seed: Point, remember = true): Region | 'o
     // Hover lookups pass `remember = false`: every cursor position is a new seed.
     if (remember) entry.regions.set(key, result);
     return result;
+};
+
+/** An enclosed area of a plan, as the MCP tools describe it. */
+export type RoomInfo = {
+    /** Floor area in m² (what the walls enclose, doorways closed off). */
+    area: number;
+    /** The area's extent, in cm. */
+    min: Point;
+    max: Point;
+    /** A point inside the area, near its middle: hand it to roomAt to get the area back. */
+    inside: Point;
+    contains: (p: Point) => boolean;
+};
+
+/**
+ * Every area closed off by walls (doors and windows count as closed), largest first. Not cached:
+ * meant for describing a plan, not for drawing it.
+ */
+export const allRooms = (walls: Wall[]): RoomInfo[] => {
+    const g = buildGrid(walls);
+    if (!g) return [];
+    const seen = new Uint8Array(g.w * g.h);
+    const rooms: RoomInfo[] = [];
+    for (let start = 0; start < seen.length; start++) {
+        if (seen[start] || g.blocked[start]) continue;
+        // Flood one area; it is a room unless it reaches the edge of the grid (the outside).
+        const cells: number[] = [];
+        let open = false;
+        const stack = [start];
+        seen[start] = 1;
+        while (stack.length) {
+            const c = stack.pop() as number;
+            cells.push(c);
+            const i = c % g.w;
+            const j = (c - i) / g.w;
+            if (i === 0 || j === 0 || i === g.w - 1 || j === g.h - 1) {
+                open = true;
+                continue;
+            }
+            for (const n of [c - 1, c + 1, c - g.w, c + g.w]) {
+                if (!seen[n] && !g.blocked[n]) {
+                    seen[n] = 1;
+                    stack.push(n);
+                }
+            }
+        }
+        // Slivers (between doubled walls, say) are not rooms.
+        if (open || cells.length * CELL * CELL < 0.5 * 10_000) continue;
+        let minI = Infinity;
+        let minJ = Infinity;
+        let maxI = -Infinity;
+        let maxJ = -Infinity;
+        let sumI = 0;
+        let sumJ = 0;
+        for (const c of cells) {
+            const i = c % g.w;
+            const j = (c - i) / g.w;
+            minI = Math.min(minI, i);
+            maxI = Math.max(maxI, i);
+            minJ = Math.min(minJ, j);
+            maxJ = Math.max(maxJ, j);
+            sumI += i;
+            sumJ += j;
+        }
+        // The cell nearest the centroid that is in the area (an L-shaped room's centroid may not be).
+        const ci = sumI / cells.length;
+        const cj = sumJ / cells.length;
+        let best = cells[0] as number;
+        let bestD = Infinity;
+        for (const c of cells) {
+            const i = c % g.w;
+            const d = (i - ci) ** 2 + ((c - i) / g.w - cj) ** 2;
+            if (d < bestD) {
+                bestD = d;
+                best = c;
+            }
+        }
+        const inArea = new Set(cells);
+        const bi = best % g.w;
+        const round = (v: number) => Math.round(v);
+        rooms.push({
+            area: Math.round((cells.length * CELL * CELL) / 1000) / 10,
+            min: { x: round(g.x0 + minI * CELL), y: round(g.y0 + minJ * CELL) },
+            max: { x: round(g.x0 + (maxI + 1) * CELL), y: round(g.y0 + (maxJ + 1) * CELL) },
+            inside: { x: round(g.x0 + (bi + 0.5) * CELL), y: round(g.y0 + ((best - bi) / g.w + 0.5) * CELL) },
+            contains: (p: Point) => inArea.has(cellOf(g, p)),
+        });
+    }
+    return rooms.sort((a, b) => b.area - a.area);
 };

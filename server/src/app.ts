@@ -11,6 +11,7 @@ import { healthCheckDb } from './db/sqlite';
 import { promoteUserToAdmin } from './db/data/users';
 import { initDbPool } from './db/pool';
 import { runPendingMigrations } from './db/migrate';
+import { createMcpRouter } from './mcp/router';
 import { routes } from './routes';
 import { devRouter } from './routers/dev';
 import { NodeSDK, api, logs, resources, tracing } from '@opentelemetry/sdk-node';
@@ -78,6 +79,10 @@ const app = express();
 app.set('trust proxy', true);
 
 app.use(cookieParser());
+// MCP clients (and the OAuth endpoints they log in through) call from other origins with bearer
+// tokens, so they come before the app's own CORS policy and bring their own. See mcp/router.ts.
+app.use(contextMiddleware);
+app.use(createMcpRouter());
 app.use(
     cors({
         // Same-origin requests (the SPA served from public/) never need CORS. This only matters when
@@ -93,7 +98,6 @@ app.get('/robots.txt', (_, res) => {
     res.send('User-agent: *\nDisallow: /');
 });
 
-app.use(contextMiddleware);
 app.use(express.static('public'));
 app.use(
     express.json({

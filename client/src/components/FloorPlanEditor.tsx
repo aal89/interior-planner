@@ -95,7 +95,7 @@ import {
     wallFrame,
     wallLength,
     wallMeasurements,
-} from '@/lib/floor-plan';
+} from '@shared/floor-plan';
 import { calloutFor, notePoints, noteText } from '@/lib/callouts';
 
 const isTypingTarget = (target: EventTarget | null) =>

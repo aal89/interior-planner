@@ -25,6 +25,8 @@ export type PlanSummary = {
 export type Plan = PlanSummary & {
     /** FloorPlan JSON text. */
     data: string;
+    /** Goes up by one with every change to `data`. */
+    revision: number;
     /** Underlay JSON text, or null when the plan has no reference drawing. */
     underlay: string | null;
 };
@@ -75,7 +77,7 @@ export const listPlans = (projectId: string, userId: string): PlanSummary[] =>
 export const getPlan = (id: string, userId: string): Plan | null =>
     getDb()
         .prepare(
-            `SELECT pl.id, pl.project_id, pl.name, pl.data, pl.underlay, pl.created_at, pl.updated_at
+            `SELECT pl.id, pl.project_id, pl.name, pl.data, pl.revision, pl.underlay, pl.created_at, pl.updated_at
              FROM plans pl JOIN projects p ON p.id = pl.project_id
              WHERE pl.id = ? AND p.user_id = ?`,
         )
@@ -109,12 +111,26 @@ export const createPlan = (
     return plan;
 };
 
-export type PlanPatch = { name?: string; data?: string; underlay?: string | null };
+export type PlanPatch = {
+    name?: string;
+    data?: string;
+    underlay?: string | null;
+    /** The revision the new data was based on; when the plan has moved on since, nothing is saved. */
+    baseRevision?: number;
+};
 
-/** Null when the plan is not the user's; otherwise its new updated_at. */
-export const updatePlan = (id: string, userId: string, patch: PlanPatch): number | null => {
+export type PlanUpdate = { updated_at: number; revision: number } | { conflict: Plan };
+
+/**
+ * Null when the plan is not the user's. A patch whose data is based on an older revision changes
+ * nothing and returns the plan as it now is, so the caller can show or merge it.
+ */
+export const updatePlan = (id: string, userId: string, patch: PlanPatch): PlanUpdate | null => {
     const plan = getPlan(id, userId);
     if (!plan) return null;
+    if (patch.data !== undefined && patch.baseRevision !== undefined && patch.baseRevision !== plan.revision) {
+        return { conflict: plan };
+    }
 
     const updates: string[] = [];
     const values: (string | number | null)[] = [];
@@ -123,7 +139,7 @@ export const updatePlan = (id: string, userId: string, patch: PlanPatch): number
         values.push(patch.name);
     }
     if (patch.data !== undefined) {
-        updates.push('data = ?');
+        updates.push('data = ?', 'revision = revision + 1');
         values.push(patch.data);
     }
     if (patch.underlay !== undefined) {
@@ -140,8 +156,19 @@ export const updatePlan = (id: string, userId: string, patch: PlanPatch): number
         db.prepare(`UPDATE plans SET ${updates.join(', ')} WHERE id = ?`).run(...values);
         touchProject(plan.project_id, now);
     })();
-    return now;
+    return { updated_at: now, revision: patch.data !== undefined ? plan.revision + 1 : plan.revision };
 };
+
+/** The plan's current revision, or null when it is not the user's: what an open editor polls. */
+export const getPlanRevision = (id: string, userId: string): number | null =>
+    (
+        getDb()
+            .prepare(
+                `SELECT pl.revision FROM plans pl JOIN projects p ON p.id = pl.project_id
+                 WHERE pl.id = ? AND p.user_id = ?`,
+            )
+            .get(id, userId) as { revision: number } | null
+    )?.revision ?? null;
 
 export const deletePlan = (id: string, userId: string): boolean => {
     const plan = getPlan(id, userId);

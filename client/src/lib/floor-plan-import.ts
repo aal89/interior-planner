@@ -14,7 +14,7 @@
 //
 // Coordinates are image pixels throughout; the caller applies the scale.
 
-import { newId, type Opening, type Point, type Wall } from '@/lib/floor-plan';
+import { newId, type Opening, type Point, type Wall } from '@shared/floor-plan';
 
 export type RasterImage = { width: number; height: number; data: Uint8ClampedArray };
 

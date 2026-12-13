@@ -14,32 +14,50 @@ import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/context/LanguageContext';
 import type { Underlay } from '@/hooks/use-underlay';
-import { type FloorPlan, parsePlan } from '@/lib/floor-plan';
+import { type FloorPlan, parsePlan } from '@shared/floor-plan';
 import { http } from '@/lib/http';
 import type { Project, SavedPlan } from '@/lib/projects';
 import { cn } from '@/lib/utils';
 
 const SAVE_DELAY_MS = 800;
 const RETRY_DELAY_MS = 5000;
+/** How often an open plan asks whether it was changed elsewhere (an MCP client, another tab). */
+const POLL_MS = 3000;
 
 type SaveStatus = 'saved' | 'saving' | 'error';
 
+type Conflict = { message?: string; plan?: { data: unknown; revision: number } };
+
 /**
- * Saves the plan a moment after the last change, one request at a time, retrying when a save fails.
- * Whatever is still pending is sent when the page unmounts, and the browser asks before closing the
- * tab while a change has not reached the server.
+ * Keeps an open plan in step with the server. Saves a moment after the last change, one request at a
+ * time, retrying when a save fails; whatever is still pending is sent when the page unmounts, and the
+ * browser asks before closing the tab while a change has not reached the server.
+ *
+ * Every save says which revision it was based on. When the plan was changed elsewhere in the meantime
+ * the server refuses it and sends the newer plan, which replaces the local one. While nothing is
+ * waiting to be saved, the hook also polls for newer revisions and hands those plans over in the same
+ * way, through `subscribe` (see PlanSource in use-floor-plan).
  */
-const usePlanAutosave = (planId: string) => {
+const usePlanSync = (planId: string) => {
     const [status, setStatus] = useState<SaveStatus>('saved');
     const pending = useRef<FloorPlan | null>(null);
     const inFlight = useRef(false);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const warned = useRef(false);
+    /** The revision the editor's plan is based on; null until the plan has loaded. */
+    const revision = useRef<number | null>(null);
+    const receivers = useRef(new Set<(plan: FloorPlan) => void>());
     const { t } = useLanguage();
+
+    const receive = useCallback((data: unknown, rev: number) => {
+        revision.current = rev;
+        const plan = parsePlan(JSON.stringify(data));
+        for (const r of receivers.current) r(plan);
+    }, []);
 
     const flush = useCallback(async () => {
         clearTimeout(timer.current);
-        if (inFlight.current || !pending.current) return;
+        if (inFlight.current || !pending.current || revision.current === null) return;
         const data = pending.current;
         pending.current = null;
         inFlight.current = true;
@@ -48,9 +66,25 @@ const usePlanAutosave = (planId: string) => {
         let ok = false;
         let message: string | undefined;
         try {
-            const res = await http.patch<{ updated_at: number }>(`/api/plans/${planId}`, { data });
+            const res = await http.patch<{ updated_at: number; revision: number }>(`/api/plans/${planId}`, {
+                data,
+                base_revision: revision.current,
+            });
             ok = res.ok;
-            if (!res.ok) message = res.data.message;
+            if (res.ok) {
+                revision.current = res.data.revision;
+            } else if (res.status === 409) {
+                // Changed elsewhere meanwhile: show that version; what was typed since is based on the old one.
+                const remote = (res.data as Conflict).plan;
+                inFlight.current = false;
+                pending.current = null;
+                if (remote) receive(remote.data, remote.revision);
+                setStatus('saved');
+                toast.warning(t.plans.conflict);
+                return;
+            } else {
+                message = res.data.message;
+            }
         } catch {
             // Offline or the server is down: retried below like any other failure.
         }
@@ -70,7 +104,7 @@ const usePlanAutosave = (planId: string) => {
             toast.error(message ?? t.plans.saveError);
         }
         timer.current = setTimeout(() => void flush(), RETRY_DELAY_MS);
-    }, [planId, t]);
+    }, [planId, t, receive]);
 
     const schedule = useCallback(
         (plan: FloorPlan) => {
@@ -81,6 +115,29 @@ const usePlanAutosave = (planId: string) => {
         },
         [flush],
     );
+
+    const subscribe = useCallback((r: (plan: FloorPlan) => void) => {
+        receivers.current.add(r);
+        return () => {
+            receivers.current.delete(r);
+        };
+    }, []);
+
+    // Poll for changes made elsewhere, only while this tab is visible and has nothing of its own to save.
+    useEffect(() => {
+        const idle = () => !document.hidden && !pending.current && !inFlight.current && revision.current !== null;
+        const poll = async () => {
+            if (!idle()) return;
+            const res = await http.get<{ revision: number }>(`/api/plans/${planId}/revision`).catch(() => null);
+            if (!res?.ok || res.data.revision === revision.current || !idle()) return;
+            const full = await http.get<{ plan: SavedPlan }>(`/api/plans/${planId}`).catch(() => null);
+            if (!full?.ok || !idle() || full.data.plan.revision === revision.current) return;
+            receive(full.data.plan.data, full.data.plan.revision);
+            toast.info(t.plans.updatedElsewhere);
+        };
+        const interval = setInterval(() => void poll(), POLL_MS);
+        return () => clearInterval(interval);
+    }, [planId, receive, t]);
 
     useEffect(() => {
         const beforeUnload = (e: BeforeUnloadEvent) => {
@@ -93,7 +150,12 @@ const usePlanAutosave = (planId: string) => {
         };
     }, [flush]);
 
-    return { status, schedule };
+    /** Call once the plan has loaded, with the revision it is at. */
+    const track = useCallback((rev: number) => {
+        revision.current = rev;
+    }, []);
+
+    return { status, schedule, subscribe, track };
 };
 
 const SaveStatusLabel = ({ status }: { status: SaveStatus }) => {
@@ -120,11 +182,12 @@ export const PlanEditor = () => {
     const [notFound, setNotFound] = useState(false);
     const [name, setName] = useState('');
     const [renaming, setRenaming] = useState(false);
-    const { status, schedule } = usePlanAutosave(id);
+    const { status, schedule, subscribe, track } = usePlanSync(id);
 
     useEffect(() => {
         http.get<{ plan: SavedPlan; project: Project }>(`/api/plans/${id}`).then((res) => {
             if (res.ok) {
+                track(res.data.plan.revision);
                 setLoaded(res.data);
                 setName(res.data.plan.name);
             } else if (res.status === 404 || res.status === 400) {
@@ -133,7 +196,7 @@ export const PlanEditor = () => {
                 toast.error(res.data.message ?? t.plans.notFound);
             }
         });
-    }, [id, t]);
+    }, [id, t, track]);
 
     const saveUnderlay = useCallback(
         async (underlay: Underlay | null) => {
@@ -147,10 +210,10 @@ export const PlanEditor = () => {
     const source = useMemo(
         () =>
             loaded && {
-                plan: { initial: parsePlan(JSON.stringify(loaded.plan.data)), onChange: schedule },
+                plan: { initial: parsePlan(JSON.stringify(loaded.plan.data)), onChange: schedule, subscribe },
                 underlay: { initial: loaded.plan.underlay, onChange: saveUnderlay },
             },
-        [loaded, schedule, saveUnderlay],
+        [loaded, schedule, subscribe, saveUnderlay],
     );
 
     const studio = useStudioFurniture();

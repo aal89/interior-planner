@@ -16,7 +16,7 @@ import {
     FURNITURE_CATEGORIES,
     type FurnitureCategory,
     studioCatalog,
-} from '@/lib/furniture';
+} from '@shared/furniture';
 import { cn } from '@/lib/utils';
 
 /** The item's name in the current language (Studio pieces have their own); unknown types show their id. */

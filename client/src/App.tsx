@@ -17,6 +17,7 @@ import { Editor } from '@/pages/Editor';
 import { PlanEditor } from '@/pages/PlanEditor';
 import { Project } from '@/pages/Project';
 import { Projects } from '@/pages/Projects';
+import { Studio } from '@/pages/Studio';
 import { Admin } from '@/pages/Admin';
 import { EmailVerifiedFail } from '@/pages/EmailVerifiedFail';
 import { EmailVerifiedSuccess } from '@/pages/EmailVerifiedSuccess';
@@ -53,6 +54,7 @@ function App() {
                                 >
                                     <Route index element={<Projects />} />
                                     <Route path="projects/:id" element={<Project />} />
+                                    <Route path="studio" element={<Studio />} />
                                     <Route path="settings" element={<Settings />} />
                                     <Route path="admin" element={<Admin />} />
                                     <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 
 import { AppMark } from '@/components/AppLogo';
 import { FloorPlanEditor } from '@/components/FloorPlanEditor';
+import { useStudioFurniture } from '@/hooks/use-studio-furniture';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { NameDialog } from '@/components/ProjectDialogs';
 import { ThemeSelector } from '@/components/ThemeSelector';
@@ -152,6 +153,8 @@ export const PlanEditor = () => {
         [loaded, schedule, saveUnderlay],
     );
 
+    const studio = useStudioFurniture();
+
     const rename = async (next: string) => {
         const res = await http.patch(`/api/plans/${id}`, { name: next });
         if (!res.ok) return res.data.message ?? t.plans.saveError;
@@ -203,7 +206,10 @@ export const PlanEditor = () => {
                 {notFound ? (
                     <p className="p-6 text-sm text-muted-foreground">{t.plans.notFound}</p>
                 ) : (
-                    source && <FloorPlanEditor key={id} source={source} status={<SaveStatusLabel status={status} />} />
+                    source &&
+                    studio.ready && (
+                        <FloorPlanEditor key={id} source={source} status={<SaveStatusLabel status={status} />} />
+                    )
                 )}
             </main>
 

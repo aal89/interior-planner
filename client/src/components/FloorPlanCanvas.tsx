@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 import type { Paint } from '@/components/FillPalette';
 import { FloorPatternDef, floorFill, shade } from '@/components/FloorPattern';
-import { FurnitureSymbol } from '@/components/FurnitureSymbol';
+import { FurnitureSymbol, furnitureFill, MaterialPattern, patternId } from '@/components/FurnitureSymbol';
 import { PencilFilters, SKETCH_COLOR_CLASS, secondPassOf } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
@@ -267,6 +267,8 @@ export const FloorPlanCanvas = ({
     const { t } = useLanguage();
     // Several canvases can share the page (the editor, a sheet preview, a print copy): keep their SVG ids apart.
     const uid = `c${useId().replace(/[^a-zA-Z0-9_-]/g, '')}-`;
+    /** The id of the pattern a Studio piece's material is tiled with. */
+    const materialId = (type: string) => patternId(`${uid}mat-${type}`);
     const containerRef = useRef<HTMLDivElement>(null);
     const svgRef = useRef<SVGSVGElement>(null);
     const dragRef = useRef<Drag | null>(null);
@@ -1264,9 +1266,10 @@ export const FloorPlanCanvas = ({
         const transform = `translate(${c.x} ${c.y}) rotate(${item.angle + rotation * 90}) scale(${v.s})`;
         const pass = secondPassOf(sketch);
         const width = sketch.enabled ? sketch.thickness : 1.25;
+        const entry = catalogItem(item.type);
         const symbol = (
             <FurnitureSymbol
-                shape={catalogItem(item.type).shape}
+                shape={entry.shape}
                 width={item.width}
                 depth={item.depth}
                 builtIn={item.builtIn}
@@ -1277,14 +1280,7 @@ export const FloorPlanCanvas = ({
             <g
                 key={item.id}
                 className={cn(stroke, '[&_*]:[vector-effect:non-scaling-stroke]')}
-                style={
-                    color
-                        ? ({
-                              '--furniture-fill': color,
-                              '--furniture-fill-dark': shade(color, 0.55),
-                          } as React.CSSProperties)
-                        : undefined
-                }
+                style={furnitureFill(color, entry, materialId(item.type), (c) => shade(c, 0.55))}
             >
                 {/* Sketch style: a second, fainter pass slightly off the first, like a pencil going over it
                     twice. Drawn underneath, so it only shows beside the lines and never through a fill. */}
@@ -1311,6 +1307,14 @@ export const FloorPlanCanvas = ({
               ? 'hover'
               : 'normal';
     const rugs = shown.furniture.filter((f) => catalogItem(f.type).flat);
+    const studioMaterials = [
+        ...new Map(
+            shown.furniture.flatMap((f) => {
+                const swatch = catalogItem(f.type).swatch;
+                return swatch ? [[f.type, swatch] as const] : [];
+            }),
+        ),
+    ];
     const sunLayer = (() => {
         if (!sun.enabled) return null;
         // The light keeps its direction on screen, like the drop shadows, so the two always agree.
@@ -1473,6 +1477,14 @@ export const FloorPlanCanvas = ({
                     ))}
                 </g>
 
+                {/* The materials of Studio pieces in the plan, which they tile as their fill. */}
+                {studioMaterials.length > 0 && (
+                    <defs>
+                        {studioMaterials.map(([type, swatch]) => (
+                            <MaterialPattern key={type} id={materialId(type)} swatch={swatch} />
+                        ))}
+                    </defs>
+                )}
                 {/* Area colours, on the floor under everything; muted in dark mode. */}
                 {marker.enabled && (
                     <defs>

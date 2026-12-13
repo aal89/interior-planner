@@ -5,6 +5,7 @@ import { cronRouter } from './routers/cron';
 import { projectsRouter } from './routers/projects';
 import { publicRouter } from './routers/public';
 import { settingsRouter } from './routers/settings';
+import { studioRouter } from './routers/studio';
 import { telemetryRouter } from './routers/telemetry';
 
 const notFoundRouter = Router();
@@ -17,6 +18,7 @@ export const routes = [
     cronRouter,
     settingsRouter,
     projectsRouter,
+    studioRouter,
     publicRouter,
     telemetryRouter,
     notFoundRouter,

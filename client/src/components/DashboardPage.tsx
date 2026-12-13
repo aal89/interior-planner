@@ -1,4 +1,10 @@
-import { DashboardSquare01Icon, Logout01Icon, Settings01Icon, UserShield01Icon } from '@hugeicons/core-free-icons';
+import {
+    DashboardSquare01Icon,
+    Logout01Icon,
+    PaintBrush01Icon,
+    Settings01Icon,
+    UserShield01Icon,
+} from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -26,16 +32,18 @@ import { useLanguage } from '@/context/LanguageContext';
 
 // To add a dashboard page: add an id here, an icon and a path below, a label in NAV_ITEMS, and a
 // child <Route> under /dashboard in App.tsx (plus the route pattern in lib/telemetry.ts).
-type NavId = 'dashboard' | 'settings' | 'admin';
+type NavId = 'dashboard' | 'studio' | 'settings' | 'admin';
 
 const NAV_ICONS: Record<NavId, typeof DashboardSquare01Icon> = {
     dashboard: DashboardSquare01Icon,
+    studio: PaintBrush01Icon,
     settings: Settings01Icon,
     admin: UserShield01Icon,
 };
 
 const NAV_PATHS: Record<NavId, string> = {
     dashboard: '/dashboard',
+    studio: '/dashboard/studio',
     settings: '/dashboard/settings',
     admin: '/dashboard/admin',
 };
@@ -76,6 +84,7 @@ export function DashboardPage({ actions }: DashboardPageProps) {
     const { pathname } = useLocation();
     const NAV_ITEMS: { id: NavId; label: string }[] = [
         { id: 'dashboard', label: t.dashboardPage.navDashboard },
+        { id: 'studio', label: t.dashboardPage.navStudio },
         { id: 'settings', label: t.dashboardPage.navSettings },
         ...(user?.role === 'admin' ? [{ id: 'admin' as NavId, label: t.dashboardPage.navAdmin }] : []),
     ];

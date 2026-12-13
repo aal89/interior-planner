@@ -74,6 +74,14 @@ export type CatalogItem = {
     againstWall: boolean;
     /** Lies flat on the floor (rugs): drawn under everything else and picked last. */
     flat?: boolean;
+    /** Studio pieces only: their own name (catalogue names live in the translations)… */
+    name?: string;
+    /** …their main colour, the fill when there is no swatch… */
+    color?: string;
+    /** …and a square of their material (a data: URL), tiled as their fill. */
+    swatch?: string;
+    /** …and whether their maker took them out of the library (plans that use them still draw them). */
+    retired?: boolean;
 };
 
 const item = (
@@ -191,9 +199,23 @@ export const CATALOG: CatalogItem[] = [
 
 const BY_TYPE = new Map(CATALOG.map((c) => [c.type, c]));
 
+/** Furniture people made in the Studio is placed as the type `studio:<id>`. */
+export const STUDIO_TYPE_PREFIX = 'studio:';
+export const isStudioType = (type: string) => type.startsWith(STUDIO_TYPE_PREFIX);
+
+/** Studio pieces, loaded from the server before the editor opens (see use-studio-furniture). */
+let studio = new Map<string, CatalogItem>();
+export const setStudioCatalog = (items: CatalogItem[]) => {
+    studio = new Map(items.map((c) => [c.type, c]));
+};
+
+/** Studio pieces the library offers. */
+export const studioCatalog = () => [...studio.values()].filter((c) => !c.retired);
+
 /** The catalogue entry for a type; unknown types (from a newer version, say) get a plain box. */
 export const catalogItem = (type: string): CatalogItem =>
-    BY_TYPE.get(type) ?? { type, category: 'decor', shape: 'cabinet', width: 60, depth: 60, againstWall: false };
+    BY_TYPE.get(type) ??
+    studio.get(type) ?? { type, category: 'decor', shape: 'cabinet', width: 60, depth: 60, againstWall: false };
 
 /** How far (cm) an item's back may be from a wall face and still be pulled against it. */
 const WALL_REACH = 25;

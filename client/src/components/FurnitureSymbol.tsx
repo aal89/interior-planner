@@ -1,4 +1,7 @@
-import { canBeBuiltIn, type FurnitureShape } from '@/lib/furniture';
+import { useId } from 'react';
+
+import { canBeBuiltIn, type CatalogItem, type FurnitureShape } from '@/lib/furniture';
+import { SWATCH_TILE_CM } from '@/lib/studio';
 
 // Top-down symbols, drawn in the item's own frame: centimetres, centred on the origin, back at −y.
 // Outlines take the stroke colour of the surrounding group; `body` parts are filled so furniture
@@ -698,8 +701,67 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, de
     }
 };
 
-/** A small picture of an item for the library, fitted into a square. */
-export const FurnitureThumbnail = ({ shape, width, depth, className }: Props & { className?: string }) => {
+/**
+ * A Studio piece's material: its swatch tiled across the item, in the item's own frame (cm), so
+ * the texture turns and scales with it. Fill with `materialFill(id)`.
+ */
+export const MaterialPattern = ({ id, swatch }: { id: string; swatch: string }) => {
+    // Four copies, mirrored across each other, so the edges of neighbouring tiles always match
+    // and the texture shows no seams.
+    const s = SWATCH_TILE_CM;
+    return (
+        <pattern id={id} patternUnits="userSpaceOnUse" width={s * 2} height={s * 2}>
+            {[
+                [1, 1],
+                [-1, 1],
+                [1, -1],
+                [-1, -1],
+            ].map(([sx, sy]) => (
+                <image
+                    key={`${sx}${sy}`}
+                    href={swatch}
+                    width={s}
+                    height={s}
+                    preserveAspectRatio="none"
+                    transform={`translate(${s} ${s}) scale(${sx} ${sy}) translate(${-s} ${-s})`}
+                />
+            ))}
+        </pattern>
+    );
+};
+
+/** A pattern id from any text: only letters, digits, - and _. */
+export const patternId = (text: string) => text.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+/**
+ * The style that paints an item's body: its own paint first, else a Studio piece's material (the
+ * pattern `patternRef` names, which must be in the same SVG), else a Studio piece's colour.
+ */
+export const furnitureFill = (
+    paint: string | undefined,
+    entry: Pick<CatalogItem, 'swatch' | 'color'>,
+    patternRef: string,
+    shade: (color: string) => string,
+): React.CSSProperties | undefined => {
+    const color = paint ?? (entry.swatch ? undefined : entry.color);
+    if (color) return { '--furniture-fill': color, '--furniture-fill-dark': shade(color) } as React.CSSProperties;
+    if (entry.swatch) {
+        const url = `url(#${patternRef})`;
+        return { '--furniture-fill': url, '--furniture-fill-dark': url } as React.CSSProperties;
+    }
+    return undefined;
+};
+
+/** A small picture of an item for the library, fitted into a square; Studio pieces in their material. */
+export const FurnitureThumbnail = ({
+    shape,
+    width,
+    depth,
+    swatch,
+    color,
+    className,
+}: Props & Pick<CatalogItem, 'swatch' | 'color'> & { className?: string }) => {
+    const id = patternId(`thumb${useId()}`);
     // The library shows items with their details: it is where you choose them.
     const pad = Math.max(width, depth) * 0.08;
     return (
@@ -708,7 +770,16 @@ export const FurnitureThumbnail = ({ shape, width, depth, className }: Props & {
             className={className}
             aria-hidden="true"
         >
-            <g className="stroke-foreground/70 [&_*]:[vector-effect:non-scaling-stroke]" strokeWidth={1}>
+            {swatch && (
+                <defs>
+                    <MaterialPattern id={id} swatch={swatch} />
+                </defs>
+            )}
+            <g
+                className="stroke-foreground/70 [&_*]:[vector-effect:non-scaling-stroke]"
+                strokeWidth={1}
+                style={furnitureFill(undefined, { swatch, color }, id, (c) => c)}
+            >
                 <FurnitureSymbol shape={shape} width={width} depth={depth} detail />
             </g>
         </svg>

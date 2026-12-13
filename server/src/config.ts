@@ -42,6 +42,11 @@ let config: {
     encryption: {
         key: string;
     };
+    // Claude API key for the Studio's photo analysis. When empty the SDK looks for credentials of its
+    // own (an `ant auth login` profile); with none, the Studio asks people to fill in pieces themselves.
+    anthropic: {
+        apiKey: string;
+    };
 };
 
 const isDeploymentEnv = (value: string | undefined): value is 'local' | 'test' | 'prod' =>
@@ -108,6 +113,9 @@ export default {
             },
             encryption: {
                 key: process.env.ENCRYPTION_KEY ?? '',
+            },
+            anthropic: {
+                apiKey: process.env.ANTHROPIC_API_KEY ?? '',
             },
         };
     },

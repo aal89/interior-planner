@@ -31,6 +31,7 @@ const ROUTE_PATTERNS = [
     '/verified/fail',
     '/dashboard',
     '/dashboard/projects/:id',
+    '/dashboard/studio',
     '/dashboard/settings',
     '/dashboard/admin',
     '/plans/:id',

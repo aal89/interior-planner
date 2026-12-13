@@ -9,12 +9,19 @@ import { Input } from '@/components/ui/input';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
 import type { en } from '@/i18n/translations';
-import { CATALOG, type CatalogItem, FURNITURE_CATEGORIES, type FurnitureCategory } from '@/lib/furniture';
+import {
+    CATALOG,
+    type CatalogItem,
+    catalogItem,
+    FURNITURE_CATEGORIES,
+    type FurnitureCategory,
+    studioCatalog,
+} from '@/lib/furniture';
 import { cn } from '@/lib/utils';
 
-/** The item's name in the current language; unknown types show their id. */
+/** The item's name in the current language (Studio pieces have their own); unknown types show their id. */
 export const furnitureName = (t: typeof en, type: string) =>
-    (t.furniture.items as Record<string, string>)[type] ?? type;
+    catalogItem(type).name ?? (t.furniture.items as Record<string, string>)[type] ?? type;
 
 /** Searchable, categorised catalogue: click an item to place it, or drag it onto the plan. */
 export const FurnitureLibrary = ({
@@ -33,18 +40,31 @@ export const FurnitureLibrary = ({
 }) => {
     const { t } = useLanguage();
     const [query, setQuery] = useState('');
-    const [category, setCategory] = useState<FurnitureCategory | null>(null);
+    /** A category, or `studio` for the pieces people made in the Studio, or null for everything. */
+    const [category, setCategory] = useState<FurnitureCategory | 'studio' | null>(null);
 
     const q = query.trim().toLowerCase();
-    const matches = CATALOG.filter(
-        (c) =>
-            (!category || c.category === category) &&
-            (!q || furnitureName(t, c.type).toLowerCase().includes(q) || c.type.toLowerCase().includes(q)),
-    );
-    const groups = FURNITURE_CATEGORIES.map((cat) => ({
-        cat,
-        items: matches.filter((c) => c.category === cat),
-    })).filter((g) => g.items.length > 0);
+    const studio = studioCatalog();
+    const found = (c: CatalogItem) =>
+        !q || furnitureName(t, c.type).toLowerCase().includes(q) || c.type.toLowerCase().includes(q);
+    // Studio pieces get their own group on top; picking a category shows them in it with the rest.
+    const groups = [
+        ...(category === null || category === 'studio'
+            ? [{ key: 'studio', label: t.furniture.studio, items: studio.filter(found) }]
+            : []),
+        ...(category === 'studio' ? [] : FURNITURE_CATEGORIES)
+            .filter((cat) => category === null || category === cat)
+            .map((cat) => ({
+                key: cat,
+                label: t.furniture.categories[cat],
+                items: [...(category === cat ? studio : []), ...CATALOG].filter((c) => c.category === cat && found(c)),
+            })),
+    ].filter((g) => g.items.length > 0);
+    const filters: (FurnitureCategory | 'studio' | null)[] = [
+        null,
+        ...(studio.length > 0 ? ['studio' as const] : []),
+        ...FURNITURE_CATEGORIES,
+    ];
 
     const tile = (c: CatalogItem) => (
         <button
@@ -64,7 +84,14 @@ export const FurnitureLibrary = ({
                 active === c.type && 'border-[#2dd4bf] bg-[#2dd4bf]/10',
             )}
         >
-            <FurnitureThumbnail shape={c.shape} width={c.width} depth={c.depth} className="h-14 w-full" />
+            <FurnitureThumbnail
+                shape={c.shape}
+                width={c.width}
+                depth={c.depth}
+                swatch={c.swatch}
+                color={c.color}
+                className="h-14 w-full"
+            />
             <span className="line-clamp-2 text-xs leading-tight text-foreground">{furnitureName(t, c.type)}</span>
             <span className="text-[11px] text-muted-foreground tabular-nums">
                 {c.width} × {c.depth}
@@ -99,7 +126,7 @@ export const FurnitureLibrary = ({
                 />
             </div>
             <div className="flex flex-wrap gap-1 px-3 py-2" role="group" aria-label={t.furniture.categoriesLabel}>
-                {[null, ...FURNITURE_CATEGORIES].map((cat) => (
+                {filters.map((cat) => (
                     <Toggle
                         key={cat ?? 'all'}
                         size="sm"
@@ -108,7 +135,7 @@ export const FurnitureLibrary = ({
                         onPressedChange={() => setCategory(cat)}
                         className="h-7 px-2.5 text-xs aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
                     >
-                        {cat ? t.furniture.categories[cat] : t.furniture.all}
+                        {cat === 'studio' ? t.furniture.studio : cat ? t.furniture.categories[cat] : t.furniture.all}
                     </Toggle>
                 ))}
             </div>
@@ -117,12 +144,8 @@ export const FurnitureLibrary = ({
                     <p className="py-6 text-center text-sm text-muted-foreground">{t.furniture.noResults}</p>
                 )}
                 {groups.map((g) => (
-                    <section key={g.cat} className="mb-3">
-                        {!category && (
-                            <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">
-                                {t.furniture.categories[g.cat]}
-                            </h3>
-                        )}
+                    <section key={g.key} className="mb-3">
+                        {!category && <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">{g.label}</h3>}
                         <div className="grid grid-cols-2 gap-1.5">{g.items.map(tile)}</div>
                     </section>
                 ))}

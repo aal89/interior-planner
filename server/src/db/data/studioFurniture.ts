@@ -14,7 +14,11 @@ export type StudioFurnitureFields = {
     color: string | null;
     against_wall: boolean;
     material: string;
+    /** A material sample cut from a photo (pieces made before the Studio moved to AI assistants). */
     swatch: string | null;
+    /** A finish drawn in its colour (shared/materials.ts), or null. */
+    finish: string | null;
+    accent_color: string | null;
 };
 
 /** A piece as the library lists it: everything but the full photo. */
@@ -31,7 +35,7 @@ export type StudioFurniture = StudioFurnitureFields & {
 type Row = Omit<StudioFurniture, 'against_wall' | 'deleted'> & { against_wall: number; deleted_at: number | null };
 
 const COLUMNS = `f.id, f.user_id, u.name AS creator_name, f.name, f.category, f.shape, f.width, f.depth, f.color,
-    f.against_wall, f.material, f.swatch, f.thumbnail, f.created_at, f.deleted_at`;
+    f.against_wall, f.material, f.swatch, f.finish, f.accent_color, f.thumbnail, f.created_at, f.deleted_at`;
 
 const toPiece = ({ against_wall, deleted_at, ...row }: Row): StudioFurniture => ({
     ...row,
@@ -65,8 +69,8 @@ export const createStudioFurniture = (
     getDb()
         .prepare(
             `INSERT INTO studio_furniture (id, user_id, name, category, shape, width, depth, color, against_wall,
-                material, swatch, thumbnail, photo, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                material, swatch, finish, accent_color, thumbnail, photo, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
             id,
@@ -80,6 +84,8 @@ export const createStudioFurniture = (
             fields.against_wall ? 1 : 0,
             fields.material,
             fields.swatch,
+            fields.finish,
+            fields.accent_color,
             fields.thumbnail,
             fields.photo,
             nowSec(),
@@ -91,7 +97,7 @@ export const updateStudioFurniture = (id: string, fields: StudioFurnitureFields)
     getDb()
         .prepare(
             `UPDATE studio_furniture SET name = ?, category = ?, shape = ?, width = ?, depth = ?, color = ?,
-                against_wall = ?, material = ?, swatch = ? WHERE id = ?`,
+                against_wall = ?, material = ?, swatch = ?, finish = ?, accent_color = ? WHERE id = ?`,
         )
         .run(
             fields.name,
@@ -103,6 +109,8 @@ export const updateStudioFurniture = (id: string, fields: StudioFurnitureFields)
             fields.against_wall ? 1 : 0,
             fields.material,
             fields.swatch,
+            fields.finish,
+            fields.accent_color,
             id,
         );
 };
@@ -114,12 +122,18 @@ export const removeStudioFurniture = (id: string): void => {
 
 type CatalogRow = Omit<StudioFurnitureFields, 'against_wall'> & {
     id: string;
+    user_id: string | null;
     against_wall: number;
     deleted_at: number | null;
     creator_name: string | null;
 };
 
-export type StudioCatalogEntry = StudioFurnitureFields & { id: string; deleted: boolean; creator_name: string | null };
+export type StudioCatalogEntry = StudioFurnitureFields & {
+    id: string;
+    user_id: string | null;
+    deleted: boolean;
+    creator_name: string | null;
+};
 
 /** Every piece without its images: what the server needs to place and describe furniture. */
 export const listStudioCatalog = (): StudioCatalogEntry[] =>
@@ -127,7 +141,7 @@ export const listStudioCatalog = (): StudioCatalogEntry[] =>
         getDb()
             .prepare(
                 `SELECT f.id, f.name, f.category, f.shape, f.width, f.depth, f.color, f.against_wall, f.material,
-                    NULL AS swatch, f.deleted_at, u.name AS creator_name
+                    NULL AS swatch, f.finish, f.accent_color, f.user_id, f.deleted_at, u.name AS creator_name
                  FROM studio_furniture f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.created_at DESC`,
             )
             .all() as CatalogRow[]

@@ -1,11 +1,19 @@
-import { ImageUpload01Icon, MoreVerticalIcon, SparklesIcon } from '@hugeicons/core-free-icons';
+import {
+    AiChat02Icon,
+    CheckmarkCircle02Icon,
+    InformationCircleIcon,
+    MoreVerticalIcon,
+    Plug01Icon,
+    SparklesIcon,
+} from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { FurnitureThumbnail } from '@/components/FurnitureSymbol';
 import { ConfirmDeleteDialog } from '@/components/ProjectDialogs';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -16,26 +24,18 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
 import { FURNITURE_CATEGORIES, type FurnitureCategory, type FurnitureShape } from '@shared/furniture';
 import { http } from '@/lib/http';
-import {
-    cutSwatch,
-    DEFAULT_SWATCH,
-    preparePhoto,
-    type StudioPiece,
-    type StudioSuggestion,
-    type SwatchBox,
-} from '@/lib/studio';
+import { pieceSwatch, type StudioPiece } from '@/lib/studio';
+import { FINISHES, type Finish } from '@shared/materials';
 import { cn } from '@/lib/utils';
 
-/** What the form edits: a new piece from a photo, or one already in the library. */
+/** What the form edits: a piece already in the library. */
 type Draft = {
-    /** Set when editing a piece in the library. */
-    id?: string;
+    id: string;
     name: string;
     category: FurnitureCategory;
     shape: FurnitureShape;
@@ -44,26 +44,20 @@ type Draft = {
     color: string;
     againstWall: boolean;
     material: string;
-    /** The material sample tiled as its fill, or null to draw it in its colour. */
-    swatch: string | null;
+    /** How its body is filled: a finish, its photo sample, or its plain colour. */
+    look: Finish | 'photo' | 'plain';
+    accentColor: string | null;
+    /** The sample cut from its photo, for pieces made before the Studio moved to AI assistants. */
+    photoSwatch: string | null;
 };
 
-/** A new piece's photo, its thumbnail, and where its material sample is cut from. */
-type Photo = { photo: string; thumbnail: string; box: SwatchBox; aspect: number };
+/** An AI assistant connected to the account (Settings › AI assistants). */
+type Connection = { client_id: string; name: string };
 
-type Status = 'analysing' | 'analysed' | 'manual' | 'not-furniture';
+const DEFAULT_COLOR = '#c8b8a4';
 
-const BLANK: Draft = {
-    name: '',
-    category: 'living',
-    shape: 'cabinet',
-    width: '80',
-    depth: '50',
-    color: '#c8b8a4',
-    againstWall: false,
-    material: '',
-    swatch: null,
-};
+/** How often the library is fetched again, so pieces an assistant makes show up on their own. */
+const REFRESH_MS = 10_000;
 
 const toDraft = (p: StudioPiece): Draft => ({
     id: p.id,
@@ -72,10 +66,19 @@ const toDraft = (p: StudioPiece): Draft => ({
     shape: p.shape,
     width: String(p.width),
     depth: String(p.depth),
-    color: p.color ?? BLANK.color,
+    color: p.color ?? DEFAULT_COLOR,
     againstWall: p.against_wall,
     material: p.material,
-    swatch: p.swatch,
+    look: p.finish ?? (p.swatch ? 'photo' : 'plain'),
+    accentColor: p.accent_color,
+    photoSwatch: p.swatch,
+});
+
+/** The draft as the server stores it: which of finish and photo sample it is drawn with. */
+const lookFields = (d: Draft) => ({
+    finish: d.look === 'photo' || d.look === 'plain' ? null : d.look,
+    accent_color: d.look === 'photo' || d.look === 'plain' ? null : d.accentColor,
+    swatch: d.look === 'photo' ? d.photoSwatch : null,
 });
 
 /** A size in cm as typed, or null when it is not one the server accepts. */
@@ -121,95 +124,46 @@ const SHAPES: FurnitureShape[] = [
     'piano',
 ];
 
-/** Furniture made from photos, shared by everyone: make a new piece, browse and edit the library. */
+/**
+ * The shared furniture library. New pieces come from the user's own AI assistant (the MCP tool
+ * create_furniture), so the page explains how to connect one, and picks up new pieces as they arrive.
+ */
 export const Studio = () => {
     const { t } = useLanguage();
     const [pieces, setPieces] = useState<StudioPiece[] | null>(null);
+    const [connections, setConnections] = useState<Connection[] | null>(null);
     const [onlyMine, setOnlyMine] = useState(false);
     const [draft, setDraft] = useState<Draft | null>(null);
-    const [photo, setPhoto] = useState<Photo | null>(null);
-    const [status, setStatus] = useState<Status>('manual');
     const [removing, setRemoving] = useState<StudioPiece | null>(null);
-    const [dragOver, setDragOver] = useState(false);
-    const fileInput = useRef<HTMLInputElement>(null);
-    // Each upload gets a number, so an analysis that comes back after a newer upload is ignored.
-    const upload = useRef(0);
 
-    useEffect(() => {
-        http.get<StudioPiece[]>('/api/studio/furniture').then((res) => {
+    const load = useCallback(
+        async (quiet: boolean) => {
+            const res = await http.get<StudioPiece[]>('/api/studio/furniture');
             if (res.ok) setPieces(res.data);
-            else {
+            else if (!quiet) {
                 setPieces([]);
                 toast.error(res.data.message ?? t.studio.loadError);
             }
-        });
-    }, [t]);
+        },
+        [t],
+    );
 
-    const close = () => {
-        upload.current++;
-        setDraft(null);
-        setPhoto(null);
-    };
-
-    const startFromFile = async (file: File) => {
-        const n = ++upload.current;
-        let prepared: { photo: string; thumbnail: string };
-        try {
-            prepared = await preparePhoto(file);
-        } catch {
-            toast.error(t.studio.unreadable);
-            return;
-        }
-        const aspect = await new Promise<number>((resolve) => {
-            const img = new Image();
-            img.onload = () => resolve(img.naturalWidth / img.naturalHeight || 1);
-            img.onerror = () => resolve(1);
-            img.src = prepared.thumbnail;
-        });
-        if (n !== upload.current) return;
-        setPhoto({ ...prepared, box: DEFAULT_SWATCH, aspect });
-        setDraft({ ...BLANK });
-        setStatus('analysing');
-
-        const res = await http.post<StudioSuggestion>('/api/studio/analyze', { image: prepared.photo });
-        if (n !== upload.current) return;
-        const box = res.ok ? res.data.swatch : DEFAULT_SWATCH;
-        const swatch = await cutSwatch(prepared.photo, box).catch(() => null);
-        if (n !== upload.current) return;
-        setPhoto({ ...prepared, box, aspect });
-        if (res.ok) {
-            const s = res.data;
-            setDraft({
-                name: s.name,
-                category: s.category,
-                shape: s.shape,
-                width: String(s.width),
-                depth: String(s.depth),
-                color: s.color,
-                againstWall: s.against_wall,
-                material: s.material,
-                swatch,
-            });
-            setStatus('analysed');
-        } else {
-            setDraft((d) => d && { ...d, swatch });
-            setStatus((res.data as { reason?: string }).reason === 'not-furniture' ? 'not-furniture' : 'manual');
-        }
-    };
-
-    const pickSwatch = async (box: SwatchBox) => {
-        if (!photo) return;
-        setPhoto({ ...photo, box });
-        const swatch = await cutSwatch(photo.photo, box).catch(() => null);
-        setDraft((d) => d && { ...d, swatch });
-    };
+    useEffect(() => {
+        void load(false);
+        http.get<Connection[]>('/api/oauth/connections').then((res) => setConnections(res.ok ? res.data : []));
+        // Pieces made in a chat arrive while the page is open: look again now and then, and on return.
+        const again = () => document.visibilityState === 'visible' && void load(true);
+        const timer = window.setInterval(again, REFRESH_MS);
+        document.addEventListener('visibilitychange', again);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', again);
+        };
+    }, [load]);
 
     const saved = (piece: StudioPiece) => {
-        setPieces((list) => {
-            const rest = (list ?? []).filter((p) => p.id !== piece.id);
-            return draft?.id ? (list ?? []).map((p) => (p.id === piece.id ? piece : p)) : [piece, ...rest];
-        });
-        close();
+        setPieces((list) => (list ?? []).map((p) => (p.id === piece.id ? piece : p)));
+        setDraft(null);
     };
 
     const remove = async (piece: StudioPiece) => {
@@ -222,67 +176,22 @@ export const Studio = () => {
 
     return (
         <div className="mx-auto max-w-6xl">
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-                <div className="max-w-2xl">
-                    <h1 className="text-xl font-semibold text-foreground">{t.studio.title}</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">{t.studio.subtitle}</p>
-                </div>
-                {draft === null && (
-                    <Button onClick={() => fileInput.current?.click()}>
-                        <HugeiconsIcon icon={ImageUpload01Icon} />
-                        {t.studio.upload}
-                    </Button>
-                )}
-                <input
-                    ref={fileInput}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (file) startFromFile(file);
-                    }}
-                />
+            <div className="mb-6 max-w-2xl">
+                <h1 className="text-xl font-semibold text-foreground">{t.studio.title}</h1>
+                <p className="mt-1 text-sm text-muted-foreground">{t.studio.subtitle}</p>
             </div>
 
-            {draft ? (
-                <Composer
-                    draft={draft}
-                    setDraft={setDraft}
-                    photo={photo}
-                    status={draft.id ? null : status}
-                    onPickSwatch={pickSwatch}
-                    onCancel={close}
-                    onSaved={saved}
-                />
+            {connections === null ? (
+                <Skeleton className="mb-6 h-20 rounded-2xl" />
+            ) : connections.length === 0 ? (
+                <ConnectBanner />
             ) : (
-                <button
-                    type="button"
-                    onClick={() => fileInput.current?.click()}
-                    onDragOver={(e) => {
-                        e.preventDefault();
-                        setDragOver(true);
-                    }}
-                    onDragLeave={() => setDragOver(false)}
-                    onDrop={(e) => {
-                        e.preventDefault();
-                        setDragOver(false);
-                        const file = e.dataTransfer.files[0];
-                        if (file) startFromFile(file);
-                    }}
-                    className={cn(
-                        'mb-8 flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-border px-6 py-10 text-center transition-colors hover:border-[#2dd4bf]/60 hover:bg-[#2dd4bf]/5',
-                        dragOver && 'border-[#2dd4bf] bg-[#2dd4bf]/10',
-                    )}
-                >
-                    <div className="flex size-11 items-center justify-center rounded-xl bg-[#2dd4bf]/12 text-[#0d9488] dark:text-[#2dd4bf]">
-                        <HugeiconsIcon icon={ImageUpload01Icon} size={22} />
-                    </div>
-                    <span className="font-medium text-foreground">{t.studio.dropHere}</span>
-                    <span className="max-w-md text-sm text-muted-foreground">{t.studio.uploadHint}</span>
-                </button>
+                <ConnectedNote names={connections.map((c) => c.name)} />
             )}
+
+            <HowItWorks />
+
+            {draft && <Composer draft={draft} setDraft={setDraft} onCancel={() => setDraft(null)} onSaved={saved} />}
 
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-foreground">{t.studio.library}</h2>
@@ -325,12 +234,7 @@ export const Studio = () => {
                         <PieceCard
                             key={piece.id}
                             piece={piece}
-                            onEdit={() => {
-                                upload.current++;
-                                setPhoto(null);
-                                setDraft(toDraft(piece));
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
+                            onEdit={() => setDraft(toDraft(piece))}
                             onRemove={() => setRemoving(piece)}
                         />
                     ))}
@@ -348,6 +252,96 @@ export const Studio = () => {
     );
 };
 
+/** No assistant connected yet: nothing can be made until one is. */
+const ConnectBanner = () => {
+    const { t } = useLanguage();
+    return (
+        <div
+            role="status"
+            className="mb-6 flex flex-col gap-3 rounded-2xl border border-sky-300/70 bg-sky-50 p-4 sm:flex-row sm:items-center dark:border-sky-500/40 dark:bg-sky-500/10"
+        >
+            <HugeiconsIcon icon={InformationCircleIcon} size={22} className="shrink-0 text-sky-600 dark:text-sky-400" />
+            <div className="min-w-0 flex-1">
+                <p className="font-medium text-foreground">{t.studio.connectTitle}</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">{t.studio.connectBody}</p>
+            </div>
+            <Link
+                to="/dashboard/settings"
+                className={buttonVariants({ className: 'shrink-0 self-start sm:self-center' })}
+            >
+                <HugeiconsIcon icon={Plug01Icon} />
+                {t.studio.connectAction}
+            </Link>
+        </div>
+    );
+};
+
+/** An assistant is connected: say which, and that it is ready. */
+const ConnectedNote = ({ names }: { names: string[] }) => {
+    const { t } = useLanguage();
+    return (
+        <div className="mb-6 flex items-center gap-3 rounded-2xl border border-[#2dd4bf]/50 bg-[#2dd4bf]/8 px-4 py-3">
+            <HugeiconsIcon
+                icon={CheckmarkCircle02Icon}
+                size={20}
+                className="shrink-0 text-[#0d9488] dark:text-[#2dd4bf]"
+            />
+            <p className="text-sm text-foreground">
+                {t.studio.connectedAs.replace('{names}', [...new Set(names)].join(', '))}
+            </p>
+        </div>
+    );
+};
+
+/** The three steps from a connected assistant to a piece in the library. */
+const HowItWorks = () => {
+    const { t } = useLanguage();
+    const [copied, setCopied] = useState(false);
+    const steps = [
+        { icon: Plug01Icon, title: t.studio.step1Title, body: t.studio.step1Body },
+        { icon: AiChat02Icon, title: t.studio.step2Title, body: t.studio.step2Body },
+        { icon: SparklesIcon, title: t.studio.step3Title, body: t.studio.step3Body },
+    ];
+    return (
+        <section className="mb-8">
+            <h2 className="mb-3 text-base font-semibold text-foreground">{t.studio.howTitle}</h2>
+            <ol className="grid gap-4 md:grid-cols-3">
+                {steps.map((step, i) => (
+                    <li key={step.title} className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4">
+                        <div className="flex items-center gap-3">
+                            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#2dd4bf]/12 text-[#0d9488] dark:text-[#2dd4bf]">
+                                <HugeiconsIcon icon={step.icon} size={18} />
+                            </div>
+                            <p className="font-medium text-foreground">
+                                <span className="mr-1.5 text-muted-foreground tabular-nums">{i + 1}.</span>
+                                {step.title}
+                            </p>
+                        </div>
+                        <p className="text-sm text-muted-foreground">{step.body}</p>
+                        {i === 1 && (
+                            <div className="mt-auto flex items-start gap-2 rounded-lg bg-muted p-2.5">
+                                <p className="flex-1 text-xs text-foreground italic">“{t.studio.examplePrompt}”</p>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="-my-1 h-6 shrink-0 px-2 text-xs"
+                                    onClick={() => {
+                                        void navigator.clipboard.writeText(t.studio.examplePrompt);
+                                        setCopied(true);
+                                        setTimeout(() => setCopied(false), 1500);
+                                    }}
+                                >
+                                    {copied ? t.studio.copied : t.studio.copy}
+                                </Button>
+                            </div>
+                        )}
+                    </li>
+                ))}
+            </ol>
+        </section>
+    );
+};
+
 /** One piece in the library: its photo, how it looks on the plan, and who made it. */
 const PieceCard = ({ piece, onEdit, onRemove }: { piece: StudioPiece; onEdit: () => void; onRemove: () => void }) => {
     const { t } = useLanguage();
@@ -362,7 +356,7 @@ const PieceCard = ({ piece, onEdit, onRemove }: { piece: StudioPiece; onEdit: ()
                         shape={piece.shape}
                         width={piece.width}
                         depth={piece.depth}
-                        swatch={piece.swatch ?? undefined}
+                        swatch={pieceSwatch(piece)}
                         color={piece.color ?? undefined}
                         className="size-full p-6"
                     />
@@ -377,7 +371,7 @@ const PieceCard = ({ piece, onEdit, onRemove }: { piece: StudioPiece; onEdit: ()
                         shape={piece.shape}
                         width={piece.width}
                         depth={piece.depth}
-                        swatch={piece.swatch ?? undefined}
+                        swatch={pieceSwatch(piece)}
                         color={piece.color ?? undefined}
                         className="size-14"
                     />
@@ -426,32 +420,34 @@ const PieceCard = ({ piece, onEdit, onRemove }: { piece: StudioPiece; onEdit: ()
     );
 };
 
-/** The form for a piece: the photo to pick its material from, its details, and a preview. */
+/** The form to correct a piece in the library: its details, and a preview. */
 const Composer = ({
     draft,
     setDraft,
-    photo,
-    status,
-    onPickSwatch,
     onCancel,
     onSaved,
 }: {
     draft: Draft;
     setDraft: (update: (d: Draft | null) => Draft | null) => void;
-    photo: Photo | null;
-    /** How the details came about, for a new piece; null when editing. */
-    status: Status | null;
-    onPickSwatch: (box: SwatchBox) => void;
     onCancel: () => void;
     onSaved: (piece: StudioPiece) => void;
 }) => {
     const { t } = useLanguage();
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
-    const analysing = status === 'analysing';
     const set = (patch: Partial<Draft>) => setDraft((d) => d && { ...d, ...patch });
     const width = cm(draft.width);
     const depth = cm(draft.depth);
+    // A photo sample is only offered to pieces that have one.
+    const looks: Draft['look'][] = [...(draft.photoSwatch ? (['photo'] as const) : []), 'plain', ...FINISHES];
+    const lookLabel = (l: Draft['look']) =>
+        l === 'photo' ? t.studio.photoSample : l === 'plain' ? t.studio.plainColor : t.studio.finishes[l];
+    const section = useRef<HTMLElement>(null);
+
+    // Picked from the library below: bring the form into view.
+    useEffect(() => {
+        section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, [draft.id]);
 
     const save = async () => {
         if (!draft.name.trim() || width === null || depth === null) return;
@@ -466,160 +462,27 @@ const Composer = ({
             color: draft.color,
             against_wall: draft.againstWall,
             material: draft.material.trim(),
-            swatch: draft.swatch,
+            ...lookFields(draft),
         };
-        const res = draft.id
-            ? await http.patch<StudioPiece>(`/api/studio/furniture/${draft.id}`, fields)
-            : await http.post<StudioPiece>('/api/studio/furniture', {
-                  ...fields,
-                  photo: photo?.photo,
-                  thumbnail: photo?.thumbnail,
-              });
+        const res = await http.patch<StudioPiece>(`/api/studio/furniture/${draft.id}`, fields);
         setLoading(false);
         if (res.ok) onSaved(res.data);
         else setError(res.data.message ?? t.studio.saveError);
     };
 
-    const note =
-        status === 'analysing'
-            ? t.studio.analysing
-            : status === 'analysed'
-              ? t.studio.analysed
-              : status === 'not-furniture'
-                ? t.studio.notFurniture
-                : status === 'manual'
-                  ? t.studio.manual
-                  : null;
-
-    // The swatch square on the photo, in percentages of the shown image.
-    const box = photo?.box;
-    const short = photo ? Math.min(1, 1 / photo.aspect) : 1; // the shorter side as a fraction of the width
-    const boxStyle =
-        photo && box
-            ? {
-                  left: `${(box.x - (box.size * short) / 2) * 100}%`,
-                  top: `${(box.y - (box.size * short * photo.aspect) / 2) * 100}%`,
-                  width: `${box.size * short * 100}%`,
-                  height: `${box.size * short * photo.aspect * 100}%`,
-              }
-            : undefined;
-
     return (
-        <section className="mb-8 rounded-2xl border border-border bg-card p-4 md:p-5">
-            <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className="text-base font-semibold text-foreground">
-                    {draft.id ? t.studio.editTitle : t.studio.newTitle}
-                </h2>
-                {note && (
-                    <p
-                        className={cn(
-                            'flex items-center gap-2 text-sm',
-                            status === 'not-furniture' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground',
-                        )}
-                    >
-                        {analysing ? (
-                            <Spinner />
-                        ) : (
-                            status === 'analysed' && <HugeiconsIcon icon={SparklesIcon} size={16} />
-                        )}
-                        {note}
-                    </p>
-                )}
-            </div>
+        <section ref={section} className="mb-8 scroll-mt-4 rounded-2xl border border-border bg-card p-4 md:p-5">
+            <h2 className="mb-4 text-base font-semibold text-foreground">{t.studio.editTitle}</h2>
 
             <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-                {/* The photo: click it to choose where the material sample is cut from. */}
                 <div className="flex flex-col gap-3">
-                    {photo ? (
-                        <>
-                            <div className="flex justify-center rounded-xl bg-muted p-2">
-                                <div className="relative">
-                                    <img
-                                        src={photo.photo}
-                                        alt=""
-                                        className={cn(
-                                            'block max-h-80 max-w-full cursor-crosshair rounded-md',
-                                            analysing && 'animate-pulse',
-                                        )}
-                                        onClick={(e) => {
-                                            if (analysing) return;
-                                            const r = e.currentTarget.getBoundingClientRect();
-                                            onPickSwatch({
-                                                ...photo.box,
-                                                x: (e.clientX - r.left) / r.width,
-                                                y: (e.clientY - r.top) / r.height,
-                                            });
-                                        }}
-                                    />
-                                    {!analysing && draft.swatch && (
-                                        <div
-                                            className="pointer-events-none absolute rounded-sm border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.5)]"
-                                            style={boxStyle}
-                                        />
-                                    )}
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <Switch
-                                    checked={draft.swatch !== null}
-                                    disabled={analysing}
-                                    onCheckedChange={(on) => (on ? onPickSwatch(photo.box) : set({ swatch: null }))}
-                                    aria-label={t.studio.useSwatch}
-                                />
-                                <span className="text-sm text-foreground">{t.studio.useSwatch}</span>
-                                {draft.swatch && (
-                                    <img
-                                        src={draft.swatch}
-                                        alt={t.studio.swatch}
-                                        className="ml-auto size-9 rounded-md border border-border"
-                                    />
-                                )}
-                            </div>
-                            {draft.swatch && !analysing && (
-                                <>
-                                    <p className="text-xs text-muted-foreground">{t.studio.swatchHint}</p>
-                                    <label className="flex items-center gap-3 text-sm text-foreground">
-                                        <span className="shrink-0">{t.studio.swatchSize}</span>
-                                        <input
-                                            type="range"
-                                            min={0.05}
-                                            max={0.5}
-                                            step={0.01}
-                                            value={photo.box.size}
-                                            onChange={(e) =>
-                                                onPickSwatch({ ...photo.box, size: Number(e.target.value) })
-                                            }
-                                            className="w-full accent-[#2dd4bf]"
-                                        />
-                                    </label>
-                                </>
-                            )}
-                        </>
-                    ) : (
-                        // Editing: the photo stays as it is; the material can only be switched off.
-                        draft.swatch && (
-                            <div className="flex items-center gap-3">
-                                <Switch
-                                    checked
-                                    onCheckedChange={() => set({ swatch: null })}
-                                    aria-label={t.studio.useSwatch}
-                                />
-                                <span className="text-sm text-foreground">{t.studio.useSwatch}</span>
-                                <img
-                                    src={draft.swatch}
-                                    alt={t.studio.swatch}
-                                    className="ml-auto size-9 rounded-md border border-border"
-                                />
-                            </div>
-                        )
-                    )}
                     <div className="rounded-xl border border-border p-3">
                         <p className="mb-1 text-xs font-medium text-muted-foreground">{t.studio.preview}</p>
                         <FurnitureThumbnail
                             shape={draft.shape}
                             width={width ?? 80}
                             depth={depth ?? 50}
-                            swatch={draft.swatch ?? undefined}
+                            swatch={pieceSwatch({ ...lookFields(draft), color: draft.color })}
                             color={draft.color}
                             className="h-40 w-full"
                         />
@@ -636,7 +499,6 @@ const Composer = ({
                     <Field label={t.studio.name} className="sm:col-span-2">
                         <Input
                             value={draft.name}
-                            disabled={analysing}
                             maxLength={80}
                             placeholder={t.studio.namePlaceholder}
                             onChange={(e) => set({ name: e.target.value })}
@@ -645,7 +507,6 @@ const Composer = ({
                     <Field label={t.studio.shape}>
                         <Select
                             value={draft.shape}
-                            disabled={analysing}
                             items={SHAPES.map((s) => ({ value: s, label: t.studio.shapes[s] }))}
                             onValueChange={(v) => v && set({ shape: v as FurnitureShape })}
                         >
@@ -664,7 +525,6 @@ const Composer = ({
                     <Field label={t.studio.category}>
                         <Select
                             value={draft.category}
-                            disabled={analysing}
                             items={FURNITURE_CATEGORIES.map((c) => ({ value: c, label: t.furniture.categories[c] }))}
                             onValueChange={(v) => v && set({ category: v as FurnitureCategory })}
                         >
@@ -686,7 +546,6 @@ const Composer = ({
                             min={10}
                             max={1000}
                             value={draft.width}
-                            disabled={analysing}
                             aria-invalid={width === null}
                             onChange={(e) => set({ width: e.target.value })}
                         />
@@ -697,7 +556,6 @@ const Composer = ({
                             min={10}
                             max={1000}
                             value={draft.depth}
-                            disabled={analysing}
                             aria-invalid={depth === null}
                             onChange={(e) => set({ depth: e.target.value })}
                         />
@@ -705,7 +563,6 @@ const Composer = ({
                     <Field label={t.studio.material}>
                         <Input
                             value={draft.material}
-                            disabled={analysing}
                             maxLength={80}
                             placeholder={t.studio.materialPlaceholder}
                             onChange={(e) => set({ material: e.target.value })}
@@ -716,7 +573,6 @@ const Composer = ({
                             <input
                                 type="color"
                                 value={draft.color}
-                                disabled={analysing}
                                 onChange={(e) => set({ color: e.target.value })}
                                 className="h-9 w-12 cursor-pointer rounded-md border border-input bg-transparent p-1"
                                 aria-label={t.studio.color}
@@ -724,12 +580,51 @@ const Composer = ({
                             <span className="font-mono text-xs text-muted-foreground uppercase">{draft.color}</span>
                         </div>
                     </Field>
+                    <Field label={t.studio.finish}>
+                        <Select
+                            value={draft.look}
+                            items={looks.map((l) => ({ value: l, label: lookLabel(l) }))}
+                            onValueChange={(v) => v && set({ look: v as Draft['look'] })}
+                        >
+                            <SelectTrigger className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {looks.map((l) => (
+                                    <SelectItem key={l} value={l}>
+                                        {lookLabel(l)}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                    {draft.look !== 'photo' && draft.look !== 'plain' && (
+                        <Field label={t.studio.accent}>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="color"
+                                    value={draft.accentColor ?? '#808080'}
+                                    onChange={(e) => set({ accentColor: e.target.value })}
+                                    className="h-9 w-12 cursor-pointer rounded-md border border-input bg-transparent p-1"
+                                    aria-label={t.studio.accent}
+                                />
+                                {draft.accentColor ? (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => set({ accentColor: null })}
+                                    >
+                                        {t.studio.accentAuto}
+                                    </Button>
+                                ) : (
+                                    <span className="text-xs text-muted-foreground">{t.studio.accentIsAuto}</span>
+                                )}
+                            </div>
+                        </Field>
+                    )}
                     <label className="flex items-start gap-3 sm:col-span-2">
-                        <Switch
-                            checked={draft.againstWall}
-                            disabled={analysing}
-                            onCheckedChange={(on) => set({ againstWall: on })}
-                        />
+                        <Switch checked={draft.againstWall} onCheckedChange={(on) => set({ againstWall: on })} />
                         <span>
                             <span className="block text-sm text-foreground">{t.studio.againstWall}</span>
                             <span className="block text-xs text-muted-foreground">{t.studio.againstWallHint}</span>
@@ -743,9 +638,9 @@ const Composer = ({
                         </Button>
                         <Button
                             type="submit"
-                            disabled={analysing || loading || !draft.name.trim() || width === null || depth === null}
+                            disabled={loading || !draft.name.trim() || width === null || depth === null}
                         >
-                            {loading ? t.studio.saving : draft.id ? t.studio.saveChanges : t.studio.save}
+                            {loading ? t.studio.saving : t.studio.saveChanges}
                         </Button>
                     </div>
                 </form>

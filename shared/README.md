@@ -2,7 +2,8 @@
 
 Code that runs in both the browser and the server: the floor plan model and its geometry
 (`floor-plan.ts`), the furniture catalogue and Studio registry (`furniture.ts`), the English and
-Dutch furniture names (`furniture-names.ts`), and room detection (`rooms.ts`).
+Dutch furniture names (`furniture-names.ts`), room detection (`rooms.ts`), and the material finishes
+Studio pieces are drawn with (`materials.ts`).
 
 The editor uses it to draw and edit plans; the MCP server (`server/src/mcp/`) uses the same code to
 read and change plans for AI assistants, so a sofa placed through MCP lands exactly where dragging

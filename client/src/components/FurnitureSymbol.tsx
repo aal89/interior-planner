@@ -2,6 +2,7 @@ import { useId } from 'react';
 
 import { canBeBuiltIn, type CatalogItem, type FurnitureShape } from '@shared/furniture';
 import { SWATCH_TILE_CM } from '@/lib/studio';
+import { isSeamlessSwatch } from '@shared/materials';
 
 // Top-down symbols, drawn in the item's own frame: centimetres, centred on the origin, back at −y.
 // Outlines take the stroke colour of the surrounding group; `body` parts are filled so furniture
@@ -706,9 +707,17 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, de
  * the texture turns and scales with it. Fill with `materialFill(id)`.
  */
 export const MaterialPattern = ({ id, swatch }: { id: string; swatch: string }) => {
-    // Four copies, mirrored across each other, so the edges of neighbouring tiles always match
-    // and the texture shows no seams.
     const s = SWATCH_TILE_CM;
+    // A drawn finish continues across its own edges: it tiles as it is.
+    if (isSeamlessSwatch(swatch)) {
+        return (
+            <pattern id={id} patternUnits="userSpaceOnUse" width={s} height={s}>
+                <image href={swatch} width={s} height={s} preserveAspectRatio="none" />
+            </pattern>
+        );
+    }
+    // A photo sample does not: four copies, mirrored across each other, so the edges of
+    // neighbouring tiles always match and the texture shows no seams.
     return (
         <pattern id={id} patternUnits="userSpaceOnUse" width={s * 2} height={s * 2}>
             {[

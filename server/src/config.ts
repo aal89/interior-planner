@@ -42,11 +42,6 @@ let config: {
     encryption: {
         key: string;
     };
-    // Claude API key for the Studio's photo analysis. When empty the SDK looks for credentials of its
-    // own (an `ant auth login` profile); with none, the Studio asks people to fill in pieces themselves.
-    anthropic: {
-        apiKey: string;
-    };
     mcp: {
         // Origin of the OAuth authorization server and the MCP endpoint (/mcp), and where the consent
         // page lives. PUBLIC_URL in production; locally the Vite dev server, which proxies to this one.
@@ -118,9 +113,6 @@ export default {
             },
             encryption: {
                 key: process.env.ENCRYPTION_KEY ?? '',
-            },
-            anthropic: {
-                apiKey: process.env.ANTHROPIC_API_KEY ?? '',
             },
             mcp: {
                 issuerUrl: (process.env.PUBLIC_URL ?? '').replace(/\/$/, '') || 'http://localhost:5173',

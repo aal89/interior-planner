@@ -1,47 +1,29 @@
 import { ok } from 'node:assert';
 import { Router } from 'express';
 import {
-    createStudioFurniture,
     getStudioFurniture,
     listStudioFurniture,
     removeStudioFurniture,
     type StudioFurnitureFields,
     updateStudioFurniture,
 } from '../db/data/studioFurniture';
-import { log } from '../log';
 import { authMiddleware, type AuthUser } from '../middlewares/auth';
 import { FURNITURE_CATEGORIES, FURNITURE_SHAPES } from '../../../shared/furniture';
-import { suggestFurniture, VisionError } from '../services/furnitureVision';
+import { isFinish } from '../../../shared/materials';
 
 export const studioRouter = Router();
 
 const MAX_NAME = 80;
 const MAX_MATERIAL = 80;
-// Sizes of the base64 data: URLs the client makes (see lib/studio.ts there), with room to spare.
-const MAX_PHOTO_CHARS = 700_000;
-const MAX_THUMBNAIL_CHARS = 80_000;
+// The size of a swatch's base64 data: URL, with room to spare.
 const MAX_SWATCH_CHARS = 60_000;
-
-/** Photo analyses per user per hour: each one is a paid call to Claude. */
-const ANALYSES_PER_HOUR = 30;
-const analyses = new Map<string, number[]>();
-const allowAnalysis = (userId: string) => {
-    const hourAgo = Date.now() - 3_600_000;
-    const recent = (analyses.get(userId) ?? []).filter((t) => t > hourAgo);
-    if (recent.length >= ANALYSES_PER_HOUR) {
-        analyses.set(userId, recent);
-        return false;
-    }
-    analyses.set(userId, [...recent, Date.now()]);
-    return true;
-};
 
 const isJpeg = (v: unknown, max: number): v is string =>
     typeof v === 'string' && v.startsWith('data:image/jpeg;base64,') && v.length <= max;
 
 /** The editable fields of a piece, checked, or a message saying what is wrong. */
 const checkFields = (body: Record<string, unknown>): StudioFurnitureFields | { message: string } => {
-    const { name, category, shape, width, depth, color, against_wall, material, swatch } = body;
+    const { name, category, shape, width, depth, color, against_wall, material, swatch, finish, accent_color } = body;
     if (typeof name !== 'string' || !name.trim()) return { message: 'name is required' };
     if (name.trim().length > MAX_NAME) return { message: `name must be ${MAX_NAME} characters or fewer` };
     if (!(FURNITURE_CATEGORIES as readonly unknown[]).includes(category)) return { message: 'category is not known' };
@@ -62,6 +44,10 @@ const checkFields = (body: Record<string, unknown>): StudioFurnitureFields | { m
         return { message: `material must be ${MAX_MATERIAL} characters or fewer` };
     }
     if (swatch !== null && !isJpeg(swatch, MAX_SWATCH_CHARS)) return { message: 'swatch must be a small JPEG or null' };
+    if (finish != null && !isFinish(finish)) return { message: 'finish is not known' };
+    if (accent_color != null && !(typeof accent_color === 'string' && /^#[0-9a-f]{6}$/i.test(accent_color))) {
+        return { message: 'accent_color must be #rrggbb or null' };
+    }
     return {
         name: name.trim(),
         category: category as string,
@@ -71,7 +57,10 @@ const checkFields = (body: Record<string, unknown>): StudioFurnitureFields | { m
         color: color as string | null,
         against_wall,
         material: material.trim(),
-        swatch: swatch as string | null,
+        // A piece is drawn in a finish or in its photo sample, not both: the finish wins.
+        swatch: finish != null ? null : (swatch as string | null),
+        finish: finish ?? null,
+        accent_color: finish != null && typeof accent_color === 'string' ? accent_color.toLowerCase() : null,
     };
 };
 
@@ -89,49 +78,7 @@ studioRouter.get('/studio/furniture', authMiddleware, (_req, res) => {
     return res.json({ ok: true, data });
 });
 
-// POST /api/studio/analyze: Claude reads a photo and suggests a name, shape, size, colour and the
-// patch that shows its material. The client lets the user correct it all before saving.
-studioRouter.post('/studio/analyze', authMiddleware, async (req, res, next) => {
-    const user = res.locals.user as AuthUser;
-    const { image } = req.body ?? {};
-    if (!isJpeg(image, MAX_PHOTO_CHARS)) return res.status(400).json({ ok: false, message: 'image must be a JPEG' });
-    if (!allowAnalysis(user.sub)) {
-        return res.status(429).json({ ok: false, message: 'Too many photos this hour. Try again later.' });
-    }
-    const language = String(req.headers['accept-language'] ?? '').startsWith('nl') ? 'nl' : 'en';
-    try {
-        const suggestion = await suggestFurniture(image.slice('data:image/jpeg;base64,'.length), language);
-        return res.json({ ok: true, data: suggestion });
-    } catch (err) {
-        if (!(err instanceof VisionError)) return next(err);
-        log().warn({ err: err.message, reason: err.reason }, 'Furniture photo analysis gave no suggestion');
-        const [status, message] = {
-            unavailable: [503, 'Photo analysis is not available right now'],
-            busy: [429, 'Photo analysis is busy. Try again in a minute.'],
-            failed: [502, 'The photo could not be analysed'],
-            'not-furniture': [422, 'No furniture was found in this photo'],
-        }[err.reason] as [number, string];
-        return res.status(status).json({ ok: false, message, reason: err.reason });
-    }
-});
-
-studioRouter.post('/studio/furniture', authMiddleware, (req, res) => {
-    const user = res.locals.user as AuthUser;
-    const body = req.body ?? {};
-    const fields = checkFields(body);
-    if ('message' in fields) return res.status(400).json({ ok: false, message: fields.message });
-    if (!isJpeg(body.photo, MAX_PHOTO_CHARS))
-        return res.status(400).json({ ok: false, message: 'photo must be a JPEG' });
-    if (!isJpeg(body.thumbnail, MAX_THUMBNAIL_CHARS)) {
-        return res.status(400).json({ ok: false, message: 'thumbnail must be a small JPEG' });
-    }
-    const { user_id, ...piece } = createStudioFurniture(user.sub, {
-        ...fields,
-        photo: body.photo,
-        thumbnail: body.thumbnail,
-    });
-    return res.status(201).json({ ok: true, data: { ...piece, mine: user_id === user.sub, can_edit: true } });
-});
+// New pieces are made by the user's AI assistant, through the MCP tool create_furniture.
 
 // PATCH /api/studio/furniture/:id: all of its editable fields (the photo stays as it is).
 studioRouter.patch('/studio/furniture/:id', authMiddleware, (req, res) => {

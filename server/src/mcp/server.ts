@@ -14,6 +14,7 @@ import {
     setStudioCatalog,
 } from '../../../shared/furniture';
 import { FURNITURE_NAMES } from '../../../shared/furniture-names';
+import { FINISH_DESCRIPTIONS, FINISHES } from '../../../shared/materials';
 import config from '../config';
 import {
     createPlan,
@@ -27,7 +28,14 @@ import {
     renameProject,
     updatePlan,
 } from '../db/data/projects';
-import { createStudioFurniture, listStudioCatalog, type StudioCatalogEntry } from '../db/data/studioFurniture';
+import {
+    createStudioFurniture,
+    getStudioFurniture,
+    listStudioCatalog,
+    type StudioCatalogEntry,
+    updateStudioFurniture,
+} from '../db/data/studioFurniture';
+import { findUserById } from '../db/data/users';
 import { applyOperations, EditError, operationSchema } from './planEdits';
 import { describePlan } from './planSummary';
 
@@ -44,6 +52,8 @@ Coordinates are in centimetres, seen from above with north up: x grows to the ea
 To work on a plan: call get_plan first. It lists the rooms the walls enclose, every wall with its id and the room on each of its sides, and every item with its id. Then make changes with edit_plan: a list of operations applied together, or not at all. Pass the revision get_plan gave you as base_revision, so you never overwrite edits the user made in the editor meanwhile; when that fails, call get_plan again. The edit result says what changed, with the ids of new elements and warnings (overlapping furniture, items outside rooms) worth checking.
 
 Furniture: find a type with search_furniture (the built-in catalogue plus the Studio, furniture people made, shared by everyone). Only when nothing comes close, make a new piece with create_furniture; it joins the shared Studio library.
+
+Making furniture for the Studio: when the user asks you to make or generate a piece of furniture for the Interior Planner (often from a photo, a product link or a description they share with you), use create_furniture. Work out from what they shared its name, the closest top-down shape, its real size in cm (a typical size for its kind when nothing gives the scale), its main colour, and the finish that matches its main material (wood, bouclé, marble, …) with an accent colour for its grain, veins or stripes: the finish is what makes it look like the real piece on the plan. Tell them what you made; it shows up in their Studio library and in the editor's furniture library right away. To correct a piece (another size, colour or finish), use update_furniture on it rather than making a new one.
 
 Typical sizes: interior walls 10 cm thick, exterior walls 20 to 30 cm; doors 85 cm wide, windows 100 to 180 cm; keep at least 80 cm free to walk between furniture.
 
@@ -78,6 +88,54 @@ const loadStudio = () => {
 };
 
 const name = z.string().trim().min(1).max(100);
+
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+/** The fields of a Studio piece, as create_furniture takes them; update_furniture takes any of them. */
+const pieceFields = {
+    name: z.string().trim().min(1).max(80).describe('A short product-style name, e.g. "Cognac leather armchair"'),
+    category: z.enum(FURNITURE_CATEGORIES),
+    shape: z.enum(FURNITURE_SHAPES).describe(
+        `The top-down symbol closest to it: ${Object.entries(SHAPE_DESCRIPTIONS)
+            .map(([k, v]) => `${k} = ${v}`)
+            .join('; ')}`,
+    ),
+    width: z.number().int().min(10).max(1000).describe('Side to side as it faces you, cm'),
+    depth: z.number().int().min(10).max(1000).describe('Front to back, cm'),
+    color: hex.describe('Its main colour, #rrggbb: the colour of the finish, e.g. the wood tone or the fabric'),
+    finish: z
+        .enum(FINISHES)
+        .nullable()
+        .describe(
+            `The texture its body is drawn with, matching its main material; null for a plain colour. ${Object.entries(
+                FINISH_DESCRIPTIONS,
+            )
+                .map(([k, v]) => `${k} = ${v}`)
+                .join('; ')}`,
+        ),
+    accent_color: hex
+        .nullable()
+        .describe(
+            'Second colour of the finish, #rrggbb: wood grain, marble veins, terrazzo chips, stripes or checks. Null for one that goes with color',
+        ),
+    stands_against_wall: z.boolean().describe('Sofas, beds, cabinets: true'),
+    material: z.string().max(80).describe('In words, e.g. "cognac leather", "smoked oak"'),
+};
+
+const studioResult = (p: StudioCatalogEntry) => ({
+    type: `${STUDIO_TYPE_PREFIX}${p.id}`,
+    name: p.name,
+    category: p.category,
+    shape: p.shape,
+    width: p.width,
+    depth: p.depth,
+    color: p.color,
+    finish: p.finish,
+    accent_color: p.accent_color,
+    stands_against_wall: p.against_wall,
+    material: p.material,
+    studio_url: `${appUrl()}/dashboard/studio`,
+});
 
 export const buildMcpServer = (userId: string) => {
     const server = new McpServer({ name: 'interior-planner', version: '1.0.0' }, { instructions: INSTRUCTIONS });
@@ -311,8 +369,11 @@ export const buildMcpServer = (userId: string) => {
                           stands_against_wall: p.against_wall,
                           ...(p.material ? { material: p.material } : {}),
                           ...(p.color ? { color: p.color } : {}),
+                          ...(p.finish ? { finish: p.finish } : {}),
+                          ...(p.accent_color ? { accent_color: p.accent_color } : {}),
+                          mine: p.user_id === userId,
                           made_by: p.creator_name ?? 'a former user',
-                          text: `${p.name} ${p.material} ${p.shape}`,
+                          text: `${p.name} ${p.material} ${p.shape} ${p.finish ?? ''}`,
                       }))),
             ].filter(
                 (i) =>
@@ -335,28 +396,12 @@ export const buildMcpServer = (userId: string) => {
         {
             title: 'Create furniture',
             description:
-                "A new piece for the Studio library, when search_furniture finds nothing close enough (a client's own sideboard, a particular designer chair). It is drawn as the shape you choose, at its real size, in its colour, and everyone using the planner can place it. Returns its type for place_furniture. The user can add a photo of its material in the Studio later.",
+                "Makes a new piece of furniture for the user's Studio library: from a photo, product link or description they shared, or when search_furniture finds nothing close enough for a plan (a client's own sideboard, a particular designer chair). It is drawn as the shape you choose, at its real size, in its colour and finish, and everyone using the planner can place it. Returns its type for place_furniture, and the Studio page where the user sees it.",
             inputSchema: {
-                name: z
-                    .string()
-                    .trim()
-                    .min(1)
-                    .max(80)
-                    .describe('A short product-style name, e.g. "Cognac leather armchair"'),
-                category: z.enum(FURNITURE_CATEGORIES),
-                shape: z.enum(FURNITURE_SHAPES).describe(
-                    `The top-down symbol closest to it: ${Object.entries(SHAPE_DESCRIPTIONS)
-                        .map(([k, v]) => `${k} = ${v}`)
-                        .join('; ')}`,
-                ),
-                width: z.number().int().min(10).max(1000).describe('Side to side as it faces you, cm'),
-                depth: z.number().int().min(10).max(1000).describe('Front to back, cm'),
-                color: z
-                    .string()
-                    .regex(/^#[0-9a-fA-F]{6}$/)
-                    .describe('Its main colour, #rrggbb'),
-                stands_against_wall: z.boolean().describe('Sofas, beds, cabinets: true'),
-                material: z.string().max(80).optional().describe('e.g. "cognac leather", "smoked oak"'),
+                ...pieceFields,
+                finish: pieceFields.finish.optional(),
+                accent_color: pieceFields.accent_color.optional(),
+                material: pieceFields.material.optional(),
             },
         },
         (args) => {
@@ -370,16 +415,70 @@ export const buildMcpServer = (userId: string) => {
                 against_wall: args.stands_against_wall,
                 material: args.material?.trim() ?? '',
                 swatch: null,
+                finish: args.finish ?? null,
+                accent_color: args.finish ? (args.accent_color?.toLowerCase() ?? null) : null,
                 thumbnail: null,
                 photo: null,
             });
-            return json({
-                type: `${STUDIO_TYPE_PREFIX}${piece.id}`,
-                name: piece.name,
-                width: piece.width,
-                depth: piece.depth,
-                studio_url: `${appUrl()}/dashboard/studio`,
-            });
+            return json(studioResult({ ...piece, user_id: userId }));
+        },
+    );
+
+    server.registerTool(
+        'update_furniture',
+        {
+            title: 'Update furniture',
+            description:
+                'Corrects a Studio piece the user made: give only what changes (size, colour, finish, name, …). Plans that use it are redrawn with the change. Only its maker can change a piece; pieces from the built-in catalogue cannot be changed.',
+            inputSchema: {
+                type: z
+                    .string()
+                    .describe(`The piece's type from create_furniture or search_furniture, "${STUDIO_TYPE_PREFIX}…"`),
+                ...(Object.fromEntries(Object.entries(pieceFields).map(([k, v]) => [k, v.optional()])) as {
+                    [K in keyof typeof pieceFields]: z.ZodOptional<(typeof pieceFields)[K]>;
+                }),
+            },
+            annotations: { idempotentHint: true },
+        },
+        ({ type, ...changes }) => {
+            const id = type.startsWith(STUDIO_TYPE_PREFIX) ? type.slice(STUDIO_TYPE_PREFIX.length) : type;
+            const piece = getStudioFurniture(id);
+            if (!piece || piece.deleted) {
+                return fail(
+                    type.startsWith(STUDIO_TYPE_PREFIX)
+                        ? 'Studio piece not found'
+                        : 'Only Studio pieces can be changed, not the built-in catalogue. Make a new piece with create_furniture instead.',
+                );
+            }
+            if (piece.user_id !== userId && findUserById(userId)?.role !== 'admin') {
+                return fail('Only its maker can change this piece. Make a new piece with create_furniture instead.');
+            }
+            const finish = changes.finish === undefined ? piece.finish : changes.finish;
+            const accent = changes.accent_color === undefined ? piece.accent_color : changes.accent_color;
+            const fields = {
+                name: changes.name ?? piece.name,
+                category: changes.category ?? piece.category,
+                shape: changes.shape ?? piece.shape,
+                width: changes.width ?? piece.width,
+                depth: changes.depth ?? piece.depth,
+                color: changes.color?.toLowerCase() ?? piece.color,
+                against_wall: changes.stands_against_wall ?? piece.against_wall,
+                material: changes.material?.trim() ?? piece.material,
+                // A finish replaces a material sample cut from a photo.
+                swatch: finish ? null : piece.swatch,
+                finish,
+                accent_color: finish ? (accent?.toLowerCase() ?? null) : null,
+            };
+            updateStudioFurniture(id, fields);
+            return json(
+                studioResult({
+                    ...fields,
+                    id,
+                    user_id: piece.user_id,
+                    deleted: false,
+                    creator_name: piece.creator_name,
+                }),
+            );
         },
     );
 

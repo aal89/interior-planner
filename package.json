@@ -12,7 +12,8 @@
     "build": "(cd client && bun run build) && (cd server && bun run build)",
     "build:ci": "(cd client && bun run build) && (cd server && bun run build:linux)",
     "typecheck": "(cd server && bun run typecheck) && (cd client && bun run typecheck)",
-    "prepare": "husky"
+    "prepare": "husky",
+    "dev:tunnel": "ssh -p 443 -R0:localhost:5173 free.pinggy.io"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.7",

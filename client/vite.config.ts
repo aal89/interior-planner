@@ -25,6 +25,9 @@ export default defineConfig({
     },
   },
   server: {
+    // Let tunnel URLs reach the dev server; Vite rejects unknown Host headers.
+    // preview.allowedHosts defaults to this too.
+    allowedHosts: ['.free.pinggy.net', '.run.pinggy-free.link'],
     // shared/ sits outside the client folder; let the dev server read it.
     fs: { allow: ['..'] },
     proxy: {

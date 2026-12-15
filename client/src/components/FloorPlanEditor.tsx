@@ -24,7 +24,7 @@ import {
     Undo02Icon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { FloorPlanCanvas, type Selection, type Tool } from '@/components/FloorPlanCanvas';
@@ -35,6 +35,7 @@ import {
     NoteColorPicker,
     NoteInspector,
     OpeningInspector,
+    PlanHeightsButton,
     StairInspector,
     WallInspector,
 } from '@/components/FloorPlanInspector';
@@ -54,6 +55,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
+import { Spinner } from '@/components/ui/spinner';
 import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
@@ -70,6 +72,7 @@ import { useViewRotation } from '@/hooks/use-view-rotation';
 import {
     add,
     DEFAULT_DOOR_WIDTH,
+    DEFAULT_HEIGHTS,
     DEFAULT_WALL_THICKNESS,
     DEFAULT_WINDOW_WIDTH,
     EMPTY_PLAN,
@@ -85,6 +88,8 @@ import {
     type NoteColor,
     type Opening,
     openingOverlaps,
+    type PlanHeights,
+    planHeights,
     type Stair,
     scale,
     setEndpoints,
@@ -98,6 +103,29 @@ import {
     wallMeasurements,
 } from '@shared/floor-plan';
 import { calloutFor, notePoints, noteText } from '@/lib/callouts';
+
+/** The 3D view and three.js load only when someone first switches to 3D. */
+const FloorPlan3D = lazy(() => import('@/components/FloorPlan3D').then((m) => ({ default: m.FloorPlan3D })));
+
+/**
+ * Shows `fallback` instead of the 3D view when it fails: its code did not load (a new version was
+ * deployed, the connection dropped) or the graphics card gave up. The 2D editor keeps working.
+ * A class, because only class components can catch render errors.
+ */
+class ViewErrorBoundary extends Component<
+    { fallback: React.ReactNode; children: React.ReactNode },
+    { failed: boolean }
+> {
+    state = { failed: false };
+
+    static getDerivedStateFromError() {
+        return { failed: true };
+    }
+
+    render() {
+        return this.state.failed ? this.props.fallback : this.props.children;
+    }
+}
 
 const isTypingTarget = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
@@ -132,7 +160,8 @@ const ToolbarButton = ({
 );
 
 /**
- * The top-down 2D floor plan editor. The source says where the plan, its underlay and its settings
+ * The floor plan editor: the top-down 2D plan to draw in, and a 3D view of it to look around in and
+ * present (where only the plan's heights can be changed). The source says where the plan, its underlay and its settings
  * come from and go to: the server for a plan in a project, this browser for the demo. `status` sits
  * at the end of the toolbar (save state, or the demo's reset button).
  */
@@ -146,6 +175,7 @@ export const FloorPlanEditor = ({
     const { t } = useLanguage();
     const { plan, commit, undo, redo, clear, canUndo, canRedo } = useFloorPlan(source.plan);
     const [tool, setTool] = useState<Tool>('wall');
+    const [view, setView] = useState<'2d' | '3d'>('2d');
     const [snap, setSnap] = useState(true);
     const [thickness, setThickness] = useState(DEFAULT_WALL_THICKNESS);
     const [doorWidth, setDoorWidth] = useState(DEFAULT_DOOR_WIDTH);
@@ -190,6 +220,32 @@ export const FloorPlanEditor = ({
         walls.length === 0 && plan.stairs.length === 0 && plan.furniture.length === 0 && plan.notes.length === 0;
 
     const commitWalls = (next: Wall[]) => commit({ ...plan, walls: next });
+
+    const heights = planHeights(plan);
+
+    /** New plan heights; only those that differ from the defaults are stored. */
+    const setPlanHeights = (next: PlanHeights) => {
+        const changed: Partial<PlanHeights> = {};
+        for (const key of Object.keys(DEFAULT_HEIGHTS) as (keyof PlanHeights)[]) {
+            if (next[key] !== DEFAULT_HEIGHTS[key]) changed[key] = next[key];
+        }
+        const { heights: _old, ...rest } = plan;
+        commit(Object.keys(changed).length > 0 ? { ...rest, heights: changed } : rest);
+    };
+
+    const setWallHeight = (wall: Wall, cm: number | undefined) =>
+        commitWalls(
+            walls.map((w) => {
+                if (w.id !== wall.id) return w;
+                const { height: _old, ...rest } = w;
+                return cm === undefined ? rest : { ...rest, height: cm };
+            }),
+        );
+
+    const switchView = (next: '2d' | '3d') => {
+        setView(next);
+        if (next === '3d') setSelection(null);
+    };
 
     const deleteSelected = () => {
         if (!selection) return;
@@ -359,12 +415,12 @@ export const FloorPlanEditor = ({
                 redo();
                 return;
             }
-            if (mod && key === 'd' && selectedItem) {
+            if (mod && key === 'd' && selectedItem && view === '2d') {
                 e.preventDefault();
                 duplicateItem(selectedItem);
                 return;
             }
-            if (mod || e.altKey) return;
+            if (mod || e.altKey || view === '3d') return;
             const shortcut = TOOL_SHORTCUTS[key];
             if (shortcut) changeTool(shortcut);
             if (key === 'r' && selectedStair) updateStair(selectedStair, { angle: (selectedStair.angle + 90) % 360 });
@@ -430,157 +486,227 @@ export const FloorPlanEditor = ({
     return (
         <div className="flex h-full flex-col">
             <div className="flex h-12 shrink-0 items-center gap-2 overflow-x-auto border-b border-border bg-background px-3">
-                <div className="flex items-center gap-0.5" role="toolbar" aria-label={t.editor.toolWall}>
-                    {tools.map(({ value, label, icon }) => (
-                        <Tooltip key={value}>
-                            <TooltipTrigger
-                                render={
-                                    <Toggle
-                                        size="sm"
-                                        aria-label={label}
-                                        pressed={tool === value}
-                                        onPressedChange={() => changeTool(value)}
-                                        className="aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
-                                    />
-                                }
-                            >
-                                <HugeiconsIcon icon={icon} />
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">
-                                {label}
-                                <span className="opacity-60">{shortcutOf(value)}</span>
-                            </TooltipContent>
-                        </Tooltip>
+                <div
+                    className="flex shrink-0 rounded-4xl border border-border p-0.5"
+                    role="group"
+                    aria-label={t.view3d.switchView}
+                >
+                    {(['2d', '3d'] as const).map((value) => (
+                        <Toggle
+                            key={value}
+                            size="sm"
+                            pressed={view === value}
+                            onPressedChange={() => switchView(value)}
+                            className="h-7 px-2.5 text-xs font-semibold aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
+                        >
+                            {value === '2d' ? t.view3d.view2d : t.view3d.view3d}
+                        </Toggle>
                     ))}
                 </div>
 
                 <Separator orientation="vertical" className="my-3" />
 
-                {sizeField && (
-                    <CmField
-                        key={sizeField.id}
-                        id={sizeField.id}
-                        label={sizeField.label}
-                        value={sizeField.value}
-                        min={sizeField.min}
-                        max={sizeField.max}
-                        onCommit={sizeField.set}
-                        className="flex shrink-0 items-center gap-2 [&>div]:w-20 [&>label]:mb-0 [&>label]:whitespace-nowrap"
-                    />
-                )}
+                {view === '3d' ? (
+                    <>
+                        <PlanHeightsButton heights={heights} onChange={setPlanHeights} />
+                        <Separator orientation="vertical" className="my-3" />
+                        <ToolbarButton label={t.editor.undo} shortcut="⌘Z" onClick={undo} disabled={!canUndo}>
+                            <HugeiconsIcon icon={Undo02Icon} />
+                        </ToolbarButton>
+                        <ToolbarButton label={t.editor.redo} shortcut="⇧⌘Z" onClick={redo} disabled={!canRedo}>
+                            <HugeiconsIcon icon={Redo02Icon} />
+                        </ToolbarButton>
+                    </>
+                ) : (
+                    <>
+                        <div className="flex items-center gap-0.5" role="toolbar" aria-label={t.editor.toolWall}>
+                            {tools.map(({ value, label, icon }) => (
+                                <Tooltip key={value}>
+                                    <TooltipTrigger
+                                        render={
+                                            <Toggle
+                                                size="sm"
+                                                aria-label={label}
+                                                pressed={tool === value}
+                                                onPressedChange={() => changeTool(value)}
+                                                className="aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
+                                            />
+                                        }
+                                    >
+                                        <HugeiconsIcon icon={icon} />
+                                    </TooltipTrigger>
+                                    <TooltipContent side="bottom">
+                                        {label}
+                                        <span className="opacity-60">{shortcutOf(value)}</span>
+                                    </TooltipContent>
+                                </Tooltip>
+                            ))}
+                        </div>
 
-                {tool === 'fill' && <PaintPicker value={paint} onChange={setPaint} />}
-                {tool === 'note' && <NoteColorPicker value={noteColor} onChange={setNoteColor} className="shrink-0" />}
+                        <Separator orientation="vertical" className="my-3" />
 
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Toggle
-                                size="sm"
-                                aria-label={t.editor.snap}
-                                pressed={snap}
-                                onPressedChange={setSnap}
-                                className="aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
-                            />
-                        }
-                    >
-                        <HugeiconsIcon icon={MagnetIcon} />
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">{t.editor.snap}</TooltipContent>
-                </Tooltip>
-
-                <Separator orientation="vertical" className="my-3" />
-
-                <ToolbarButton label={t.editor.undo} shortcut="⌘Z" onClick={undo} disabled={!canUndo}>
-                    <HugeiconsIcon icon={Undo02Icon} />
-                </ToolbarButton>
-                <ToolbarButton label={t.editor.redo} shortcut="⇧⌘Z" onClick={redo} disabled={!canRedo}>
-                    <HugeiconsIcon icon={Redo02Icon} />
-                </ToolbarButton>
-                <ToolbarButton label={t.editor.clear} onClick={clearPlan} disabled={isEmpty}>
-                    <HugeiconsIcon icon={Delete02Icon} />
-                </ToolbarButton>
-
-                <Separator orientation="vertical" className="my-3" />
-
-                <ToolbarButton label={t.editor.turnViewLeft} onClick={() => setRotation(rotation + 3)}>
-                    <HugeiconsIcon icon={RotateLeft01Icon} />
-                </ToolbarButton>
-                <ToolbarButton label={t.editor.turnViewRight} onClick={() => setRotation(rotation + 1)}>
-                    <HugeiconsIcon icon={RotateRight01Icon} />
-                </ToolbarButton>
-
-                <Separator orientation="vertical" className="my-3" />
-
-                <DropdownMenu>
-                    <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="relative shrink-0" />}>
-                        <HugeiconsIcon icon={Menu01Icon} data-icon="inline-start" />
-                        {t.editor.more}
-                        <HugeiconsIcon icon={ArrowDown01Icon} data-icon="inline-end" />
-                        {drawer !== null && (
-                            <span
-                                className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-[#2dd4bf]"
-                                aria-hidden="true"
+                        {sizeField && (
+                            <CmField
+                                key={sizeField.id}
+                                id={sizeField.id}
+                                label={sizeField.label}
+                                value={sizeField.value}
+                                min={sizeField.min}
+                                max={sizeField.max}
+                                onCommit={sizeField.set}
+                                className="flex shrink-0 items-center gap-2 [&>div]:w-20 [&>label]:mb-0 [&>label]:whitespace-nowrap"
                             />
                         )}
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-56">
-                        <DropdownMenuCheckboxItem
-                            closeOnClick
-                            checked={drawer === 'furniture'}
-                            onCheckedChange={(open) => setDrawer(open ? 'furniture' : null)}
-                        >
-                            <HugeiconsIcon icon={ArmchairIcon} />
-                            {t.furniture.library}
-                            <DropdownMenuShortcut>L</DropdownMenuShortcut>
-                        </DropdownMenuCheckboxItem>
-                        <DropdownMenuCheckboxItem
-                            closeOnClick
-                            checked={drawer === 'style'}
-                            onCheckedChange={(open) => setDrawer(open ? 'style' : null)}
-                        >
-                            <HugeiconsIcon icon={DrawingModeIcon} />
-                            {t.style.button}
-                            {(sketch.enabled || shadow.enabled || sun.enabled || marker.enabled) && (
-                                <span className="size-2 rounded-full bg-[#2dd4bf]" aria-hidden="true" />
-                            )}
-                        </DropdownMenuCheckboxItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => setListOpen(true)}>
-                            <HugeiconsIcon icon={ShoppingCart01Icon} />
-                            {t.list.button}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setSheetOpen(true)}>
-                            <HugeiconsIcon icon={Presentation01Icon} />
-                            {t.sheet.button}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setImportOpen(true)}>
-                            <HugeiconsIcon icon={ImageUpload01Icon} />
-                            {t.importer.open}
-                        </DropdownMenuItem>
-                        {underlay && (
-                            <>
+
+                        {tool === 'fill' && <PaintPicker value={paint} onChange={setPaint} />}
+                        {tool === 'note' && (
+                            <NoteColorPicker value={noteColor} onChange={setNoteColor} className="shrink-0" />
+                        )}
+
+                        <Tooltip>
+                            <TooltipTrigger
+                                render={
+                                    <Toggle
+                                        size="sm"
+                                        aria-label={t.editor.snap}
+                                        pressed={snap}
+                                        onPressedChange={setSnap}
+                                        className="aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
+                                    />
+                                }
+                            >
+                                <HugeiconsIcon icon={MagnetIcon} />
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom">{t.editor.snap}</TooltipContent>
+                        </Tooltip>
+
+                        <Separator orientation="vertical" className="my-3" />
+
+                        <ToolbarButton label={t.editor.undo} shortcut="⌘Z" onClick={undo} disabled={!canUndo}>
+                            <HugeiconsIcon icon={Undo02Icon} />
+                        </ToolbarButton>
+                        <ToolbarButton label={t.editor.redo} shortcut="⇧⌘Z" onClick={redo} disabled={!canRedo}>
+                            <HugeiconsIcon icon={Redo02Icon} />
+                        </ToolbarButton>
+                        <ToolbarButton label={t.editor.clear} onClick={clearPlan} disabled={isEmpty}>
+                            <HugeiconsIcon icon={Delete02Icon} />
+                        </ToolbarButton>
+
+                        <Separator orientation="vertical" className="my-3" />
+
+                        <ToolbarButton label={t.editor.turnViewLeft} onClick={() => setRotation(rotation + 3)}>
+                            <HugeiconsIcon icon={RotateLeft01Icon} />
+                        </ToolbarButton>
+                        <ToolbarButton label={t.editor.turnViewRight} onClick={() => setRotation(rotation + 1)}>
+                            <HugeiconsIcon icon={RotateRight01Icon} />
+                        </ToolbarButton>
+
+                        <Separator orientation="vertical" className="my-3" />
+
+                        <DropdownMenu>
+                            <DropdownMenuTrigger
+                                render={<Button variant="outline" size="sm" className="relative shrink-0" />}
+                            >
+                                <HugeiconsIcon icon={Menu01Icon} data-icon="inline-start" />
+                                {t.editor.more}
+                                <HugeiconsIcon icon={ArrowDown01Icon} data-icon="inline-end" />
+                                {drawer !== null && (
+                                    <span
+                                        className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-[#2dd4bf]"
+                                        aria-hidden="true"
+                                    />
+                                )}
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="w-56">
                                 <DropdownMenuCheckboxItem
-                                    checked={underlayVisible}
-                                    onCheckedChange={setUnderlayVisible}
+                                    closeOnClick
+                                    checked={drawer === 'furniture'}
+                                    onCheckedChange={(open) => setDrawer(open ? 'furniture' : null)}
                                 >
-                                    <HugeiconsIcon icon={Image01Icon} />
-                                    {t.importer.showUnderlay}
+                                    <HugeiconsIcon icon={ArmchairIcon} />
+                                    {t.furniture.library}
+                                    <DropdownMenuShortcut>L</DropdownMenuShortcut>
                                 </DropdownMenuCheckboxItem>
-                                <DropdownMenuItem onClick={() => setUnderlay(null)}>
-                                    <HugeiconsIcon icon={ImageDelete01Icon} />
-                                    {t.importer.removeUnderlay}
+                                <DropdownMenuCheckboxItem
+                                    closeOnClick
+                                    checked={drawer === 'style'}
+                                    onCheckedChange={(open) => setDrawer(open ? 'style' : null)}
+                                >
+                                    <HugeiconsIcon icon={DrawingModeIcon} />
+                                    {t.style.button}
+                                    {(sketch.enabled || shadow.enabled || sun.enabled || marker.enabled) && (
+                                        <span className="size-2 rounded-full bg-[#2dd4bf]" aria-hidden="true" />
+                                    )}
+                                </DropdownMenuCheckboxItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onClick={() => setListOpen(true)}>
+                                    <HugeiconsIcon icon={ShoppingCart01Icon} />
+                                    {t.list.button}
                                 </DropdownMenuItem>
-                            </>
-                        )}
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                                <DropdownMenuItem onClick={() => setSheetOpen(true)}>
+                                    <HugeiconsIcon icon={Presentation01Icon} />
+                                    {t.sheet.button}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => setImportOpen(true)}>
+                                    <HugeiconsIcon icon={ImageUpload01Icon} />
+                                    {t.importer.open}
+                                </DropdownMenuItem>
+                                {underlay && (
+                                    <>
+                                        <DropdownMenuCheckboxItem
+                                            checked={underlayVisible}
+                                            onCheckedChange={setUnderlayVisible}
+                                        >
+                                            <HugeiconsIcon icon={Image01Icon} />
+                                            {t.importer.showUnderlay}
+                                        </DropdownMenuCheckboxItem>
+                                        <DropdownMenuItem onClick={() => setUnderlay(null)}>
+                                            <HugeiconsIcon icon={ImageDelete01Icon} />
+                                            {t.importer.removeUnderlay}
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </>
+                )}
                 <span className="ml-auto hidden shrink-0 items-center gap-2 text-xs text-muted-foreground sm:flex">
                     {status}
                 </span>
             </div>
 
-            <div className="flex min-h-0 flex-1">
+            {view === '3d' && (
+                <div className="min-h-0 flex-1">
+                    <ViewErrorBoundary
+                        fallback={
+                            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
+                                {t.view3d.failed}
+                                <div className="flex gap-2">
+                                    <Button variant="outline" size="sm" onClick={() => switchView('2d')}>
+                                        {t.view3d.backTo2d}
+                                    </Button>
+                                    <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+                                        {t.view3d.reload}
+                                    </Button>
+                                </div>
+                            </div>
+                        }
+                    >
+                        <Suspense
+                            fallback={
+                                <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+                                    <Spinner />
+                                    {t.view3d.loading}
+                                </div>
+                            }
+                        >
+                            <FloorPlan3D plan={plan} rotation={rotation} sun={sun} />
+                        </Suspense>
+                    </ViewErrorBoundary>
+                </div>
+            )}
+
+            <div className={view === '3d' ? 'hidden' : 'flex min-h-0 flex-1'}>
                 {drawer === 'furniture' && (
                     <FurnitureLibrary
                         active={tool === 'furniture' ? placing : null}
@@ -644,6 +770,8 @@ export const FloorPlanEditor = ({
                             onThicknessChange={(cm) => setWallThickness(selectedWall, cm)}
                             sideLabels={wallSideLabels(selectedWall)}
                             onFinishChange={(side, finish) => setWallFinish(selectedWall, side, finish)}
+                            heights={heights}
+                            onHeightChange={(cm) => setWallHeight(selectedWall, cm)}
                             onDelete={deleteSelected}
                             onClose={() => setSelection(null)}
                         />
@@ -651,6 +779,8 @@ export const FloorPlanEditor = ({
                     {tool === 'select' && selectedOpening && (
                         <OpeningInspector
                             opening={selectedOpening}
+                            wall={walls.find((w) => w.id === selectedOpening.wallId) ?? walls[0]}
+                            heights={heights}
                             maxWidth={wallLength(walls.find((w) => w.id === selectedOpening.wallId) ?? walls[0])}
                             onChange={(patch) => updateOpening(selectedOpening, patch)}
                             onDelete={deleteSelected}

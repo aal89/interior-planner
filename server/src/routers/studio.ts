@@ -6,6 +6,7 @@ import {
     removeStudioFurniture,
     type StudioFurnitureFields,
     updateStudioFurniture,
+    updateStudioModel,
 } from '../db/data/studioFurniture';
 import { authMiddleware, type AuthUser } from '../middlewares/auth';
 import { FURNITURE_CATEGORIES, FURNITURE_SHAPES } from '../../../shared/furniture';
@@ -80,7 +81,9 @@ studioRouter.get('/studio/furniture', authMiddleware, (_req, res) => {
 
 // New pieces are made by the user's AI assistant, through the MCP tool create_furniture.
 
-// PATCH /api/studio/furniture/:id: all of its editable fields (the photo stays as it is).
+// PATCH /api/studio/furniture/:id: all of its editable fields (the photo stays as it is), and its height
+// when `height` is sent (cm, or null for the usual height of its shape). Its 3D model stays as it is:
+// AI assistants make and change those, through MCP.
 studioRouter.patch('/studio/furniture/:id', authMiddleware, (req, res) => {
     ok(req.params.id && typeof req.params.id === 'string');
     const user = res.locals.user as AuthUser;
@@ -91,7 +94,14 @@ studioRouter.patch('/studio/furniture/:id', authMiddleware, (req, res) => {
     }
     const fields = checkFields(req.body ?? {});
     if ('message' in fields) return res.status(400).json({ ok: false, message: fields.message });
+    const { height } = req.body ?? {};
+    if (height !== undefined && height !== null && !(Number.isInteger(height) && height >= 1 && height <= 400)) {
+        return res
+            .status(400)
+            .json({ ok: false, message: 'height must be a whole number of cm from 1 to 400, or null' });
+    }
     updateStudioFurniture(req.params.id, fields);
+    if (height !== undefined) updateStudioModel(req.params.id, { height, model: existing.model });
     const { user_id, ...piece } = getStudioFurniture(req.params.id)!;
     return res.json({ ok: true, data: { ...piece, mine: user_id === user.sub, can_edit: true } });
 });

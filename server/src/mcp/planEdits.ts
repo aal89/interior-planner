@@ -3,6 +3,7 @@ import {
     add,
     angleFacing,
     DEFAULT_DOOR_WIDTH,
+    DEFAULT_HEIGHTS,
     DEFAULT_STAIR_LENGTH,
     DEFAULT_STAIR_WIDTH,
     DEFAULT_WALL_THICKNESS,
@@ -14,6 +15,7 @@ import {
     type FloorPlan,
     type FurnitureItem,
     furnitureCorners,
+    MAX_WALL_HEIGHT,
     MAX_WALL_THICKNESS,
     MIN_OPENING_WIDTH,
     MIN_WALL_THICKNESS,
@@ -23,7 +25,9 @@ import {
     type Opening,
     offsetEndpoints,
     openingOverlaps,
+    type PlanHeights,
     type Point,
+    planHeights,
     projectOnSegment,
     pruneWalls,
     scale,
@@ -86,6 +90,8 @@ const size = z.number().finite().positive();
 const point = z.object({ x: cm, y: cm });
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour as #rrggbb');
 const side = z.enum(['left', 'right']).describe('A wall side, as get_plan lists it for each wall.');
+/** A height above the floor; null goes back to the plan's (or, for furniture, the usual) height. */
+const height = z.number().min(0).max(MAX_WALL_HEIGHT);
 const spec = z
     .object({
         name: z.string().max(100).optional(),
@@ -132,8 +138,13 @@ export const operationSchema = z.discriminatedUnion('op', [
             from: point.optional().describe('New position of its first end; joined walls follow'),
             to: point.optional().describe('New position of its second end; joined walls follow'),
             thickness: z.number().min(MIN_WALL_THICKNESS).max(MAX_WALL_THICKNESS).optional(),
+            height: height
+                .min(1)
+                .nullable()
+                .optional()
+                .describe("Its own height in cm (a half wall, a kitchen bar); null: the plan's wall height"),
         })
-        .describe('Moves the ends of a wall, or changes its thickness.'),
+        .describe('Moves the ends of a wall, or changes its thickness or height.'),
     z
         .object({
             op: z.literal('add_opening'),
@@ -154,6 +165,10 @@ export const operationSchema = z.discriminatedUnion('op', [
                 .enum(['first', 'second'])
                 .optional()
                 .describe("Doors: which of the wall's ends the hinge is nearer"),
+            sill: height.optional().describe("Windows: height of the sill above the floor, cm; default the plan's"),
+            head: height
+                .optional()
+                .describe("Height of the top of the door or window above the floor, cm; default the plan's"),
         })
         .describe('A door or window in a wall.'),
     z
@@ -166,6 +181,8 @@ export const operationSchema = z.discriminatedUnion('op', [
             covering: z.enum(WINDOW_COVERINGS).optional(),
             opens_to: side.optional(),
             hinge: z.enum(['first', 'second']).optional(),
+            sill: height.nullable().optional().describe("Windows: sill height, cm; null: the plan's"),
+            head: height.nullable().optional().describe("Height of its top, cm; null: the plan's"),
         })
         .describe('Changes a door or window.'),
     z
@@ -216,6 +233,7 @@ export const operationSchema = z.discriminatedUnion('op', [
             color: hex.nullable().optional().describe('null: back to its natural look'),
             built_in: z.boolean().optional(),
             spec: spec.nullable().optional().describe('null removes it'),
+            height: height.nullable().optional().describe('Its height in cm, for the 3D view; null: the usual height'),
         })
         .describe('Moves, turns, resizes or restyles a piece of furniture. Exact: no snapping to walls.'),
     z
@@ -272,6 +290,17 @@ export const operationSchema = z.discriminatedUnion('op', [
             top_turn: z.enum(['none', 'left', 'right']).optional(),
         })
         .describe('A flight of stairs.'),
+    z
+        .object({
+            op: z.literal('set_heights'),
+            walls: height.min(1).optional().describe(`Floor to ceiling, cm; default ${DEFAULT_HEIGHTS.wall}`),
+            door_tops: height.min(1).optional().describe(`Top of doorways, cm; default ${DEFAULT_HEIGHTS.door}`),
+            window_sills: height.optional().describe(`Bottom of windows, cm; default ${DEFAULT_HEIGHTS.windowSill}`),
+            window_tops: height.min(1).optional().describe(`Top of windows, cm; default ${DEFAULT_HEIGHTS.windowHead}`),
+        })
+        .describe(
+            'Sets the heights the 3D view builds the whole plan with. Single walls, doors, windows and furniture can have their own (their update operations).',
+        ),
     z
         .object({
             op: z.literal('delete'),
@@ -467,6 +496,14 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 const thickness = op.thickness;
                 walls = walls.map((w) => (w.id === wall.id ? { ...w, thickness } : w));
             }
+            if (op.height !== undefined) {
+                const own = op.height;
+                walls = walls.map((w) => {
+                    if (w.id !== wall.id) return w;
+                    const { height: _old, ...rest } = w;
+                    return own === null ? rest : { ...rest, height: own };
+                });
+            }
             const moved = walls.find((w) => w.id === wall.id);
             if (!moved || wallLength(moved) < 1) throw new EditError('the wall would have no length');
             return { plan: { ...plan, walls: pruneWalls(walls) }, result: { wall: wall.id } };
@@ -488,6 +525,8 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             };
             if (op.kind === 'door' && op.style && op.style !== 'swing') opening.style = op.style;
             if (op.kind === 'window' && op.covering && op.covering !== 'none') opening.covering = op.covering;
+            if (op.kind === 'window' && op.sill !== undefined) opening.sill = op.sill;
+            if (op.head !== undefined) opening.head = op.head;
             if (openingOverlaps(opening, plan.openings, wall)) {
                 const others = plan.openings
                     .filter((o) => o.wallId === wall.id)
@@ -516,6 +555,10 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 if (op.covering === 'none') delete next.covering;
                 else next.covering = op.covering;
             }
+            if (op.sill === null) delete next.sill;
+            else if (op.sill !== undefined && next.kind === 'window') next.sill = op.sill;
+            if (op.head === null) delete next.head;
+            else if (op.head !== undefined) next.head = op.head;
             if (openingOverlaps(next, plan.openings, wall)) throw new EditError('it would overlap another opening');
             return {
                 plan: { ...plan, openings: plan.openings.map((o) => (o.id === next.id ? next : o)) },
@@ -582,6 +625,8 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             else if (op.built_in && canBeBuiltIn(catalogItem(next.type).shape)) next.builtIn = true;
             if (op.spec === null) delete next.spec;
             else if (op.spec) next.spec = cleanSpec(op.spec);
+            if (op.height === null) delete next.height;
+            else if (op.height !== undefined) next.height = op.height;
             const others = plan.furniture.map((f) => (f.id === next.id ? next : f));
             return {
                 plan: { ...plan, furniture: others },
@@ -664,6 +709,31 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 steps: stepsFor(shape),
             };
             return { plan: { ...plan, stairs: [...plan.stairs, stair] }, result: { stair: stair.id } };
+        }
+        case 'set_heights': {
+            const next: PlanHeights = { ...planHeights(plan) };
+            if (op.walls !== undefined) next.wall = op.walls;
+            if (op.door_tops !== undefined) next.door = op.door_tops;
+            if (op.window_sills !== undefined) next.windowSill = op.window_sills;
+            if (op.window_tops !== undefined) next.windowHead = op.window_tops;
+            if (next.windowSill >= next.windowHead) throw new EditError('window sills must be lower than window tops');
+            // Only what differs from the defaults is stored.
+            const changed: Partial<PlanHeights> = {};
+            for (const key of Object.keys(DEFAULT_HEIGHTS) as (keyof PlanHeights)[]) {
+                if (next[key] !== DEFAULT_HEIGHTS[key]) changed[key] = next[key];
+            }
+            const { heights: _old, ...rest } = plan;
+            return {
+                plan: Object.keys(changed).length > 0 ? { ...rest, heights: changed } : rest,
+                result: {
+                    heights: {
+                        walls: next.wall,
+                        door_tops: next.door,
+                        window_sills: next.windowSill,
+                        window_tops: next.windowHead,
+                    },
+                },
+            };
         }
         case 'delete': {
             const ids = new Set(op.ids);

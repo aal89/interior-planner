@@ -1,5 +1,7 @@
 // Furniture catalogue and placement rules. Pure: no React, no DOM.
 
+import type { FurnitureModel } from './furniture-models';
+
 import {
     add,
     angleFacing,
@@ -82,6 +84,10 @@ export type CatalogItem = {
     swatch?: string;
     /** …and whether their maker took them out of the library (plans that use them still draw them). */
     retired?: boolean;
+    /** Its height in cm, when it differs from SHAPE_HEIGHT for its shape. */
+    height?: number;
+    /** Studio pieces: a 3D model of their own, instead of their shape's. */
+    model?: FurnitureModel;
 };
 
 const item = (
@@ -171,6 +177,16 @@ export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
     plant: 120,
     lamp: 160,
     piano: 130,
+};
+
+/**
+ * How tall a placed item stands, in cm: its own height, else its catalogue entry's, else that of the
+ * entry's 3D model, else its shape's.
+ */
+export const furnitureHeight = (item: { type: string; height?: number | undefined }) => {
+    if (item.height !== undefined) return item.height;
+    const entry = catalogItem(item.type);
+    return entry.height ?? entry.model?.height ?? SHAPE_HEIGHT[entry.shape];
 };
 
 /** Storage that can be marked as built in, drawn the way designers draw fitted cupboards: a cross per unit. */

@@ -1,15 +1,23 @@
 // Sunlight falling through windows onto the floor. Pure: no React, no DOM.
 //
 // Each window on an outside wall lets in a band of light: the window's width, thrown into the room
-// along the sun's direction as far as the top of the window reaches at the sun's height. Furniture
+// along the sun's direction as far as the top of the window (see openingHeights) reaches at the sun's height. Furniture
 // standing in it throws a sun shadow of its own.
 
-import { add, type FloorPlan, furnitureCorners, openingSpan, type Point, scale, wallFrame } from '@shared/floor-plan';
-import { catalogItem, SHAPE_HEIGHT } from '@shared/furniture';
+import {
+    add,
+    type FloorPlan,
+    furnitureCorners,
+    openingHeights,
+    openingSpan,
+    type Point,
+    planHeights,
+    scale,
+    wallFrame,
+} from '@shared/floor-plan';
+import { furnitureHeight } from '@shared/furniture';
 import { roomAt } from '@shared/rooms';
 
-/** Height of the top of a window above the floor, in cm. */
-const WINDOW_HEAD = 210;
 /** How far past a wall face to look for the room (or the outside) on that side, in cm. */
 const PROBE = 12;
 
@@ -53,6 +61,7 @@ export const sunlight = (plan: FloorPlan, direction: Point, elevation: number): 
     const reach = 1 / Math.tan((Math.max(5, Math.min(85, elevation)) * Math.PI) / 180);
     const throwOf = (height: number) => scale(direction, height * reach);
     const patches: SunPatch[] = [];
+    const heights = planHeights(plan);
 
     for (const o of plan.openings) {
         if (o.kind !== 'window') continue;
@@ -72,14 +81,14 @@ export const sunlight = (plan: FloorPlan, direction: Point, elevation: number): 
         if (room === null) continue;
         const a = at(span.t0, half);
         const b = at(span.t1, half);
-        const t = throwOf(WINDOW_HEAD);
+        const t = throwOf(openingHeights(o, wall, heights).top);
         patches.push({ polygon: [a, b, add(b, t), add(a, t)], room: room === 'open' ? null : room.path });
     }
 
     const shadows: Point[][] = [];
     if (patches.length > 0) {
         for (const item of plan.furniture) {
-            const height = SHAPE_HEIGHT[catalogItem(item.type).shape];
+            const height = furnitureHeight(item);
             if (!height) continue;
             const foot = furnitureCorners(item);
             const t = throwOf(height);

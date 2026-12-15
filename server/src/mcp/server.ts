@@ -10,9 +10,19 @@ import {
     type FurnitureCategory,
     type FurnitureShape,
     SHAPE_DESCRIPTIONS,
+    SHAPE_HEIGHT,
     STUDIO_TYPE_PREFIX,
     setStudioCatalog,
 } from '../../../shared/furniture';
+import {
+    type FurnitureModel,
+    MAX_PARTS,
+    type ModelPart,
+    modelWarnings,
+    PART_MATERIAL_DESCRIPTIONS,
+    PART_MATERIALS,
+    SHAPE_BODY_COLOR,
+} from '../../../shared/furniture-models';
 import { FURNITURE_NAMES } from '../../../shared/furniture-names';
 import { FINISH_DESCRIPTIONS, FINISHES } from '../../../shared/materials';
 import config from '../config';
@@ -34,9 +44,11 @@ import {
     listStudioCatalog,
     type StudioCatalogEntry,
     updateStudioFurniture,
+    updateStudioModel,
 } from '../db/data/studioFurniture';
 import { findUserById } from '../db/data/users';
 import { applyOperations, EditError, operationSchema } from './planEdits';
+import { modelPreviewPng } from './modelPreview';
 import { describePlan } from './planSummary';
 
 // The MCP server: everything to do with interior plans (projects, plans, furniture), for one user.
@@ -54,6 +66,10 @@ To work on a plan: call get_plan first. It lists the rooms the walls enclose, ev
 Furniture: find a type with search_furniture (the built-in catalogue plus the Studio, furniture people made, shared by everyone). Only when nothing comes close, make a new piece with create_furniture; it joins the shared Studio library.
 
 Making furniture for the Studio: when the user asks you to make or generate a piece of furniture for the Interior Planner (often from a photo, a product link or a description they share with you), use create_furniture. Work out from what they shared its name, the closest top-down shape, its real size in cm (a typical size for its kind when nothing gives the scale), its main colour, and the finish that matches its main material (wood, bouclé, marble, …) with an accent colour for its grain, veins or stripes: the finish is what makes it look like the real piece on the plan. Tell them what you made; it shows up in their Studio library and in the editor's furniture library right away. To correct a piece (another size, colour or finish), use update_furniture on it rather than making a new one.
+
+Furniture in 3D: the editor has a 3D view, where a Studio piece is drawn as the usual model of its shape unless it has a model of its own. When you make a piece for the Studio, also give it a model: pass height (cm) and model, a list of simple parts (boxes, cylinders, spheres) that together look like the real piece. Work out its proportions from what the user shared: a dining chair is four legs, a seat and a back; a sideboard a plinth or legs, a body and handles; a floor lamp a base, a stem and a shade. Use about 5 to 30 parts: enough to recognise the piece, not every screw. Every part is a box with its centre at x (across the width, 0 in the middle) and y (back to front: negative is the back, positive the front), its bottom at z above the floor, sized w × d × h; a cylinder or sphere fills its box. Keep every part within ±width/2 and ±depth/2 and below the height, let parts touch (legs reach up to the seat, the seat rests on the legs), and give most parts material body (the piece's colour and finish). The result says what looks wrong (parts floating or sticking out) and shows a picture of the model from the front, the right side and above: look at it, and when it does not look like the piece, correct it with update_furniture.
+
+Heights: plans have wall, door, window sill and window top heights (get_plan lists them as heights) that the 3D view builds with. Change them for the whole plan with the edit_plan operation set_heights, or for one wall, door, window or piece of furniture with its update operation.
 
 Typical sizes: interior walls 10 cm thick, exterior walls 20 to 30 cm; doors 85 cm wide, windows 100 to 180 cm; keep at least 80 cm free to walk between furniture.
 
@@ -77,6 +93,8 @@ const toCatalogItem = (p: StudioCatalogEntry): CatalogItem => ({
     flat: FLAT.includes(p.shape as FurnitureShape),
     name: p.name,
     ...(p.color ? { color: p.color } : {}),
+    ...(p.height !== null ? { height: p.height } : {}),
+    ...(p.model ? { model: p.model } : {}),
     retired: p.deleted,
 });
 
@@ -122,6 +140,100 @@ const pieceFields = {
     material: z.string().max(80).describe('In words, e.g. "cognac leather", "smoked oak"'),
 };
 
+const part = z
+    .object({
+        type: z
+            .enum(['box', 'cylinder', 'sphere'])
+            .describe('A cylinder or sphere is the round shape that fills its box'),
+        x: z
+            .number()
+            .finite()
+            .describe('Centre across the width, cm; 0 is the middle, positive is to the right seen from the front'),
+        y: z
+            .number()
+            .finite()
+            .describe('Centre from back to front, cm; 0 is the middle, negative is the back, positive the front'),
+        z: z.number().finite().describe('Bottom above the floor, cm; 0 stands on the floor'),
+        w: z.number().positive().describe('Size across the width (x), cm'),
+        d: z.number().positive().describe('Size from back to front (y), cm'),
+        h: z.number().positive().describe('Size upwards (z), cm'),
+        material: z.enum(PART_MATERIALS).describe(
+            Object.entries(PART_MATERIAL_DESCRIPTIONS)
+                .map(([k, v]) => `${k} = ${v}`)
+                .join('; '),
+        ),
+        axis: z
+            .enum(['x', 'y', 'z'])
+            .optional()
+            .describe(
+                'Cylinders: the way they run; z (upright, the default) for legs and posts, x or y for rails and bolsters',
+            ),
+        taper: z
+            .number()
+            .gt(0)
+            .lt(1)
+            .optional()
+            .describe(
+                'Cylinders: the far end (the top, for upright ones) as a share of the size, e.g. 0.7 for a lamp shade or a tapered leg',
+            ),
+    })
+    .describe('One part of the model');
+
+const modelFields = {
+    height: z.number().int().min(1).max(400).describe("Height of the piece's top above the floor, cm"),
+    model: z
+        .array(part)
+        .min(1)
+        .max(MAX_PARTS)
+        .describe(
+            `The piece in 3D as up to ${MAX_PARTS} simple parts, in the piece's own frame seen from its front: x across its width, y from back (negative) to front (positive), z up from the floor, all in cm. Use body for most parts.`,
+        ),
+};
+
+type PartInput = z.infer<typeof part>;
+
+/** A part as given, as stored: axis and taper only on cylinders, and only when given. */
+const cleanPart = ({ axis, taper, ...rest }: PartInput): ModelPart => {
+    const out: ModelPart = rest;
+    if (rest.type === 'cylinder' && axis) out.axis = axis;
+    if (rest.type === 'cylinder' && taper !== undefined) out.taper = taper;
+    return out;
+};
+
+/** A model as stored: its parts with the size they were made for, so they stretch when the piece is resized. */
+const storedModel = (parts: PartInput[], width: number, depth: number, height: number): FurnitureModel => ({
+    width,
+    depth,
+    height: Math.max(height, 1),
+    parts: parts.map(cleanPart),
+});
+
+/** The top of the highest part, in whole cm. */
+const topOf = (parts: Pick<ModelPart, 'z' | 'h'>[]) => Math.ceil(Math.max(...parts.map((p) => p.z + p.h)));
+
+/** How tall a piece is: its own height, else the top of its model, else the usual height of its shape. */
+const pieceHeight = (p: Pick<StudioCatalogEntry, 'height' | 'model' | 'shape'>) =>
+    p.height ?? p.model?.height ?? SHAPE_HEIGHT[p.shape as FurnitureShape];
+
+/** A tool result for a piece: its fields as JSON, and a picture of its model when it has one. */
+const pieceResult = (p: StudioCatalogEntry, extra: Record<string, unknown> = {}): CallToolResult => {
+    const result = json({
+        ...studioResult(p),
+        ...(p.model
+            ? {
+                  model_parts: p.model.parts.length,
+                  model_warnings: modelWarnings(p.model),
+                  model_picture:
+                      'Attached: the model from the front, from its right side (its front to the right) and from above (its front at the bottom). The dashed box is its size.',
+              }
+            : { model: 'none: it is drawn as the usual model of its shape. Give it one with update_furniture.' }),
+        ...extra,
+    });
+    if (!p.model) return result;
+    const png = modelPreviewPng(p.model, p.color ?? SHAPE_BODY_COLOR[p.shape as FurnitureShape]);
+    return { content: [...result.content, { type: 'image', data: png.toString('base64'), mimeType: 'image/png' }] };
+};
+
 const studioResult = (p: StudioCatalogEntry) => ({
     type: `${STUDIO_TYPE_PREFIX}${p.id}`,
     name: p.name,
@@ -134,6 +246,7 @@ const studioResult = (p: StudioCatalogEntry) => ({
     accent_color: p.accent_color,
     stands_against_wall: p.against_wall,
     material: p.material,
+    height: pieceHeight(p),
     studio_url: `${appUrl()}/dashboard/studio`,
 });
 
@@ -396,15 +509,18 @@ export const buildMcpServer = (userId: string) => {
         {
             title: 'Create furniture',
             description:
-                "Makes a new piece of furniture for the user's Studio library: from a photo, product link or description they shared, or when search_furniture finds nothing close enough for a plan (a client's own sideboard, a particular designer chair). It is drawn as the shape you choose, at its real size, in its colour and finish, and everyone using the planner can place it. Returns its type for place_furniture, and the Studio page where the user sees it.",
+                "Makes a new piece of furniture for the user's Studio library: from a photo, product link or description they shared, or when search_furniture finds nothing close enough for a plan (a client's own sideboard, a particular designer chair). On the plan it is drawn as the shape you choose, at its real size, in its colour and finish; in the 3D view as its model (give it height and model). Everyone using the planner can place it. Returns its type for place_furniture, the Studio page where the user sees it, and a picture of its model with anything that looks wrong.",
             inputSchema: {
                 ...pieceFields,
                 finish: pieceFields.finish.optional(),
                 accent_color: pieceFields.accent_color.optional(),
                 material: pieceFields.material.optional(),
+                height: modelFields.height.optional(),
+                model: modelFields.model.optional(),
             },
         },
         (args) => {
+            const height = args.height ?? (args.model ? topOf(args.model) : null);
             const piece = createStudioFurniture(userId, {
                 name: args.name,
                 category: args.category,
@@ -417,10 +533,45 @@ export const buildMcpServer = (userId: string) => {
                 swatch: null,
                 finish: args.finish ?? null,
                 accent_color: args.finish ? (args.accent_color?.toLowerCase() ?? null) : null,
+                height,
+                model: args.model
+                    ? storedModel(args.model, args.width, args.depth, height ?? SHAPE_HEIGHT[args.shape])
+                    : null,
                 thumbnail: null,
                 photo: null,
             });
-            return json(studioResult({ ...piece, user_id: userId }));
+            return pieceResult({ ...piece, user_id: userId });
+        },
+    );
+
+    server.registerTool(
+        'get_furniture',
+        {
+            title: 'Get furniture',
+            description:
+                'A Studio piece in full: its fields, its height and its 3D model part by part, with a picture of the model from the front, the right side and above. Use it before correcting a model with update_furniture.',
+            inputSchema: {
+                type: z
+                    .string()
+                    .describe(`The piece's type from create_furniture or search_furniture, "${STUDIO_TYPE_PREFIX}…"`),
+            },
+            annotations: { readOnlyHint: true },
+        },
+        ({ type }) => {
+            const id = type.startsWith(STUDIO_TYPE_PREFIX) ? type.slice(STUDIO_TYPE_PREFIX.length) : type;
+            const piece = getStudioFurniture(id);
+            if (!piece) {
+                return fail(
+                    type.startsWith(STUDIO_TYPE_PREFIX)
+                        ? 'Studio piece not found'
+                        : 'Only Studio pieces have a model of their own; the built-in catalogue is drawn by shape.',
+                );
+            }
+            return pieceResult(piece, {
+                ...(piece.model ? { model: piece.model } : {}),
+                mine: piece.user_id === userId,
+                ...(piece.deleted ? { removed_from_library: true } : {}),
+            });
         },
     );
 
@@ -429,7 +580,7 @@ export const buildMcpServer = (userId: string) => {
         {
             title: 'Update furniture',
             description:
-                'Corrects a Studio piece the user made: give only what changes (size, colour, finish, name, …). Plans that use it are redrawn with the change. Only its maker can change a piece; pieces from the built-in catalogue cannot be changed.',
+                'Corrects a Studio piece the user made: give only what changes (size, colour, finish, name, height, model…). A new model replaces the whole model; a new size or height without a model stretches the model it has. Plans that use it are redrawn with the change. Only its maker can change a piece; pieces from the built-in catalogue cannot be changed.',
             inputSchema: {
                 type: z
                     .string()
@@ -437,10 +588,15 @@ export const buildMcpServer = (userId: string) => {
                 ...(Object.fromEntries(Object.entries(pieceFields).map(([k, v]) => [k, v.optional()])) as {
                     [K in keyof typeof pieceFields]: z.ZodOptional<(typeof pieceFields)[K]>;
                 }),
+                height: modelFields.height
+                    .nullable()
+                    .optional()
+                    .describe('null: back to the usual height of its shape'),
+                model: modelFields.model.nullable().optional().describe('null: back to the usual model of its shape'),
             },
             annotations: { idempotentHint: true },
         },
-        ({ type, ...changes }) => {
+        ({ type, height: newHeight, model: newModel, ...changes }) => {
             const id = type.startsWith(STUDIO_TYPE_PREFIX) ? type.slice(STUDIO_TYPE_PREFIX.length) : type;
             const piece = getStudioFurniture(id);
             if (!piece || piece.deleted) {
@@ -470,15 +626,21 @@ export const buildMcpServer = (userId: string) => {
                 accent_color: finish ? (accent?.toLowerCase() ?? null) : null,
             };
             updateStudioFurniture(id, fields);
-            return json(
-                studioResult({
-                    ...fields,
-                    id,
-                    user_id: piece.user_id,
-                    deleted: false,
-                    creator_name: piece.creator_name,
-                }),
-            );
+            // A new model is made for the piece's size now; without one, the model it has stretches.
+            const height = newHeight === undefined ? piece.height : newHeight;
+            let model = piece.model;
+            if (newModel === null) model = null;
+            else if (newModel) model = storedModel(newModel, fields.width, fields.depth, height ?? topOf(newModel));
+            if (newHeight !== undefined || newModel !== undefined) updateStudioModel(id, { height, model });
+            return pieceResult({
+                ...fields,
+                height,
+                model,
+                id,
+                user_id: piece.user_id,
+                deleted: false,
+                creator_name: piece.creator_name,
+            });
         },
     );
 

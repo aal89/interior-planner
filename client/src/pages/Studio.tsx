@@ -7,7 +7,7 @@ import {
     SparklesIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -27,7 +27,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
-import { FURNITURE_CATEGORIES, type FurnitureCategory, type FurnitureShape } from '@shared/furniture';
+import {
+    type CatalogItem,
+    FURNITURE_CATEGORIES,
+    type FurnitureCategory,
+    type FurnitureShape,
+    SHAPE_HEIGHT,
+} from '@shared/furniture';
 import { http } from '@/lib/http';
 import { pieceSwatch, type StudioPiece } from '@/lib/studio';
 import { FINISHES, type Finish } from '@shared/materials';
@@ -49,6 +55,10 @@ type Draft = {
     accentColor: string | null;
     /** The sample cut from its photo, for pieces made before the Studio moved to AI assistants. */
     photoSwatch: string | null;
+    /** Its height as typed; empty for the usual height of its shape. */
+    height: string;
+    /** Its 3D model, made by an AI assistant (not edited here). */
+    model: StudioPiece['model'];
 };
 
 /** An AI assistant connected to the account (Settings › AI assistants). */
@@ -72,6 +82,8 @@ const toDraft = (p: StudioPiece): Draft => ({
     look: p.finish ?? (p.swatch ? 'photo' : 'plain'),
     accentColor: p.accent_color,
     photoSwatch: p.swatch,
+    height: p.height === null ? '' : String(p.height),
+    model: p.model,
 });
 
 /** The draft as the server stores it: which of finish and photo sample it is drawn with. */
@@ -86,6 +98,18 @@ const cm = (text: string) => {
     const n = Math.round(Number(text));
     return Number.isFinite(n) && n >= 10 && n <= 1000 ? n : null;
 };
+
+/** A height in cm as typed: null for the usual height (empty), undefined when it is not one the server accepts. */
+const heightCm = (text: string) => {
+    if (!text.trim()) return null;
+    const n = Math.round(Number(text));
+    return Number.isFinite(n) && n >= 1 && n <= 400 ? n : undefined;
+};
+
+/** The 3D preview loads three.js only when the form opens. */
+const FurniturePreview3D = lazy(() =>
+    import('@/components/FloorPlan3D').then((m) => ({ default: m.FurniturePreview3D })),
+);
 
 const SHAPES: FurnitureShape[] = [
     'sofa',
@@ -384,6 +408,14 @@ const PieceCard = ({ piece, onEdit, onRemove }: { piece: StudioPiece; onEdit: ()
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                         {piece.width} × {piece.depth} cm · {t.studio.shapes[piece.shape]}
+                        {piece.model && (
+                            <span
+                                className="ml-1.5 rounded-md bg-[#2dd4bf]/15 px-1.5 py-px text-[10px] font-semibold text-foreground"
+                                title={t.studio.has3d}
+                            >
+                                3D
+                            </span>
+                        )}
                     </p>
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         {piece.mine
@@ -449,8 +481,26 @@ const Composer = ({
         section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, [draft.id]);
 
+    const height = heightCm(draft.height);
+    /** The draft as the catalogue would hold it, for the 3D preview. */
+    const previewEntry: CatalogItem = {
+        type: 'preview',
+        category: draft.category,
+        shape: draft.shape,
+        width: width ?? 80,
+        depth: depth ?? 50,
+        againstWall: draft.againstWall,
+        flat: ['rug', 'roundRug', 'organicRug'].includes(draft.shape),
+        color: draft.color,
+        ...(pieceSwatch({ ...lookFields(draft), color: draft.color })
+            ? { swatch: pieceSwatch({ ...lookFields(draft), color: draft.color }) }
+            : {}),
+        ...(height ? { height } : {}),
+        ...(draft.model ? { model: draft.model } : {}),
+    };
+
     const save = async () => {
-        if (!draft.name.trim() || width === null || depth === null) return;
+        if (!draft.name.trim() || width === null || depth === null || height === undefined) return;
         setLoading(true);
         setError(null);
         const fields = {
@@ -463,6 +513,7 @@ const Composer = ({
             against_wall: draft.againstWall,
             material: draft.material.trim(),
             ...lookFields(draft),
+            height,
         };
         const res = await http.patch<StudioPiece>(`/api/studio/furniture/${draft.id}`, fields);
         setLoading(false);
@@ -486,6 +537,14 @@ const Composer = ({
                             color={draft.color}
                             className="h-40 w-full"
                         />
+                    </div>
+                    <div className="rounded-xl border border-border p-3">
+                        <p className="mb-1 text-xs font-medium text-muted-foreground">
+                            {draft.model ? t.studio.preview3dOwn : t.studio.preview3dShape}
+                        </p>
+                        <Suspense fallback={<div className="h-56" />}>
+                            <FurniturePreview3D entry={previewEntry} className="h-56 w-full cursor-grab" />
+                        </Suspense>
                     </div>
                 </div>
 
@@ -558,6 +617,17 @@ const Composer = ({
                             value={draft.depth}
                             aria-invalid={depth === null}
                             onChange={(e) => set({ depth: e.target.value })}
+                        />
+                    </Field>
+                    <Field label={t.studio.height}>
+                        <Input
+                            type="number"
+                            min={1}
+                            max={400}
+                            value={draft.height}
+                            placeholder={String(draft.model?.height ?? SHAPE_HEIGHT[draft.shape])}
+                            aria-invalid={height === undefined}
+                            onChange={(e) => set({ height: e.target.value })}
                         />
                     </Field>
                     <Field label={t.studio.material}>

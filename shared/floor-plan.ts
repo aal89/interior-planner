@@ -15,6 +15,8 @@ export type Wall = {
     thickness: number;
     /** What its faces are finished with: `left` is the face on the left looking from a to b. */
     finishes?: Partial<Record<WallSide, WallFinish>>;
+    /** Its own height in cm (a half wall, a kitchen bar), instead of the plan's wall height. */
+    height?: number;
 };
 
 export type WallSide = 'left' | 'right';
@@ -52,6 +54,10 @@ export type Opening = {
     style?: DoorStyle;
     /** Windows: curtain or blinds. Missing means none. */
     covering?: WindowCovering;
+    /** Windows: height of the sill above the floor in cm, instead of the plan's. */
+    sill?: number;
+    /** Height of the top of the opening above the floor in cm, instead of the plan's door or window head. */
+    head?: number;
 };
 
 /** Which way a stair turns at one of its ends, seen by someone walking up. */
@@ -99,6 +105,8 @@ export type FurnitureItem = {
     builtIn?: boolean;
     /** What it actually is, for the customer: shown in its callout. */
     spec?: FurnitureSpec;
+    /** Its height in cm, instead of the usual height of its kind (see furnitureHeight). */
+    height?: number;
 };
 
 /** Product details of a piece of furniture. Every field is optional; empty ones are left out. */
@@ -161,8 +169,29 @@ export type Fill = {
     patternAngle: number;
 };
 
+/**
+ * How high things are, in cm above the floor: what the 3D view builds the plan up to. Each one can be
+ * overridden per wall, door, window or piece of furniture.
+ */
+export type PlanHeights = {
+    /** Walls, floor to ceiling. */
+    wall: number;
+    /** The top of doorways. */
+    door: number;
+    /** The bottom of windows. */
+    windowSill: number;
+    /** The top of windows. */
+    windowHead: number;
+};
+
+export const DEFAULT_HEIGHTS: PlanHeights = { wall: 260, door: 210, windowSill: 90, windowHead: 210 };
+export const MIN_HEIGHT = 0;
+export const MAX_WALL_HEIGHT = 1000;
+
 export type FloorPlan = {
     version: 1;
+    /** Heights that differ from DEFAULT_HEIGHTS; missing means all defaults. */
+    heights?: Partial<PlanHeights>;
     walls: Wall[];
     openings: Opening[];
     stairs: Stair[];
@@ -574,6 +603,24 @@ export const wallFrame = (w: Wall) => {
     return { len, d, n: leftNormal(d), half: w.thickness / 2 };
 };
 
+/** The plan's heights, defaults filled in. */
+export const planHeights = (plan: Pick<FloorPlan, 'heights'>): PlanHeights => ({ ...DEFAULT_HEIGHTS, ...plan.heights });
+
+/** How tall a wall stands, in cm. */
+export const wallHeight = (w: Wall, heights: PlanHeights) => w.height ?? heights.wall;
+
+/**
+ * The bottom and top of the hole an opening cuts, in cm above the floor: a door from the floor, a
+ * window from its sill. Kept inside the wall, and at least a centimetre tall.
+ */
+export const openingHeights = (o: Opening, w: Wall, heights: PlanHeights): { bottom: number; top: number } => {
+    const wallTop = wallHeight(w, heights);
+    const door = o.kind === 'door';
+    const bottom = door ? 0 : Math.min(Math.max(o.sill ?? heights.windowSill, 0), Math.max(wallTop - 1, 0));
+    const top = Math.min(Math.max(o.head ?? (door ? heights.door : heights.windowHead), bottom + 1), wallTop);
+    return { bottom, top };
+};
+
 /** Where an opening actually sits on its wall: clamped inside it, or null when it no longer fits. */
 export const openingSpan = (o: Opening, w: Wall): { t0: number; t1: number } | null => {
     const len = wallLength(w);
@@ -748,6 +795,64 @@ export const stairGeometry = (s: Stair) => {
     return { treads, walk: path, arrowHead };
 };
 
+/**
+ * The treads of a stair as floor outlines, from the bottom step to the top one: winders in the turn
+ * squares, straight treads between. Each one stands a step higher than the one before.
+ */
+export const stairSteps = (s: Stair): Point[][] => {
+    const { d, n, c } = stairFrame(s);
+    const at = (along: number, across: number) => add(add(c, scale(d, along)), scale(n, across));
+    const l = s.length / 2;
+    const w = s.width / 2;
+    let a0 = -l + (s.bottomTurn !== 'none' ? s.width : 0);
+    let a1 = l - (s.topTurn !== 'none' ? s.width : 0);
+    if (a1 < a0) a0 = a1 = (a0 + a1) / 2;
+    const straightSteps = Math.max(1, s.steps - WINDERS_PER_TURN * turnCount(s));
+    const going = (a1 - a0) / straightSteps;
+
+    /** The winders of a quarter turn: wedges around the newel, from angle 0 to a quarter turn. */
+    const winders = (newel: Point, u: Point, v: Point): Point[][] => {
+        const edge = (theta: number) =>
+            add(
+                newel,
+                scale(
+                    add(scale(u, Math.cos(theta)), scale(v, Math.sin(theta))),
+                    s.width / Math.max(Math.cos(theta), Math.sin(theta)),
+                ),
+            );
+        const corner = add(newel, scale(add(u, v), s.width));
+        const out: Point[][] = [];
+        for (let i = 0; i < WINDERS_PER_TURN; i++) {
+            const from = ((i / WINDERS_PER_TURN) * Math.PI) / 2;
+            const to = (((i + 1) / WINDERS_PER_TURN) * Math.PI) / 2;
+            const wedge = [newel, edge(from)];
+            if (from < Math.PI / 4 - 1e-9 && to > Math.PI / 4 + 1e-9) wedge.push(corner);
+            wedge.push(edge(to));
+            out.push(wedge);
+        }
+        return out;
+    };
+
+    const steps: Point[][] = [];
+    // The walker enters the bottom square from its side and leaves the top one to its side: see stairGeometry.
+    if (s.bottomTurn !== 'none') {
+        const side = s.bottomTurn === 'left' ? -1 : 1;
+        steps.push(...winders(at(a0, side * w), scale(d, -1), scale(n, -side)));
+    }
+    if (a1 > a0) {
+        for (let i = 0; i < straightSteps; i++) {
+            const p = a0 + i * going;
+            const q = p + going;
+            steps.push([at(p, w), at(q, w), at(q, -w), at(p, -w)]);
+        }
+    }
+    if (s.topTurn !== 'none') {
+        const side = s.topTurn === 'left' ? -1 : 1;
+        steps.push(...winders(at(a1, side * w), d, scale(n, -side)).reverse());
+    }
+    return steps;
+};
+
 export const hitStair = (p: Point, stairs: Stair[], tolerance: number): Stair | null => {
     for (let i = stairs.length - 1; i >= 0; i--) {
         const s = stairs[i]!;
@@ -856,6 +961,7 @@ const isPoint = (v: unknown): v is Point =>
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isHeight = (v: unknown): v is number => isNum(v) && v >= MIN_HEIGHT && v <= MAX_WALL_HEIGHT;
 
 /** Parse a stored plan, discarding anything malformed rather than throwing. */
 export const parsePlan = (raw: string | null): FloorPlan => {
@@ -869,6 +975,7 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             furniture?: unknown;
             notes?: unknown;
             fills?: unknown;
+            heights?: unknown;
         };
         if (data.version !== 1 || !Array.isArray(data.walls)) return EMPTY_PLAN;
         const isFinish = (f: unknown): f is WallFinish =>
@@ -894,7 +1001,10 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                     const f = isObject(finishes) ? finishes[side] : undefined;
                     if (isFinish(f)) kept[side] = { kind: f.kind, color: f.color };
                 }
-                return Object.keys(kept).length > 0 ? { ...rest, finishes: kept } : rest;
+                const { height, ...base } = rest;
+                const wall: Wall = Object.keys(kept).length > 0 ? { ...base, finishes: kept } : base;
+                if (isHeight(height) && height > 0) wall.height = height;
+                return wall;
             });
         // Plans saved before openings and stairs existed simply have none.
         const openings = (Array.isArray(data.openings) ? data.openings : [])
@@ -910,8 +1020,10 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             )
             .map((o) => {
                 // Keep a door style or window covering only when it is a known one and not the default.
-                const { style, covering, ...rest } = o;
+                const { style, covering, sill, head, ...rest } = o;
                 const opening: Opening = { ...rest, flip: o.flip === true, hingeEnd: o.hingeEnd === true };
+                if (o.kind === 'window' && isHeight(sill)) opening.sill = sill;
+                if (isHeight(head)) opening.head = head;
                 if (o.kind === 'door' && style !== 'swing' && DOOR_STYLES.includes(style as DoorStyle))
                     opening.style = style as DoorStyle;
                 if (o.kind === 'window' && covering !== 'none' && WINDOW_COVERINGS.includes(covering as WindowCovering))
@@ -947,8 +1059,9 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             )
             .map((f) => {
                 // Drop a colour that is not a plain hex colour, and a built-in mark that is not `true`.
-                const { color, builtIn, spec, ...rest } = f;
+                const { color, builtIn, spec, height, ...rest } = f;
                 const item: FurnitureItem = builtIn === true ? { ...rest, builtIn } : rest;
+                if (isHeight(height)) item.height = height;
                 // Keep only the known spec fields that hold text.
                 if (isObject(spec)) {
                     const kept: FurnitureSpec = {};
@@ -1000,7 +1113,17 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                 pattern: (FLOOR_PATTERNS as readonly unknown[]).includes(f.pattern) ? f.pattern : 'solid',
                 patternAngle: f.patternAngle === 90 ? 90 : 0,
             }));
-        return withoutOrphans({ version: 1, walls, openings, stairs, furniture, notes, fills });
+        // Keep only the plan heights that are set to something sensible.
+        const heights: Partial<PlanHeights> = {};
+        if (isObject(data.heights)) {
+            for (const key of Object.keys(DEFAULT_HEIGHTS) as (keyof PlanHeights)[]) {
+                const value = data.heights[key];
+                if (isHeight(value) && (key !== 'wall' || value > 0)) heights[key] = value;
+            }
+        }
+        const plan: FloorPlan = { version: 1, walls, openings, stairs, furniture, notes, fills };
+        if (Object.keys(heights).length > 0) plan.heights = heights;
+        return withoutOrphans(plan);
     } catch {
         return EMPTY_PLAN;
     }

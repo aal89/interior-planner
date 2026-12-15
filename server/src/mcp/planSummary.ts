@@ -2,14 +2,17 @@ import {
     add,
     type FloorPlan,
     innerLength,
+    openingHeights,
     planBounds,
+    planHeights,
     type Point,
     scale,
     wallFrame,
+    wallHeight,
     wallLength,
     wallMeasurements,
 } from '../../../shared/floor-plan';
-import { catalogItem } from '../../../shared/furniture';
+import { catalogItem, furnitureHeight } from '../../../shared/furniture';
 import { FURNITURE_NAMES } from '../../../shared/furniture-names';
 import { allRooms } from '../../../shared/rooms';
 import { compassOf, facingOf, sideNormal } from './planEdits';
@@ -31,10 +34,17 @@ export const describePlan = (plan: FloorPlan) => {
     };
     const { labelled } = wallMeasurements(plan.walls);
     const bounds = planBounds(plan);
+    const heights = planHeights(plan);
 
     return {
         units: 'cm; x grows east (right), y grows south (down); north is up',
         bounds: bounds && { min: rp(bounds.min), max: rp(bounds.max) },
+        heights: {
+            walls: heights.wall,
+            door_tops: heights.door,
+            window_sills: heights.windowSill,
+            window_tops: heights.windowHead,
+        },
         rooms: rooms.map((room, i) => {
             const floor = plan.fills.find((f) => room.contains(f.seed));
             return {
@@ -65,20 +75,29 @@ export const describePlan = (plan: FloorPlan) => {
                 length: r(wallLength(w)),
                 inner_length: r(innerLength(w, labelled)),
                 thickness: w.thickness,
+                height: wallHeight(w, heights),
+                ...(w.height !== undefined ? { own_height: true } : {}),
                 left: sideInfo('left'),
                 right: sideInfo('right'),
             };
         }),
-        doors_and_windows: plan.openings.map((o) => ({
-            id: o.id,
-            kind: o.kind,
-            wall: o.wallId,
-            offset: r(o.offset),
-            width: o.width,
-            ...(o.kind === 'door' ? { style: o.style ?? 'swing', hinge: o.hingeEnd ? 'second' : 'first' } : {}),
-            ...(o.kind === 'window' ? { covering: o.covering ?? 'none' } : {}),
-            opens_to: o.flip ? 'right' : 'left',
-        })),
+        doors_and_windows: plan.openings.map((o) => {
+            const wall = plan.walls.find((w) => w.id === o.wallId);
+            const { bottom, top } = wall ? openingHeights(o, wall, heights) : { bottom: 0, top: heights.door };
+            return {
+                id: o.id,
+                kind: o.kind,
+                wall: o.wallId,
+                offset: r(o.offset),
+                width: o.width,
+                ...(o.kind === 'window' ? { sill: r(bottom) } : {}),
+                head: r(top),
+                ...(o.sill !== undefined || o.head !== undefined ? { own_heights: true } : {}),
+                ...(o.kind === 'door' ? { style: o.style ?? 'swing', hinge: o.hingeEnd ? 'second' : 'first' } : {}),
+                ...(o.kind === 'window' ? { covering: o.covering ?? 'none' } : {}),
+                opens_to: o.flip ? 'right' : 'left',
+            };
+        }),
         furniture: plan.furniture.map((f) => {
             const entry = catalogItem(f.type);
             return {
@@ -90,6 +109,7 @@ export const describePlan = (plan: FloorPlan) => {
                 width: r(f.width),
                 depth: r(f.depth),
                 angle: r(f.angle),
+                height: r(furnitureHeight(f)),
                 facing: facingOf(f.angle),
                 room: roomOf({ x: f.x, y: f.y }),
                 ...(entry.flat ? { lies_flat: true } : {}),

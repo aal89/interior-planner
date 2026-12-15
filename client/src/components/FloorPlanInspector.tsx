@@ -5,7 +5,10 @@ import {
     Copy01Icon,
     Delete02Icon,
     FlipHorizontalIcon,
+    ArrowDown01Icon,
+    RefreshIcon,
     RotateClockwiseIcon,
+    RulerIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useState } from 'react';
@@ -15,6 +18,7 @@ import { furnitureName } from '@/components/FurnitureLibrary';
 import { Button } from '@/components/ui/button';
 import { NOTE_COLOR_CLASS, SmoothCurveIcon } from '@/components/FloorPlanCanvas';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Toggle } from '@/components/ui/toggle';
@@ -32,7 +36,12 @@ import {
     SPEC_FIELDS,
     WINDOW_COVERINGS,
     MIN_WALL_THICKNESS,
+    DEFAULT_HEIGHTS,
+    MAX_WALL_HEIGHT,
     NOTE_COLORS,
+    openingHeights,
+    type PlanHeights,
+    wallHeight,
     type Note,
     type NoteColor,
     type Opening,
@@ -41,7 +50,7 @@ import {
     type Wall,
     wallLength,
 } from '@shared/floor-plan';
-import { canBeBuiltIn, catalogItem } from '@shared/furniture';
+import { canBeBuiltIn, catalogItem, furnitureHeight } from '@shared/furniture';
 import { cn } from '@/lib/utils';
 
 /** A numeric input that commits on blur or Enter and reverts on Escape or invalid input. */
@@ -114,6 +123,54 @@ export const CmField = ({
         </div>
     );
 };
+
+/**
+ * A height that falls back to a default (the plan's, or the usual one for a piece of furniture):
+ * shows what applies, and offers to go back to the default once it has its own.
+ */
+const HeightField = ({
+    id,
+    label,
+    value,
+    fallback,
+    min = 1,
+    max = MAX_WALL_HEIGHT,
+    resetLabel,
+    onChange,
+}: {
+    id: string;
+    label: string;
+    /** Its own height, or undefined when it follows the default. */
+    value: number | undefined;
+    fallback: number;
+    min?: number;
+    max?: number;
+    resetLabel: string;
+    onChange: (value: number | undefined) => void;
+}) => (
+    <div className="flex items-end gap-1">
+        <CmField
+            id={id}
+            label={label}
+            value={value ?? fallback}
+            min={min}
+            max={max}
+            onCommit={(v) => onChange(v === fallback ? undefined : v)}
+            className="min-w-0 flex-1"
+        />
+        {value !== undefined && (
+            <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={resetLabel}
+                title={resetLabel}
+                onClick={() => onChange(undefined)}
+            >
+                <HugeiconsIcon icon={RefreshIcon} />
+            </Button>
+        )}
+    </div>
+);
 
 const Panel = ({
     title,
@@ -197,10 +254,15 @@ export const WallInspector = ({
     onLengthChange,
     onThicknessChange,
     onFinishChange,
+    heights,
+    onHeightChange,
     onDelete,
     onClose,
 }: {
     wall: Wall;
+    /** The plan's heights: a wall without its own height is as high as the plan says. */
+    heights: PlanHeights;
+    onHeightChange: (cm: number | undefined) => void;
     /** Measured along the inside face; editing it moves the wall's `b` end. */
     innerLength: number;
     /** What to call each face, by where it faces on screen. */
@@ -234,6 +296,14 @@ export const WallInspector = ({
                 max={MAX_WALL_THICKNESS}
                 onCommit={onThicknessChange}
             />
+            <HeightField
+                id="wall-height"
+                label={t.view3d.height}
+                value={wall.height}
+                fallback={heights.wall}
+                resetLabel={t.view3d.planDefault}
+                onChange={onHeightChange}
+            />
             <div className="flex flex-col gap-2.5 border-t border-border pt-2.5">
                 <span className="text-xs font-medium text-foreground">{t.finish.title}</span>
                 {(['left', 'right'] as const).map((side) => (
@@ -251,12 +321,17 @@ export const WallInspector = ({
 
 export const OpeningInspector = ({
     opening,
+    wall,
+    heights,
     maxWidth,
     onChange,
     onDelete,
     onClose,
 }: {
     opening: Opening;
+    /** The wall it is in, and the plan's heights: its sill and top follow those unless it has its own. */
+    wall: Wall;
+    heights: PlanHeights;
     /** The wall's length: an opening cannot be wider. */
     maxWidth: number;
     onChange: (patch: Partial<Opening>) => void;
@@ -280,6 +355,40 @@ export const OpeningInspector = ({
                 max={Math.floor(maxWidth)}
                 onCommit={(width) => onChange({ width })}
             />
+            {door ? (
+                <HeightField
+                    id="door-head"
+                    label={t.view3d.height}
+                    value={opening.head}
+                    fallback={heights.door}
+                    max={Math.floor(wallHeight(wall, heights))}
+                    resetLabel={t.view3d.planDefault}
+                    onChange={(head) => onChange({ head })}
+                />
+            ) : (
+                <div className="grid grid-cols-2 gap-2">
+                    <HeightField
+                        id="window-sill"
+                        label={t.view3d.sill}
+                        value={opening.sill}
+                        fallback={heights.windowSill}
+                        min={0}
+                        max={Math.floor(openingHeights(opening, wall, heights).top - 1)}
+                        resetLabel={t.view3d.planDefault}
+                        onChange={(sill) => onChange({ sill })}
+                    />
+                    <HeightField
+                        id="window-head"
+                        label={t.view3d.head}
+                        value={opening.head}
+                        fallback={heights.windowHead}
+                        min={Math.ceil(openingHeights(opening, wall, heights).bottom + 1)}
+                        max={Math.floor(wallHeight(wall, heights))}
+                        resetLabel={t.view3d.planDefault}
+                        onChange={(head) => onChange({ head })}
+                    />
+                </div>
+            )}
             {door ? (
                 <>
                     <Segmented
@@ -594,6 +703,15 @@ export const FurnitureInspector = ({
                 suffix="°"
                 onCommit={(angle) => onChange({ angle: ((angle % 360) + 360) % 360 })}
             />
+            <HeightField
+                id="furniture-height"
+                label={t.view3d.height}
+                value={item.height}
+                fallback={furnitureHeight({ type: item.type })}
+                min={0}
+                resetLabel={t.view3d.usualHeight}
+                onChange={(height) => onChange({ height })}
+            />
             <ActionButton
                 icon={RotateClockwiseIcon}
                 label={t.editor.rotate}
@@ -727,5 +845,58 @@ export const NoteInspector = ({
                 </Toggle>
             )}
         </Panel>
+    );
+};
+
+/**
+ * The plan's heights (walls, doors, window sills and tops), in a popover on the toolbar. Single
+ * walls, doors, windows and pieces of furniture can override them in their own inspector.
+ */
+export const PlanHeightsButton = ({
+    heights,
+    onChange,
+}: {
+    heights: PlanHeights;
+    onChange: (heights: PlanHeights) => void;
+}) => {
+    const { t } = useLanguage();
+    const fields: { key: keyof PlanHeights; label: string; min: number; max: number }[] = [
+        { key: 'wall', label: t.view3d.wallHeight, min: 1, max: MAX_WALL_HEIGHT },
+        { key: 'door', label: t.view3d.doorHeight, min: 1, max: heights.wall },
+        { key: 'windowSill', label: t.view3d.windowSill, min: 0, max: heights.windowHead - 1 },
+        { key: 'windowHead', label: t.view3d.windowHead, min: heights.windowSill + 1, max: heights.wall },
+    ];
+    return (
+        <Popover>
+            <PopoverTrigger render={<Button variant="outline" size="sm" className="shrink-0" />}>
+                <HugeiconsIcon icon={RulerIcon} data-icon="inline-start" />
+                {t.view3d.heights}
+                <HugeiconsIcon icon={ArrowDown01Icon} data-icon="inline-end" />
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-72 gap-3">
+                <div className="grid grid-cols-2 gap-2">
+                    {fields.map(({ key, label, min, max }) => (
+                        <CmField
+                            key={key}
+                            id={`plan-height-${key}`}
+                            label={label}
+                            value={heights[key]}
+                            min={min}
+                            max={max}
+                            onCommit={(cm) => onChange({ ...heights, [key]: cm })}
+                        />
+                    ))}
+                </div>
+                <p className="text-xs text-muted-foreground">{t.view3d.heightsHint}</p>
+                {(Object.keys(DEFAULT_HEIGHTS) as (keyof PlanHeights)[]).some(
+                    (k) => heights[k] !== DEFAULT_HEIGHTS[k],
+                ) && (
+                    <Button variant="ghost" size="sm" className="self-start" onClick={() => onChange(DEFAULT_HEIGHTS)}>
+                        <HugeiconsIcon icon={RefreshIcon} data-icon="inline-start" />
+                        {t.view3d.resetHeights}
+                    </Button>
+                )}
+            </PopoverContent>
+        </Popover>
     );
 };

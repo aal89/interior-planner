@@ -443,9 +443,48 @@ const hasArc = (img: RasterImage, s: Segment, hinge: number, side: number, dir: 
                 if (luminance(img, p.x, p.y) < 190) dark = true;
             }
         }
-        if (dark) hits++;
+        // A swing is a thin line: light just inside and outside it, unlike a grey cupboard or floor.
+        // Its radius can be a little more than the leaf as measured, so look for it around there.
+        const lum = (r: number) => {
+            const p = axisPoint(s.o, hinge + dir * r * Math.sin(angle), face + side * r * Math.cos(angle));
+            return luminance(img, p.x, p.y);
+        };
+        let thin = false;
+        for (let r = len - 3; r <= len + 8 && !thin; r++) {
+            const around = Math.min(lum(r - ARC_CLEARANCE_PX), lum(r + ARC_CLEARANCE_PX));
+            if (lum(r) < 190 && around - lum(r) >= ARC_CONTRAST) thin = true;
+        }
+        if (dark && thin) hits++;
     }
     return hits >= 2;
+};
+
+/** How far (px) inside and outside a swing arc the drawing must be lighter, for it to be a thin line. */
+const ARC_CLEARANCE_PX = 5;
+/** How much lighter (luminance) it must be there: floors are tinted, so compare rather than ask for white. */
+const ARC_CONTRAST = 40;
+
+/** Share of the wall band that must be dark for a line across it: a frame post, or where the wall resumes. */
+const FRAME_LINE_SHARE = 0.4;
+
+/**
+ * Walk along the wall band from `from` in `dir` (±1), at most `limit` px, to the first line across
+ * the band: a frame post or the end of the opening. That is where a door's frame stops; its leaf
+ * is drawn a little shorter. Null when there is none within reach.
+ */
+const frameEdge = (img: RasterImage, s: Segment, from: number, dir: number, limit: number) => {
+    for (let k = 0; k <= limit; k++) {
+        const along = from + dir * k;
+        let dark = 0;
+        let total = 0;
+        for (let q = Math.floor(s.c - s.t / 2); q <= Math.ceil(s.c + s.t / 2); q++) {
+            const p = axisPoint(s.o, along, q);
+            total++;
+            if (luminance(img, p.x, p.y) < 170) dark++;
+        }
+        if (dark / total >= FRAME_LINE_SHARE) return along;
+    }
+    return null;
 };
 
 type Span = { o: 'h' | 'v'; c: number; t: number; from: number; to: number };
@@ -640,8 +679,11 @@ const classifySpans = (spans: Span[], segs: Segment[], img: RasterImage, ext: nu
                     const other = along + dir * len;
                     if (other < sp.from - 3 || other > sp.to + 3) continue;
                     if (!hasArc(img, s, along, side, dir, len)) continue;
-                    const from = Math.max(sp.from, Math.min(along, other));
-                    const to = Math.min(sp.to, Math.max(along, other));
+                    // The door fills its frame: out from the leaf's ends to the posts or wall on either side.
+                    const lo = Math.min(along, other);
+                    const hi = Math.max(along, other);
+                    const from = Math.max(sp.from, frameEdge(img, s, lo + 2, -1, ext) ?? lo);
+                    const to = Math.min(sp.to, frameEdge(img, s, hi - 2, 1, ext) ?? hi);
                     if (doors.some((d) => from < d.to && d.from < to)) continue;
                     doors.push({
                         wall,

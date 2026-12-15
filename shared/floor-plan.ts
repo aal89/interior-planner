@@ -184,7 +184,7 @@ export type PlanHeights = {
     windowHead: number;
 };
 
-export const DEFAULT_HEIGHTS: PlanHeights = { wall: 260, door: 210, windowSill: 90, windowHead: 210 };
+export const DEFAULT_HEIGHTS: PlanHeights = { wall: 240, door: 210, windowSill: 90, windowHead: 210 };
 export const MIN_HEIGHT = 0;
 export const MAX_WALL_HEIGHT = 1000;
 
@@ -369,7 +369,7 @@ export const snapMeasurePoint = (
     opts: { tolerance: number; grid: boolean; from?: Point | null; lockAngle?: boolean },
 ): { point: Point; kind: MeasureSnapKind } => {
     const from = opts.from ?? null;
-    const edges = outlines.flatMap((poly) => poly.map((p, i) => [p, poly[(i + 1) % poly.length]] as const));
+    const edges = outlines.flatMap((poly) => poly.map((p, i) => [p, poly[(i + 1) % poly.length] ?? p] as const));
 
     if (from && opts.lockAngle) {
         const target = constrainAngle(from, raw);

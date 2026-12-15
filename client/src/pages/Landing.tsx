@@ -178,18 +178,11 @@ export const Landing = () => {
                             ))}
                         </div>
                         <img
-                            src="/landing/editor-editorial.jpg"
+                            src="/landing/editor.jpg"
                             alt={t.landing.previewAlt}
                             width={2000}
                             height={1194}
-                            className="hidden w-full look-editorial:block"
-                        />
-                        <img
-                            src="/landing/editor-clean.jpg"
-                            alt={t.landing.previewAlt}
-                            width={2000}
-                            height={1194}
-                            className="hidden w-full look-clean:block"
+                            className="w-full"
                         />
                     </Shot>
                 </section>

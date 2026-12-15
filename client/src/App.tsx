@@ -3,7 +3,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '@/context/AuthContext';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { ThemeProvider } from '@/context/ThemeContext';
-import { LookSwitcher } from '@/components/LookSwitcher';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
@@ -33,7 +32,6 @@ function App() {
             <LanguageProvider>
                 <TooltipProvider>
                     <Toaster position="bottom-right" />
-                    <LookSwitcher />
                     <BrowserRouter>
                         <AuthProvider>
                             {/* Inside AuthProvider so a page view knows whether it was logged in. */}

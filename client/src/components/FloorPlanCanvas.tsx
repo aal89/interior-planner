@@ -27,17 +27,20 @@ import {
     type FloorPlan,
     type FurnitureItem,
     formatLength,
+    furnitureCorners,
     furnitureFrame,
     hitOpening,
     hitStair,
     hitWall,
     ITEM_SNAP,
+    type MeasureSnapKind,
     newId,
     type Note,
     type NoteColor,
     type Opening,
     type OpeningKind,
     offsetEndpoints,
+    passageFit,
     onFurniture,
     openingCorners,
     openingOverlaps,
@@ -51,6 +54,7 @@ import {
     samePoint,
     scale,
     setEndpoints,
+    snapMeasurePoint,
     snapPoint,
     snapToGrid,
     stairCorners,
@@ -74,7 +78,7 @@ import { furnitureName } from '@/components/FurnitureLibrary';
 import { cubicPath, distToPolyline, endDirection, fitCubic, sampleCubic, simplify, smoothPath } from '@/lib/notes';
 import { cn } from '@/lib/utils';
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture' | 'note' | 'fill' | 'pan';
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture' | 'note' | 'fill' | 'measure' | 'pan';
 export type Selection = { kind: 'wall' | 'opening' | 'stair' | 'furniture' | 'note'; id: string } | null;
 
 /** Pencil colours: stroke and text classes, darker on light paper and lighter on dark. */
@@ -148,7 +152,11 @@ type Drag =
     | { kind: 'rotateFurniture'; id: string; original: FloorPlan }
     | { kind: 'newNote'; points: Point[]; lastScreen: Point }
     | { kind: 'note'; id: string; startWorld: Point; original: FloorPlan }
-    | { kind: 'newStair'; from: Point };
+    | { kind: 'newStair'; from: Point }
+    | { kind: 'measure'; startScreen: Point };
+
+/** A distance measured with the measuring tool, from a to b in cm. */
+type Measure = { a: Point; b: Point };
 
 /** Walls being drawn: `origin` is the chain's first corner (clicking it again closes the room). */
 type Draft = { origin: Point; start: Point; count: number };
@@ -292,6 +300,11 @@ export const FloorPlanCanvas = ({
     const [fillHover, setFillHover] = useState<Region | null>(null);
     /** The piece of furniture the fill tool would paint, under the cursor. */
     const [paintHoverItem, setPaintHoverItem] = useState<string | null>(null);
+    /** Distances measured so far; kept while the measuring tool stays on, never saved in the plan. */
+    const [measures, setMeasures] = useState<Measure[]>([]);
+    /** The measurement being made: dragged out, or waiting for its second click. */
+    const [measureDraft, setMeasureDraft] = useState<Measure | null>(null);
+    const [measureCursor, setMeasureCursor] = useState<{ point: Point; kind: MeasureSnapKind } | null>(null);
     /** The note whose text is being typed; a new one is only committed once its text is done. */
     const [editing, setEditing] = useState<{ note: Note; isNew: boolean; text: string } | null>(null);
 
@@ -308,6 +321,9 @@ export const FloorPlanCanvas = ({
         setFurniturePreview(null);
         setFillHover(null);
         setPaintHoverItem(null);
+        setMeasures([]);
+        setMeasureDraft(null);
+        setMeasureCursor(null);
     }
 
     const fitView = useCallback(
@@ -416,7 +432,11 @@ export const FloorPlanCanvas = ({
             }
             if (e.key === 'Escape') {
                 if (draft) finishDraft();
-                else onSelect(null);
+                else if (tool === 'measure') {
+                    // First the measurement being made, then all of them.
+                    if (measureDraft) setMeasureDraft(null);
+                    else setMeasures([]);
+                } else onSelect(null);
             }
             if (e.key === 'Enter' && draft) finishDraft();
             if (e.key.toLowerCase() === 'r' && tool === 'furniture' && !e.metaKey && !e.ctrlKey) {
@@ -440,7 +460,7 @@ export const FloorPlanCanvas = ({
             window.removeEventListener('keyup', onKeyUp);
             window.removeEventListener('blur', onBlur);
         };
-    }, [draft, finishDraft, onSelect, tool]);
+    }, [draft, finishDraft, measureDraft, onSelect, tool]);
 
     const screenPoint = (e: React.PointerEvent | React.MouseEvent): Point => {
         const rect = svgRef.current?.getBoundingClientRect();
@@ -542,12 +562,32 @@ export const FloorPlanCanvas = ({
 
     const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
 
+    /** Everything a measurement can snap to: wall faces, door and window jambs, stairs and furniture. */
+    const measureOutlines = (): Point[][] => [
+        ...wallPolygons(walls).map((p) => p.points),
+        ...plan.openings.flatMap((o) => {
+            const w = walls.find((wall) => wall.id === o.wallId);
+            const span = w && openingSpan(o, w);
+            return w && span ? [openingCorners(w, span)] : [];
+        }),
+        ...plan.stairs.map(stairCorners),
+        ...plan.furniture.map(furnitureCorners),
+    ];
+    const snapMeasure = (world: Point, from: Point | null, lockAngle: boolean) =>
+        snapMeasurePoint(world, measureOutlines(), {
+            tolerance: SNAP_PX / v.s,
+            grid: snap,
+            from,
+            lockAngle: lockAngle && !!from,
+        });
+
     const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
         const screen = screenPoint(e);
         const world = toWorld(screen);
 
         if (e.button === 2) {
             finishDraft();
+            setMeasureDraft(null);
             return;
         }
 
@@ -585,6 +625,21 @@ export const FloorPlanCanvas = ({
             const preview = previewOpening(world, tool);
             if (preview?.valid)
                 onCommit({ ...plan, openings: [...plan.openings, { ...preview.opening, id: newId() }] });
+            return;
+        }
+
+        if (tool === 'measure') {
+            // A second click finishes a measurement started with a click; otherwise start one and drag.
+            if (measureDraft) {
+                const { point } = snapMeasure(world, measureDraft.a, e.shiftKey);
+                if (!samePoint(point, measureDraft.a)) setMeasures([...measures, { a: measureDraft.a, b: point }]);
+                setMeasureDraft(null);
+                return;
+            }
+            const { point } = snapMeasure(world, null, false);
+            setMeasureDraft({ a: point, b: point });
+            dragRef.current = { kind: 'measure', startScreen: screen };
+            capture();
             return;
         }
 
@@ -812,7 +867,11 @@ export const FloorPlanCanvas = ({
         if (tool === 'wall') setCursor(snapForDrawing(world, e.shiftKey));
         else if (tool === 'door' || tool === 'window') setOpeningPreview(previewOpening(world, tool));
         else if (tool === 'stairs') setCursor(snapPoint(world, walls, { tolerance: SNAP_PX / v.s, grid: snap }));
-        else if (tool === 'furniture') setFurniturePreview(placing ? previewFurniture(world, placing) : null);
+        else if (tool === 'measure') {
+            const snapped = snapMeasure(world, measureDraft?.a ?? null, e.shiftKey);
+            setMeasureCursor(snapped);
+            if (measureDraft) setMeasureDraft({ a: measureDraft.a, b: snapped.point });
+        } else if (tool === 'furniture') setFurniturePreview(placing ? previewFurniture(world, placing) : null);
         else if (tool === 'fill') {
             const item = furnitureAt(world);
             setPaintHoverItem(item?.id ?? null);
@@ -846,6 +905,14 @@ export const FloorPlanCanvas = ({
                 isNew: true,
                 text: '',
             });
+            return;
+        }
+        if (drag?.kind === 'measure') {
+            // A drag makes the measurement; a click leaves it waiting for a second click.
+            if (measureDraft && dist(screenPoint(e), drag.startScreen) >= NOTE_MIN_STROKE_PX) {
+                if (!samePoint(measureDraft.a, measureDraft.b)) setMeasures([...measures, measureDraft]);
+                setMeasureDraft(null);
+            }
             return;
         }
         if (drag?.kind === 'newStair') {
@@ -1360,6 +1427,61 @@ export const FloorPlanCanvas = ({
     const selectedShownItem =
         selection?.kind === 'furniture' ? shown.furniture.find((f) => f.id === selection.id) : undefined;
 
+    const MEASURE_COLOR = {
+        narrow: 'fill-red-700 stroke-red-700 dark:fill-red-400 dark:stroke-red-400',
+        tight: 'fill-amber-700 stroke-amber-700 dark:fill-amber-400 dark:stroke-amber-400',
+        comfortable: 'fill-green-700 stroke-green-700 dark:fill-green-400 dark:stroke-green-400',
+    } as const;
+    /** A measured distance: a line with end ticks and its length in a tag, coloured by how well people pass. */
+    const renderMeasure = (m: Measure, key: number) => {
+        const a = toScreen(m.a);
+        const b = toScreen(m.b);
+        const length = dist(m.a, m.b);
+        const px = dist(a, b);
+        if (px < 1) return null;
+        const u = { x: (b.x - a.x) / px, y: (b.y - a.y) / px };
+        const n = { x: -u.y * 6, y: u.x * 6 };
+        const color = MEASURE_COLOR[passageFit(length)];
+        const label = segmentLabel(m.a, m.b, 0, formatLength(length));
+        const width = label.text.length * 6.6 + 12;
+        return (
+            <g key={key} className={color}>
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={1.5} />
+                {[a, b].map((p) => (
+                    <line
+                        key={`${p.x},${p.y}`}
+                        x1={p.x - n.x}
+                        y1={p.y - n.y}
+                        x2={p.x + n.x}
+                        y2={p.y + n.y}
+                        strokeWidth={1.5}
+                    />
+                ))}
+                {px > 24 && (
+                    <g transform={`rotate(${label.angle} ${label.x} ${label.y})`}>
+                        <rect
+                            x={label.x - width / 2}
+                            y={label.y - 9}
+                            width={width}
+                            height={18}
+                            rx={4}
+                            strokeWidth={0}
+                        />
+                        <text
+                            x={label.x}
+                            y={label.y}
+                            textAnchor="middle"
+                            dominantBaseline="central"
+                            className="fill-white stroke-none text-[11px] font-semibold tabular-nums dark:fill-black"
+                        >
+                            {label.text}
+                        </text>
+                    </g>
+                )}
+            </g>
+        );
+    };
+
     const hint = (() => {
         switch (tool) {
             case 'wall':
@@ -1376,6 +1498,8 @@ export const FloorPlanCanvas = ({
                 return t.notes.hint;
             case 'fill':
                 return t.fill.hint;
+            case 'measure':
+                return measureDraft ? t.editor.hintMeasuring : t.editor.hintMeasure;
             case 'pan':
                 return t.editor.hintPan;
             default:
@@ -1391,7 +1515,7 @@ export const FloorPlanCanvas = ({
             ? 'cursor-crosshair'
             : tool === 'furniture'
               ? 'cursor-copy'
-              : tool === 'note' || tool === 'fill'
+              : tool === 'note' || tool === 'fill' || tool === 'measure'
                 ? 'cursor-crosshair'
                 : tool === 'door' || tool === 'window'
                   ? openingPreview && !openingPreview.valid
@@ -1815,6 +1939,26 @@ export const FloorPlanCanvas = ({
                         />
                     </g>
                 )}
+
+                {/* Measurements */}
+                {tool === 'measure' && (
+                    <g className="pointer-events-none">
+                        {[...measures, ...(measureDraft ? [measureDraft] : [])].map((m, i) => renderMeasure(m, i))}
+                        {measureCursor && !spaceHeld && !panning && (
+                            <circle
+                                cx={toScreen(measureCursor.point).x}
+                                cy={toScreen(measureCursor.point).y}
+                                r={measureCursor.kind === 'corner' || measureCursor.kind === 'square' ? 6 : 4}
+                                className={cn(
+                                    measureCursor.kind === 'grid' || measureCursor.kind === 'none'
+                                        ? 'fill-background stroke-foreground'
+                                        : 'fill-brand/20 stroke-brand',
+                                )}
+                                strokeWidth={1.5}
+                            />
+                        )}
+                    </g>
+                )}
             </svg>
 
             {/* Text box for the note being written, where its text will appear */}
@@ -1892,7 +2036,7 @@ export const FloorPlanCanvas = ({
                 className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-13rem)] rounded-xl bg-background/85 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm"
             >
                 {hint}
-                {shiftHeld && tool === 'wall' && draft ? ' · 45°' : ''}
+                {shiftHeld && (tool === 'wall' ? draft : tool === 'measure' && measureDraft) ? ' · 45°' : ''}
             </div>
 
             {/* Zoom */}

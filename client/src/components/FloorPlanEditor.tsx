@@ -17,6 +17,7 @@ import {
     StairsIcon,
     ArmchairIcon,
     PaintBucketIcon,
+    RulerIcon,
     DrawingModeIcon,
     PencilEdit02Icon,
     RotateLeft01Icon,
@@ -139,6 +140,7 @@ const TOOL_SHORTCUTS: Record<string, Tool> = {
     s: 'stairs',
     n: 'note',
     b: 'fill',
+    m: 'measure',
     h: 'pan',
 };
 
@@ -445,6 +447,7 @@ export const FloorPlanEditor = ({
         { value: 'stairs', label: t.editor.toolStairs, icon: StairsIcon },
         { value: 'note', label: t.notes.tool, icon: PencilEdit02Icon },
         { value: 'fill', label: t.fill.tool, icon: PaintBucketIcon },
+        { value: 'measure', label: t.editor.toolMeasure, icon: RulerIcon },
         { value: 'pan', label: t.editor.toolPan, icon: HandGrabIcon },
     ];
     const shortcutOf = (tool: Tool) =>

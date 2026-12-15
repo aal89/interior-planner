@@ -20,6 +20,7 @@ export const en = {
         toolSelect: 'Select',
         toolWall: 'Draw walls',
         toolPan: 'Pan',
+        toolMeasure: 'Measure',
         toolDoor: 'Doors',
         toolWindow: 'Windows',
         toolStairs: 'Stairs',
@@ -41,6 +42,9 @@ export const en = {
         hintWallDrawing:
             'Click to place the next corner. Double-click, Enter or Esc to finish. Hold Shift to lock to 45°.',
         hintPan: 'Drag to move around. Scroll to zoom.',
+        hintMeasure:
+            'Drag, or click twice, to measure. Ends snap to walls and furniture. Green: 90 cm or more to walk through, amber: 60 to 90 cm, red: under 60 cm. Esc clears.',
+        hintMeasuring: 'Click where the measurement ends. Hold Shift for straight lines, Esc to cancel.',
         wall: 'Wall',
         length: 'Length',
         deleteWall: 'Delete wall',
@@ -814,6 +818,7 @@ export const nl: typeof en = {
         toolSelect: 'Selecteren',
         toolWall: 'Muren tekenen',
         toolPan: 'Verschuiven',
+        toolMeasure: 'Meten',
         toolDoor: 'Deuren',
         toolWindow: 'Ramen',
         toolStairs: 'Trappen',
@@ -836,6 +841,9 @@ export const nl: typeof en = {
         hintWallDrawing:
             'Klik om de volgende hoek te plaatsen. Dubbelklik, Enter of Esc om te stoppen. Houd Shift ingedrukt voor hoeken van 45°.',
         hintPan: 'Sleep om te verschuiven. Scroll om te zoomen.',
+        hintMeasure:
+            'Sleep, of klik twee keer, om te meten. De uiteinden klikken vast aan muren en meubels. Groen: 90 cm of meer om door te lopen, oranje: 60 tot 90 cm, rood: minder dan 60 cm. Esc wist alles.',
+        hintMeasuring: 'Klik waar de meting eindigt. Houd Shift ingedrukt voor rechte lijnen, Esc om te annuleren.',
         wall: 'Muur',
         length: 'Lengte',
         deleteWall: 'Muur verwijderen',

@@ -342,6 +342,91 @@ export const snapPoint = (
     return { point: target, kind: 'none' };
 };
 
+// ---------- measuring ----------
+
+/** Below this many cm a gap is too narrow to walk through. */
+export const PASSAGE_MIN = 60;
+/** From this many cm a gap is a comfortable walkway. */
+export const PASSAGE_COMFORT = 90;
+
+/** Whether a gap of `cm` is too narrow, tight or comfortable to walk through. */
+export const passageFit = (cm: number): 'narrow' | 'tight' | 'comfortable' =>
+    cm < PASSAGE_MIN ? 'narrow' : cm < PASSAGE_COMFORT ? 'tight' : 'comfortable';
+
+/** What an end of a measurement snapped to: a corner, an edge, square onto an edge, the grid, or nothing. */
+export type MeasureSnapKind = 'corner' | 'edge' | 'square' | 'grid' | 'none';
+
+/**
+ * Snap an end of a measurement to the outlines in the plan (closed polygons: wall faces, furniture,
+ * stairs, door and window jambs). Corners win, then edges. With `from` set, a point near an edge goes
+ * to the foot of the perpendicular from `from` when that lies close by, so the line measures the
+ * shortest gap to that face. `lockAngle` keeps the line on a 45° ray from `from` and snaps to where
+ * that ray crosses an outline. `tolerance` is in world units.
+ */
+export const snapMeasurePoint = (
+    raw: Point,
+    outlines: Point[][],
+    opts: { tolerance: number; grid: boolean; from?: Point | null; lockAngle?: boolean },
+): { point: Point; kind: MeasureSnapKind } => {
+    const from = opts.from ?? null;
+    const edges = outlines.flatMap((poly) => poly.map((p, i) => [p, poly[(i + 1) % poly.length]] as const));
+
+    if (from && opts.lockAngle) {
+        const target = constrainAngle(from, raw);
+        const d = sub(target, from);
+        let best: Point | null = null;
+        let bestDist = opts.tolerance;
+        for (const [a, b] of edges) {
+            const hit = lineIntersection(from, d, a, sub(b, a));
+            // Only where the ray, going forward, actually crosses the edge.
+            if (!hit || dist(projectOnSegment(hit, a, b).point, hit) > 1e-6) continue;
+            if ((hit.x - from.x) * d.x + (hit.y - from.y) * d.y <= 0) continue;
+            const dd = dist(hit, target);
+            if (dd < bestDist) {
+                best = hit;
+                bestDist = dd;
+            }
+        }
+        if (best) return { point: best, kind: 'edge' };
+        if (opts.grid) {
+            const len = Math.round(Math.hypot(d.x, d.y) / GRID_SNAP) * GRID_SNAP;
+            return { point: add(from, scale(normalize(d), len)), kind: 'grid' };
+        }
+        return { point: target, kind: 'none' };
+    }
+
+    let corner: Point | null = null;
+    let bestDist = opts.tolerance;
+    for (const poly of outlines)
+        for (const p of poly) {
+            const d = dist(p, raw);
+            if (d < bestDist) {
+                corner = p;
+                bestDist = d;
+            }
+        }
+    if (corner) return { point: corner, kind: 'corner' };
+
+    let edge: { point: Point; kind: MeasureSnapKind } | null = null;
+    bestDist = opts.tolerance;
+    for (const [a, b] of edges) {
+        const { point } = projectOnSegment(raw, a, b);
+        const d = dist(point, raw);
+        if (d >= bestDist) continue;
+        bestDist = d;
+        edge = { point, kind: 'edge' };
+        if (from) {
+            const foot = projectOnSegment(from, a, b);
+            if (foot.t > 0 && foot.t < 1 && dist(foot.point, raw) < opts.tolerance * 3 && !samePoint(foot.point, from))
+                edge = { point: foot.point, kind: 'square' };
+        }
+    }
+    if (edge) return edge;
+
+    if (opts.grid) return { point: snapToGrid(raw), kind: 'grid' };
+    return { point: raw, kind: 'none' };
+};
+
 // ---------- hit testing ----------
 
 /** Topmost wall whose body (thickness plus tolerance) contains p. */

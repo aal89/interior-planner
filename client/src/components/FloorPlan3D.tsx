@@ -5,12 +5,14 @@ import {
     MinimizeScreenIcon,
     RotateClockwiseIcon,
     SquareIcon,
+    WalkingIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 import { Toggle } from '@/components/ui/toggle';
@@ -20,6 +22,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { DEFAULT_SUN, type SunStyle } from '@/hooks/use-sun-style';
 import { drawFloor } from '@/lib/floor-texture';
 import { buildPlanScene, FLOOR_MARGIN, LOW_WALL_HEIGHT } from '@/lib/plan-3d';
+import { EYE_HEIGHT, moveWalker, walkColliders, walkStart } from '@/lib/walk';
 import { EMPTY_PLAN, type FloorPlan, type Point, planBounds, planHeights } from '@shared/floor-plan';
 import { type CatalogItem, SHAPE_HEIGHT } from '@shared/furniture';
 
@@ -60,6 +63,7 @@ const PlanModel = ({
     sun,
     rotation,
     entryOf,
+    walking = false,
 }: {
     plan: FloorPlan;
     bounds: Bounds;
@@ -67,6 +71,8 @@ const PlanModel = ({
     sun: SunStyle;
     rotation: number;
     entryOf?: (type: string) => CatalogItem;
+    /** Walking through the rooms: every wall stands full height. */
+    walking?: boolean;
 }) => {
     const invalidate = useThree((s) => s.invalidate);
     const gl = useThree((s) => s.gl);
@@ -75,8 +81,10 @@ const PlanModel = ({
         [plan, bounds, cut, invalidate, entryOf],
     );
     useEffect(() => () => scene.dispose(), [scene]);
-    // Walls between the camera and the rooms go low, as the view turns.
-    useFrame(({ camera }) => scene.cutaway({ x: camera.position.x * 100, y: camera.position.z * 100 }));
+    // Walls between the camera and the rooms go low, as the view turns (not when walking among them).
+    useFrame(({ camera }) =>
+        scene.cutaway(walking ? null : { x: camera.position.x * 100, y: camera.position.z * 100 }),
+    );
 
     // The floor's rooms and fills, drawn as a picture once the scene stands.
     useEffect(() => {
@@ -201,6 +209,132 @@ const Controls = ({ spin }: { spin: boolean }) => {
     return null;
 };
 
+/** Walking speed and running speed (cm/s), turning speed with the arrow keys (rad/s). */
+const WALK_SPEED = 140;
+const RUN_SPEED = 320;
+const TURN_SPEED = 1.8;
+/** A wider lens when walking, closer to how a room looks standing in it. */
+const WALK_FOV = 70;
+
+const isTyping = (target: EventTarget | null) =>
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+/**
+ * First-person walking at eye height: click to look around with the mouse (Esc lets go), W A S D
+ * or the arrow keys to walk, Shift to run. Walls, window sills, furniture and stairs stop the walker;
+ * it slides along them. Esc when the mouse is free stops walking.
+ */
+const Walker = ({
+    plan,
+    onLockChange,
+    onExit,
+}: {
+    plan: FloorPlan;
+    onLockChange: (locked: boolean) => void;
+    onExit: () => void;
+}) => {
+    const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+    const domElement = useThree((s) => s.gl.domElement);
+    const colliders = useMemo(() => walkColliders(plan), [plan]);
+    const position = useRef<Point>({ x: 0, y: 0 });
+    const keys = useRef(new Set<string>());
+    const controls = useMemo(() => new PointerLockControls(camera, domElement), [camera, domElement]);
+    // The latest plan and callbacks, for effects that run once.
+    const latest = useRef({ plan, colliders, onLockChange, onExit });
+    latest.current = { plan, colliders, onLockChange, onExit };
+
+    // Into the plan's largest room, looking across it, with a wider lens; the old lens back on leaving.
+    useEffect(() => {
+        const { position: start, facing } = walkStart(latest.current.plan, latest.current.colliders);
+        position.current = start;
+        const eye = EYE_HEIGHT / 100;
+        camera.position.set(start.x / 100, eye, start.y / 100);
+        camera.lookAt((start.x + facing.x * 100) / 100, eye, (start.y + facing.y * 100) / 100);
+        const fov = camera.fov;
+        camera.fov = WALK_FOV;
+        camera.updateProjectionMatrix();
+        return () => {
+            camera.fov = fov;
+            camera.updateProjectionMatrix();
+        };
+    }, [camera]);
+
+    useEffect(() => {
+        const onLock = () => latest.current.onLockChange(true);
+        const onUnlock = () => {
+            keys.current.clear();
+            latest.current.onLockChange(false);
+        };
+        const onClick = () => {
+            if (!controls.isLocked) controls.lock();
+        };
+        controls.addEventListener('lock', onLock);
+        controls.addEventListener('unlock', onUnlock);
+        domElement.addEventListener('click', onClick);
+        return () => {
+            domElement.removeEventListener('click', onClick);
+            controls.removeEventListener('lock', onLock);
+            controls.removeEventListener('unlock', onUnlock);
+            if (controls.isLocked) controls.unlock();
+            controls.dispose();
+        };
+    }, [controls, domElement]);
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+            if (e.key === 'Escape') {
+                // Esc first lets go of the mouse (the browser does that); once free, it stops walking.
+                if (!controls.isLocked) latest.current.onExit();
+                return;
+            }
+            if (/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code)) {
+                e.preventDefault();
+                keys.current.add(e.code);
+            }
+        };
+        const onKeyUp = (e: KeyboardEvent) => keys.current.delete(e.code);
+        const onBlur = () => keys.current.clear();
+        window.addEventListener('keydown', onKeyDown);
+        window.addEventListener('keyup', onKeyUp);
+        window.addEventListener('blur', onBlur);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('keyup', onKeyUp);
+            window.removeEventListener('blur', onBlur);
+        };
+    }, [controls]);
+
+    const euler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
+    const direction = useMemo(() => new THREE.Vector3(), []);
+    useFrame((_, delta) => {
+        const dt = Math.min(delta, 0.1);
+        const k = keys.current;
+        const turn = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
+        if (turn) {
+            euler.setFromQuaternion(camera.quaternion);
+            euler.y += turn * TURN_SPEED * dt;
+            camera.quaternion.setFromEuler(euler);
+        }
+        const forward = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+        const strafe = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+        if (forward || strafe) {
+            // Along the floor, whichever way the head is tilted.
+            camera.getWorldDirection(direction);
+            const len = Math.hypot(direction.x, direction.z) || 1;
+            const fx = direction.x / len;
+            const fz = direction.z / len;
+            const run = k.has('ShiftLeft') || k.has('ShiftRight');
+            const step = ((run ? RUN_SPEED : WALK_SPEED) * dt) / Math.hypot(forward, strafe);
+            const move = { x: (fx * forward - fz * strafe) * step, y: (fz * forward + fx * strafe) * step };
+            position.current = moveWalker(position.current, move, latest.current.colliders);
+        }
+        camera.position.set(position.current.x / 100, EYE_HEIGHT / 100, position.current.y / 100);
+    });
+    return null;
+};
+
 /** Puts the camera where `view` asks: looking at the whole plan from the front of the 2D view, or from above. */
 const CameraRig = ({
     rotation,
@@ -293,6 +427,8 @@ export const FloorPlan3D = ({ plan, rotation, sun }: { plan: FloorPlan; rotation
     const [supported] = useState(webglAvailable);
     const [lowWalls, setLowWalls] = useState(false);
     const [spin, setSpin] = useState(false);
+    const [walk, setWalk] = useState(false);
+    const [locked, setLocked] = useState(false);
     const [fullscreen, setFullscreen] = useState(false);
 
     // What is built (notes stay on the plan). Bounds change only when the plan does, so the scene
@@ -328,7 +464,7 @@ export const FloorPlan3D = ({ plan, rotation, sun }: { plan: FloorPlan; rotation
             <Canvas
                 shadows="percentage"
                 dpr={[1, 2]}
-                frameloop={spin ? 'always' : 'demand'}
+                frameloop={spin || walk ? 'always' : 'demand'}
                 camera={{ fov: FOV, near: 0.05, far: 1000, position: [8, 8, 8] }}
                 gl={{ antialias: true }}
             >
@@ -336,12 +472,26 @@ export const FloorPlan3D = ({ plan, rotation, sun }: { plan: FloorPlan; rotation
                 <PlanModel
                     plan={plan}
                     bounds={bounds}
-                    cut={lowWalls ? LOW_WALL_HEIGHT : null}
+                    cut={lowWalls && !walk ? LOW_WALL_HEIGHT : null}
                     sun={sun}
                     rotation={rotation}
+                    walking={walk}
                 />
-                <Controls spin={spin} />
-                <CameraRig rotation={rotation} view={view} />
+                {walk ? (
+                    <Walker
+                        plan={plan}
+                        onLockChange={setLocked}
+                        onExit={() => {
+                            setLocked(false);
+                            setWalk(false);
+                        }}
+                    />
+                ) : (
+                    <>
+                        <Controls spin={spin} />
+                        <CameraRig rotation={rotation} view={view} />
+                    </>
+                )}
             </Canvas>
 
             {empty && (
@@ -352,8 +502,22 @@ export const FloorPlan3D = ({ plan, rotation, sun }: { plan: FloorPlan; rotation
                 </div>
             )}
 
+            {walk && !locked && (
+                <div className="pointer-events-none absolute inset-x-0 top-6 flex justify-center">
+                    <p className="rounded-full border border-border bg-background/90 px-4 py-1.5 text-sm text-muted-foreground shadow-sm">
+                        {t.view3d.walkStart}
+                    </p>
+                </div>
+            )}
+            {walk && locked && (
+                <div
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 left-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/80 ring-1 ring-black/30"
+                />
+            )}
+
             <p className="pointer-events-none absolute bottom-3 left-3 hidden text-xs text-muted-foreground sm:block">
-                {t.view3d.hint}
+                {walk ? t.view3d.walkHint : t.view3d.hint}
             </p>
 
             <div
@@ -364,25 +528,44 @@ export const FloorPlan3D = ({ plan, rotation, sun }: { plan: FloorPlan; rotation
                 <ViewButton
                     label={t.view3d.resetView}
                     icon={CenterFocusIcon}
-                    onClick={() => setView({ kind: 'overview', bounds, height: builtHeight })}
+                    onClick={() => {
+                        setWalk(false);
+                        setView({ kind: 'overview', bounds, height: builtHeight });
+                    }}
                 />
                 <ViewButton
                     label={t.view3d.topView}
                     icon={SquareIcon}
-                    onClick={() => setView({ kind: 'top', bounds, height: builtHeight })}
+                    onClick={() => {
+                        setWalk(false);
+                        setView({ kind: 'top', bounds, height: builtHeight });
+                    }}
                 />
                 <ViewButton
-                    label={t.view3d.lowWalls}
-                    icon={BrickWallIcon}
-                    pressed={lowWalls}
-                    onClick={() => setLowWalls((on) => !on)}
+                    label={t.view3d.walk}
+                    icon={WalkingIcon}
+                    pressed={walk}
+                    onClick={() => {
+                        setLocked(false);
+                        setWalk((on) => !on);
+                    }}
                 />
-                <ViewButton
-                    label={t.view3d.autoRotate}
-                    icon={RotateClockwiseIcon}
-                    pressed={spin}
-                    onClick={() => setSpin((on) => !on)}
-                />
+                {!walk && (
+                    <>
+                        <ViewButton
+                            label={t.view3d.lowWalls}
+                            icon={BrickWallIcon}
+                            pressed={lowWalls}
+                            onClick={() => setLowWalls((on) => !on)}
+                        />
+                        <ViewButton
+                            label={t.view3d.autoRotate}
+                            icon={RotateClockwiseIcon}
+                            pressed={spin}
+                            onClick={() => setSpin((on) => !on)}
+                        />
+                    </>
+                )}
                 <ViewButton
                     label={fullscreen ? t.view3d.exitFullscreen : t.view3d.fullscreen}
                     icon={fullscreen ? MinimizeScreenIcon : FullScreenIcon}

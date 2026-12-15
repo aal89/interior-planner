@@ -497,9 +497,10 @@ export type PlanScene = {
     floor: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
     /**
      * Shows walls that stand between `camera` (its spot on the plan, cm) and the middle of the plan
-     * low, like a dollhouse with its front open, and the others full height. Call before each frame.
+     * low, like a dollhouse with its front open, and the others full height; null shows every wall
+     * full height (walking through the rooms). Call before each frame.
      */
-    cutaway: (camera: Point) => void;
+    cutaway: (camera: Point | null) => void;
     /** Throws away every geometry, material and texture of the build. */
     dispose: () => void;
 };
@@ -571,6 +572,11 @@ export const buildPlanScene = (
         cutaway: (camera) => {
             for (const w of cutaway) {
                 // In the way: the camera and the middle of the plan are on opposite sides of the wall.
+                if (!camera) {
+                    w.full.visible = true;
+                    w.low.visible = false;
+                    continue;
+                }
                 const toCamera = (camera.x - w.mid.x) * w.n.x + (camera.y - w.mid.y) * w.n.y;
                 const toCentre = (centre.x - w.mid.x) * w.n.x + (centre.y - w.mid.y) * w.n.y;
                 const inTheWay = Math.abs(toCamera) > w.half && Math.sign(toCamera) !== Math.sign(toCentre);

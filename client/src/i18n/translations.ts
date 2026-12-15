@@ -416,14 +416,42 @@ export const en = {
         loadError: 'The demo could not be loaded. Try again later.',
     },
     landing: {
-        badge: 'For interior designers and home owners',
+        badgeAi: 'AI native',
+        badgeWorksWith: 'Works with Claude and ChatGPT',
         title: 'Plan the room. Present it like a designer.',
         subtitle:
-            'Draw walls, doors and windows, furnish every room and colour the floors. Then hand your client a presentation sheet that looks drawn by hand. Free, right in your browser.',
+            'Draw walls, furnish every room and colour the floors, or just ask your AI assistant to do it for you. Then walk your client through it in 3D, or hand them a sheet that looks drawn by hand. Free, right in your browser.',
         ctaSignup: 'Create a free account',
         ctaDemo: 'See the demo',
         ctaProjects: 'Go to my projects',
         previewAlt: 'A furnished floor plan with coloured floors, drawn in the editor',
+        preview3dAlt: 'The same flat in 3D, with the walls lowered to look into the rooms',
+        preview3dLabel: '3D',
+        aiEyebrow: 'AI native',
+        aiTitle: 'Design straight from your chat',
+        aiBody: 'Interior Planner is built to work with AI assistants. Connect it to Claude or ChatGPT once, then just say what you want. Everything your assistant does appears in your project, ready to fine-tune by hand.',
+        aiPoint1: 'Draw rooms, walls, doors and windows from a description',
+        aiPoint2: 'Furnish a room, or move and swap what is already there',
+        aiPoint3: 'Turn a photo of a piece you love into furniture for your plans',
+        aiPoint4: 'Model that piece in detailed 3D, if your assistant can run Blender',
+        aiPoint5: 'List what is in a plan, with sizes and specs',
+        aiWorksWith: 'Works with',
+        aiHowTo:
+            'Add Interior Planner as a connector in your assistant, log in, and start talking. Included with a free account.',
+        aiChatLabel: 'An example conversation with an AI assistant',
+        aiChatUser:
+            'Furnish the living room for a family of four. Light oak, a sage green sofa, and room to eat with eight.',
+        aiChatTool: 'Interior Planner · 9 pieces placed in Living room',
+        aiChatAssistant:
+            "Done. The three-seat sofa sits against the long wall facing the windows, with an armchair and a low oak table on a soft rug. By the window there's an oval oak table with eight chairs. Want to see it in 3D?",
+        view3dEyebrow: '3D view',
+        view3dTitle: 'Walk your client through it in 3D',
+        view3dBody:
+            'Every plan is also a 3D model. Switch with one click to show your client how the rooms will feel, not just where things go.',
+        view3dPoint1: 'Turn and zoom around the rooms, or look in from above',
+        view3dPoint2: 'Lower the walls to see into every room at once',
+        view3dPoint3: 'Set the height of walls, doors, windows and furniture',
+        view3dPoint4: 'Pieces with a 3D HQ model show in full detail',
         featuresTitle: 'Everything for a plan your client can keep',
         featuresBody: 'From the first wall to the printed sheet, in one tool.',
         featureWallsTitle: 'Walls, doors and windows',
@@ -439,9 +467,8 @@ export const en = {
         featureListBody: 'Every piece of furniture with its size and specs, to print or download as a spreadsheet.',
         featureSheetTitle: 'Presentation sheet',
         featureSheetBody: 'An A3 sheet with your plan, notes and legend, ready to print or save as PDF.',
-        featureAiTitle: 'Work with your AI assistant',
-        featureAiBody:
-            'Connect Claude to your account and ask it to draw rooms, furnish them or change a plan. You see it happen in the editor.',
+        feature3dTitle: 'See it in 3D',
+        feature3dBody: 'Every plan in 3D with one click, to present to your client or check how a room feels.',
         featureStudioTitle: 'Furniture from a photo',
         featureStudioBody:
             'Show your AI assistant a photo of a piece you love and it turns it into furniture for your plans, with its own size, colour and material.',
@@ -449,12 +476,10 @@ export const en = {
         step1Title: 'Create a project',
         step1Body: 'One project per client or per home, so every plan has its place.',
         step2Title: 'Draw your plans',
-        step2Body: 'Each floor or each variant is its own plan. Everything is saved to your account as you draw.',
+        step2Body:
+            'Draw them yourself or ask your AI assistant. Each floor or variant is its own plan, saved to your account as you go.',
         step3Title: 'Present the result',
-        step3Body: 'Print the presentation sheet and item list, or save them as PDF for your client.',
-        aiBadge: 'New',
-        aiTitle: 'Plan together with your AI assistant',
-        aiBody: 'Connect your account to an AI chat assistant such as Claude, as a connector (MCP). Ask it to sketch a layout, add furniture or list what is in a plan, and see it appear in your project. Included with a free account.',
+        step3Body: 'Show it in 3D, print the presentation sheet and item list, or save them as PDF for your client.',
         finalTitle: 'Keep every plan in one place',
         finalBody:
             'With an account your projects and plans are saved on our server instead of in one browser, so you can pick them up on any computer.',
@@ -512,7 +537,7 @@ export const en = {
             'Furniture made by your AI assistant from a photo or a description, for your plans. Everything made here is shared with everyone who uses the planner.',
         connectTitle: 'Connect your AI assistant first',
         connectBody:
-            'New furniture is made by your own AI assistant, such as Claude. Connect it to Interior Planner in Settings to get started.',
+            'New furniture is made by your own AI assistant, such as Claude or ChatGPT. Connect it to Interior Planner in Settings to get started.',
         connectAction: 'Connect an assistant',
         connectedAs: 'Connected to {names}. Ask it to make furniture and it appears in the library below.',
         howTitle: 'How it works',
@@ -635,7 +660,7 @@ export const en = {
     },
     connections: {
         title: 'AI assistants',
-        description: 'Let an AI assistant such as Claude work on your plans for you.',
+        description: 'Let an AI assistant such as Claude or ChatGPT work on your plans for you.',
         howTo: 'In your assistant, add a custom connector (MCP server) with this address, then log in when it asks:',
         copy: 'Copy',
         copied: 'Copied',
@@ -1176,14 +1201,42 @@ export const nl: typeof en = {
         loadError: 'De demo kon niet worden geladen. Probeer het later opnieuw.',
     },
     landing: {
-        badge: 'Voor interieurontwerpers en huiseigenaren',
+        badgeAi: 'AI-native',
+        badgeWorksWith: 'Werkt met Claude en ChatGPT',
         title: 'Plan de ruimte. Presenteer als een ontwerper.',
         subtitle:
-            'Teken muren, deuren en ramen, richt elke kamer in en kleur de vloeren. Geef je klant daarna een presentatieblad dat eruitziet alsof het met de hand getekend is. Gratis, gewoon in je browser.',
+            'Teken muren, richt elke kamer in en kleur de vloeren, of vraag je AI-assistent het voor je te doen. Laat je klant het daarna in 3D zien, of geef een presentatieblad dat eruitziet alsof het met de hand getekend is. Gratis, gewoon in je browser.',
         ctaSignup: 'Maak een gratis account',
         ctaDemo: 'Bekijk de demo',
         ctaProjects: 'Naar mijn projecten',
         previewAlt: 'Een ingerichte plattegrond met gekleurde vloeren, getekend in de editor',
+        preview3dAlt: 'Dezelfde woning in 3D, met lage muren om in de kamers te kijken',
+        preview3dLabel: '3D',
+        aiEyebrow: 'AI-native',
+        aiTitle: 'Ontwerp direct vanuit je chat',
+        aiBody: 'Interior Planner is gemaakt om samen te werken met AI-assistenten. Koppel het één keer aan Claude of ChatGPT en zeg dan gewoon wat je wilt. Alles wat je assistent doet verschijnt in je project, klaar om met de hand bij te werken.',
+        aiPoint1: 'Teken kamers, muren, deuren en ramen vanuit een beschrijving',
+        aiPoint2: 'Richt een kamer in, of verplaats en vervang wat er al staat',
+        aiPoint3: 'Maak van een foto van een meubel dat je mooi vindt een meubel voor je plattegronden',
+        aiPoint4: 'Maak een gedetailleerd 3D-model van dat meubel, als je assistent Blender kan gebruiken',
+        aiPoint5: 'Zet op een rij wat er in een plattegrond staat, met maten en specificaties',
+        aiWorksWith: 'Werkt met',
+        aiHowTo:
+            'Voeg Interior Planner als connector toe in je assistent, log in en begin te praten. Inbegrepen bij een gratis account.',
+        aiChatLabel: 'Een voorbeeldgesprek met een AI-assistent',
+        aiChatUser:
+            'Richt de woonkamer in voor een gezin van vier. Licht eiken, een saliegroene bank en plek om met acht te eten.',
+        aiChatTool: 'Interior Planner · 9 meubels geplaatst in Woonkamer',
+        aiChatAssistant:
+            'Klaar. De driezitsbank staat tegen de lange muur, met zicht op de ramen, met een fauteuil en een lage eiken tafel op een zacht vloerkleed. Bij het raam staat een ovale eiken tafel met acht stoelen. Zal ik hem in 3D laten zien?',
+        view3dEyebrow: '3D-weergave',
+        view3dTitle: 'Neem je klant mee in 3D',
+        view3dBody:
+            'Elke plattegrond is ook een 3D-model. Schakel met één klik om en laat je klant zien hoe de kamers aanvoelen, niet alleen waar alles staat.',
+        view3dPoint1: 'Draai en zoom door de kamers, of kijk van bovenaf',
+        view3dPoint2: 'Maak de muren laag om in alle kamers tegelijk te kijken',
+        view3dPoint3: 'Stel de hoogte in van muren, deuren, ramen en meubels',
+        view3dPoint4: 'Meubels met een 3D HQ-model zie je tot in detail',
         featuresTitle: 'Alles voor een plattegrond die je klant wil bewaren',
         featuresBody: 'Van de eerste muur tot het geprinte blad, in één programma.',
         featureWallsTitle: 'Muren, deuren en ramen',
@@ -1202,9 +1255,9 @@ export const nl: typeof en = {
         featureSheetTitle: 'Presentatieblad',
         featureSheetBody:
             'Een A3-blad met je plattegrond, notities en legenda, klaar om te printen of als pdf op te slaan.',
-        featureAiTitle: 'Werk samen met je AI-assistent',
-        featureAiBody:
-            'Koppel Claude aan je account en vraag hem kamers te tekenen, in te richten of een plattegrond aan te passen. Je ziet het gebeuren in de editor.',
+        feature3dTitle: 'Bekijk het in 3D',
+        feature3dBody:
+            'Elke plattegrond met één klik in 3D, om aan je klant te presenteren of te zien hoe een kamer aanvoelt.',
         featureStudioTitle: 'Meubels uit een foto',
         featureStudioBody:
             'Laat je AI-assistent een foto zien van een meubel dat je mooi vindt en hij maakt er een meubel van voor je plattegronden, in de eigen maat, kleur en materiaal.',
@@ -1213,12 +1266,10 @@ export const nl: typeof en = {
         step1Body: 'Eén project per klant of per woning, zodat elke plattegrond zijn plek heeft.',
         step2Title: 'Teken je plattegronden',
         step2Body:
-            'Elke verdieping of variant is een eigen plattegrond. Alles wordt tijdens het tekenen in je account bewaard.',
+            'Teken ze zelf of vraag het je AI-assistent. Elke verdieping of variant is een eigen plattegrond, die tijdens het werken in je account bewaard wordt.',
         step3Title: 'Presenteer het resultaat',
-        step3Body: 'Print het presentatieblad en de meubellijst, of sla ze op als pdf voor je klant.',
-        aiBadge: 'Nieuw',
-        aiTitle: 'Samen plannen met je AI-assistent',
-        aiBody: 'Koppel je account aan een AI-chatassistent zoals Claude, als connector (MCP). Vraag hem een indeling te schetsen, meubels toe te voegen of op te sommen wat er in een plattegrond staat, en zie het verschijnen in je project. Inbegrepen bij een gratis account.',
+        step3Body:
+            'Laat het in 3D zien, print het presentatieblad en de meubellijst, of sla ze op als pdf voor je klant.',
         finalTitle: 'Al je plattegronden op één plek',
         finalBody:
             'Met een account worden je projecten en plattegronden op onze server bewaard in plaats van in één browser, zodat je op elke computer verder kunt.',
@@ -1277,7 +1328,7 @@ export const nl: typeof en = {
             'Meubels voor je plattegronden, gemaakt door je AI-assistent uit een foto of een beschrijving. Alles wat hier gemaakt wordt, is te gebruiken door iedereen die de planner gebruikt.',
         connectTitle: 'Koppel eerst je AI-assistent',
         connectBody:
-            'Nieuwe meubels maak je met je eigen AI-assistent, zoals Claude. Koppel hem in Instellingen aan Interior Planner om te beginnen.',
+            'Nieuwe meubels maak je met je eigen AI-assistent, zoals Claude of ChatGPT. Koppel hem in Instellingen aan Interior Planner om te beginnen.',
         connectAction: 'Assistent koppelen',
         connectedAs: 'Gekoppeld aan {names}. Vraag om een meubel en het verschijnt hieronder in de bibliotheek.',
         howTitle: 'Zo werkt het',
@@ -1400,7 +1451,7 @@ export const nl: typeof en = {
     },
     connections: {
         title: 'AI-assistenten',
-        description: 'Laat een AI-assistent zoals Claude voor je aan je plattegronden werken.',
+        description: 'Laat een AI-assistent zoals Claude of ChatGPT voor je aan je plattegronden werken.',
         howTo: 'Voeg in je assistent een eigen connector (MCP-server) toe met dit adres en log in als daarom gevraagd wordt:',
         copy: 'Kopiëren',
         copied: 'Gekopieerd',

@@ -166,7 +166,7 @@ const SaveStatusLabel = ({ status }: { status: SaveStatus }) => {
             ? [Loading03Icon, t.plans.saving, 'animate-spin']
             : status === 'error'
               ? [Alert02Icon, t.plans.saveFailed, 'text-destructive']
-              : [CheckmarkCircle02Icon, t.plans.saved, 'text-[#0d9488] dark:text-[#2dd4bf]'];
+              : [CheckmarkCircle02Icon, t.plans.saved, 'text-brand-strong dark:text-brand'];
     return (
         <span className="inline-flex items-center gap-1.5" role="status">
             <HugeiconsIcon icon={icon} size={14} className={className} />

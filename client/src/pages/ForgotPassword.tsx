@@ -41,9 +41,9 @@ export function ForgotPassword() {
                 {submitted ? (
                     <div className="flex flex-col items-center gap-4 text-center">
                         {/* Check icon */}
-                        <div className="flex size-12 items-center justify-center rounded-full bg-[#2dd4bf]/10">
+                        <div className="flex size-12 items-center justify-center rounded-full bg-brand/10">
                             <svg
-                                className="size-6 text-[#2dd4bf]"
+                                className="size-6 text-brand-strong dark:text-brand"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -58,7 +58,10 @@ export function ForgotPassword() {
                             <h1 className="text-xl font-semibold text-foreground">{t.forgotPassword.successTitle}</h1>
                             <p className="mt-2 text-sm text-muted-foreground">{t.forgotPassword.successBody}</p>
                         </div>
-                        <Link to="/login" className="mt-2 text-sm font-medium text-[#2dd4bf] hover:underline">
+                        <Link
+                            to="/login"
+                            className="mt-2 text-sm font-medium text-brand-strong dark:text-brand hover:underline"
+                        >
                             {t.forgotPassword.successAction}
                         </Link>
                     </div>
@@ -91,7 +94,7 @@ export function ForgotPassword() {
                         </form>
 
                         <p className="mt-5 text-center text-sm">
-                            <Link to="/login" className="font-medium text-[#2dd4bf] hover:underline">
+                            <Link to="/login" className="font-medium text-brand-strong dark:text-brand hover:underline">
                                 {t.forgotPassword.backToLogin}
                             </Link>
                         </p>

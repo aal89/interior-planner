@@ -181,7 +181,7 @@ export const Project = () => {
                 <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
                     {plans.map((plan) => (
                         <li key={plan.id} className="relative flex items-center gap-3 px-4 py-3 hover:bg-muted/50">
-                            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#38bdf8]/12 text-[#0284c7] dark:text-[#38bdf8]">
+                            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-2/12 text-brand-2-strong dark:text-brand-2">
                                 <HugeiconsIcon icon={FloorPlanIcon} size={18} />
                             </div>
                             <div className="min-w-0 flex-1">

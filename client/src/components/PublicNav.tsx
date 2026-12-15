@@ -14,16 +14,34 @@ export const PublicNav = ({ fluid = false }: { fluid?: boolean }) => {
     const { state } = useAuth();
 
     return (
-        <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-sm">
+        <header className="sticky top-0 z-50 border-b border-border bg-background/90 backdrop-blur-sm">
             <div className={cn('flex h-14 items-center justify-between px-4', !fluid && 'mx-auto max-w-6xl md:px-6')}>
-                <AppLogo />
+                <div className="flex items-center gap-8">
+                    <AppLogo />
+                    {!fluid && (
+                        <nav className="hidden items-center gap-6 text-sm text-muted-foreground md:flex">
+                            {[
+                                { href: '/#features', label: t.nav.features },
+                                { href: '/#view-3d', label: t.nav.view3d },
+                                { href: '/#ai', label: t.nav.ai },
+                            ].map((l) => (
+                                <a key={l.href} href={l.href} className="transition-colors hover:text-foreground">
+                                    {l.label}
+                                </a>
+                            ))}
+                            <Link to="/editor" className="transition-colors hover:text-foreground">
+                                {t.nav.demo}
+                            </Link>
+                        </nav>
+                    )}
+                </div>
 
                 {/* Right nav */}
                 <nav className="flex items-center gap-3">
                     {state === 'loggedin' ? (
                         <Link
                             to="/dashboard"
-                            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+                            className="text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
                         >
                             {t.nav.dashboard}
                         </Link>
@@ -31,7 +49,7 @@ export const PublicNav = ({ fluid = false }: { fluid?: boolean }) => {
                         <>
                             <Link
                                 to="/login"
-                                className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+                                className="text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
                             >
                                 {t.nav.login}
                             </Link>
@@ -40,7 +58,9 @@ export const PublicNav = ({ fluid = false }: { fluid?: boolean }) => {
                             </Link>
                         </>
                     )}
-                    <ThemeSelector />
+                    <div className="hidden sm:block">
+                        <ThemeSelector />
+                    </div>
                     <LanguageSelector />
                 </nav>
             </div>

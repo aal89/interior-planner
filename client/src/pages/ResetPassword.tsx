@@ -70,15 +70,18 @@ export function ResetPassword() {
                                 {t.resetPassword.errorInvalidToken}
                             </h1>
                         </div>
-                        <Link to="/forgot-password" className="text-sm font-medium text-[#2dd4bf] hover:underline">
+                        <Link
+                            to="/forgot-password"
+                            className="text-sm font-medium text-brand-strong dark:text-brand hover:underline"
+                        >
                             {t.forgotPassword.submit}
                         </Link>
                     </div>
                 ) : submitted ? (
                     <div className="flex flex-col items-center gap-4 text-center">
-                        <div className="flex size-12 items-center justify-center rounded-full bg-[#2dd4bf]/10">
+                        <div className="flex size-12 items-center justify-center rounded-full bg-brand/10">
                             <svg
-                                className="size-6 text-[#2dd4bf]"
+                                className="size-6 text-brand-strong dark:text-brand"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -93,7 +96,10 @@ export function ResetPassword() {
                             <h1 className="text-xl font-semibold text-foreground">{t.resetPassword.successTitle}</h1>
                             <p className="mt-2 text-sm text-muted-foreground">{t.resetPassword.successBody}</p>
                         </div>
-                        <Link to="/login" className="mt-2 text-sm font-medium text-[#2dd4bf] hover:underline">
+                        <Link
+                            to="/login"
+                            className="mt-2 text-sm font-medium text-brand-strong dark:text-brand hover:underline"
+                        >
                             {t.resetPassword.successAction}
                         </Link>
                     </div>
@@ -143,7 +149,7 @@ export function ResetPassword() {
                         </form>
 
                         <p className="mt-5 text-center text-sm">
-                            <Link to="/login" className="font-medium text-[#2dd4bf] hover:underline">
+                            <Link to="/login" className="font-medium text-brand-strong dark:text-brand hover:underline">
                                 {t.resetPassword.backToLogin}
                             </Link>
                         </p>

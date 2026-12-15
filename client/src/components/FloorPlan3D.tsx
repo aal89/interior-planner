@@ -272,7 +272,7 @@ const ViewButton = ({
                         aria-label={label}
                         pressed={pressed}
                         onPressedChange={onClick}
-                        className="aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
+                        className="aria-pressed:bg-brand/15 aria-pressed:text-foreground"
                     />
                 )
             }

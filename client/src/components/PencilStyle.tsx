@@ -76,7 +76,7 @@ const Slider = ({
             step={limits.step}
             value={value}
             onChange={(e) => onChange(Number(e.target.value))}
-            className="w-full accent-[#2dd4bf]"
+            className="w-full accent-brand"
         />
     </div>
 );
@@ -250,7 +250,7 @@ const DirectionPicker = ({
                         pressed={value === deg}
                         onPressedChange={() => onChange(deg)}
                         aria-label={names[String(deg)]}
-                        className="size-7 min-w-0 p-0 aria-pressed:bg-[#2dd4bf]/20"
+                        className="size-7 min-w-0 p-0 aria-pressed:bg-brand/20"
                     >
                         <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
                             <path
@@ -507,7 +507,7 @@ export const StylePanel = ({
                                         variant="outline"
                                         pressed={style.color === c}
                                         onPressedChange={() => onChange({ color: c, enabled: true })}
-                                        className="justify-start gap-2 text-xs aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                                        className="justify-start gap-2 text-xs aria-pressed:border-brand aria-pressed:bg-brand/15"
                                     >
                                         <svg viewBox="0 0 20 20" className="size-4" aria-hidden="true">
                                             <path

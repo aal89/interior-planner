@@ -14,7 +14,7 @@ export function EmailVerifiedSuccess() {
                 <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-12 text-emerald-500" />
                 <h1 className="text-lg font-semibold text-foreground">{ev.successTitle}</h1>
                 <p className="text-sm text-muted-foreground">{ev.successText}</p>
-                <Link to="/dashboard" className="text-sm text-[#2dd4bf] hover:underline">
+                <Link to="/dashboard" className="text-sm text-brand-strong dark:text-brand hover:underline">
                     {ev.successLink}
                 </Link>
             </div>

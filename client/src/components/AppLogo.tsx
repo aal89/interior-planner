@@ -3,27 +3,21 @@ import { Link } from 'react-router-dom';
 import { APP_NAME } from '@/lib/app';
 import { cn } from '@/lib/utils';
 
-// Placeholder brand mark. Swap the SVG for your own logo; the gradient uses the two brand accents.
+// Placeholder brand mark: a little floor plan (outer wall, an inner wall and a door swing) on a tile
+// in the text colour. Swap the SVG for your own logo.
 export const AppMark = ({ className }: { className?: string }) => (
     <svg className={cn('size-7 shrink-0', className)} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <rect x="3" y="3" width="26" height="26" rx="7" stroke="url(#appMarkGrad)" strokeWidth="2.5" />
-        <circle cx="16" cy="16" r="4.5" fill="url(#appMarkGrad)" />
-        <defs>
-            <linearGradient id="appMarkGrad" x1="3" y1="3" x2="29" y2="29">
-                <stop stopColor="#2dd4bf" />
-                <stop offset="1" stopColor="#38bdf8" />
-            </linearGradient>
-        </defs>
+        <rect width="32" height="32" rx="7" className="fill-foreground" />
+        <g className="stroke-background" strokeWidth="2.4" strokeLinecap="square">
+            <path d="M8 8h16v16H8z" />
+            <path d="M17 8v7" />
+        </g>
+        <path d="M17 24a7 7 0 0 0-7-7" className="stroke-brand" strokeWidth="1.6" strokeDasharray="2 2" />
     </svg>
 );
 
 export const AppName = ({ className }: { className?: string }) => (
-    <span
-        className={cn(
-            'bg-gradient-to-r from-[#2dd4bf] to-[#38bdf8] bg-clip-text text-base font-semibold text-transparent',
-            className,
-        )}
-    >
+    <span className={cn('text-base font-semibold tracking-tight whitespace-nowrap text-foreground', className)}>
         {APP_NAME}
     </span>
 );

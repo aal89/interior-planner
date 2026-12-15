@@ -67,7 +67,7 @@ function DashboardNav({ items, activeNav }: { items: { id: NavId; label: string 
                             navigate(NAV_PATHS[item.id]);
                             setOpenMobile(false);
                         }}
-                        className="data-active:bg-[#2dd4bf]/10 data-active:font-medium data-active:text-[#2dd4bf]"
+                        className="data-active:bg-brand/10 data-active:font-medium data-active:text-brand-strong dark:data-active:text-brand"
                     >
                         <HugeiconsIcon icon={NAV_ICONS[item.id]} size={18} />
                         <span>{item.label}</span>

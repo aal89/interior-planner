@@ -16,7 +16,7 @@ const body =
     'fill-[var(--furniture-fill,var(--color-background))] dark:fill-[var(--furniture-fill-dark,var(--color-background))]';
 /** Rugs: their paint, else a faint tint. */
 const rugBody =
-    'fill-[var(--furniture-fill,color-mix(in_srgb,#2dd4bf_8%,transparent))] dark:fill-[var(--furniture-fill-dark,color-mix(in_srgb,#2dd4bf_8%,transparent))]';
+    'fill-[var(--furniture-fill,color-mix(in_srgb,var(--brand)_8%,transparent))] dark:fill-[var(--furniture-fill-dark,color-mix(in_srgb,var(--brand)_8%,transparent))]';
 const line = 'fill-none';
 
 type Props = {
@@ -684,7 +684,7 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, de
                             rx={hw * 0.22}
                             ry={hd * 0.5}
                             transform={`rotate(${a})`}
-                            className="fill-[#2dd4bf]/15"
+                            className="fill-brand/15"
                         />
                     ))}
                     <Circle r={m * 0.18} />

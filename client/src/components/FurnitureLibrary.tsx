@@ -81,7 +81,7 @@ export const FurnitureLibrary = ({
             aria-pressed={active === c.type}
             className={cn(
                 'flex cursor-grab flex-col items-center gap-1 rounded-xl border border-border p-2 text-center transition-colors hover:bg-muted active:cursor-grabbing',
-                active === c.type && 'border-[#2dd4bf] bg-[#2dd4bf]/10',
+                active === c.type && 'border-brand bg-brand/10',
             )}
         >
             <FurnitureThumbnail
@@ -133,7 +133,7 @@ export const FurnitureLibrary = ({
                         variant="outline"
                         pressed={category === cat}
                         onPressedChange={() => setCategory(cat)}
-                        className="h-7 px-2.5 text-xs aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                        className="h-7 px-2.5 text-xs aria-pressed:border-brand aria-pressed:bg-brand/15"
                     >
                         {cat === 'studio' ? t.furniture.studio : cat ? t.furniture.categories[cat] : t.furniture.all}
                     </Toggle>

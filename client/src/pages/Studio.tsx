@@ -248,7 +248,7 @@ export const Studio = () => {
                             variant="outline"
                             pressed={onlyMine === mine}
                             onPressedChange={() => setOnlyMine(mine)}
-                            className="h-7 px-2.5 text-xs aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                            className="h-7 px-2.5 text-xs aria-pressed:border-brand aria-pressed:bg-brand/15"
                         >
                             {mine ? t.studio.mine : t.studio.all}
                         </Toggle>
@@ -325,11 +325,11 @@ const ConnectBanner = () => {
 const ConnectedNote = ({ names }: { names: string[] }) => {
     const { t } = useLanguage();
     return (
-        <div className="mb-6 flex items-center gap-3 rounded-2xl border border-[#2dd4bf]/50 bg-[#2dd4bf]/8 px-4 py-3">
+        <div className="mb-6 flex items-center gap-3 rounded-2xl border border-brand/50 bg-brand/8 px-4 py-3">
             <HugeiconsIcon
                 icon={CheckmarkCircle02Icon}
                 size={20}
-                className="shrink-0 text-[#0d9488] dark:text-[#2dd4bf]"
+                className="shrink-0 text-brand-strong dark:text-brand"
             />
             <p className="text-sm text-foreground">
                 {t.studio.connectedAs.replace('{names}', [...new Set(names)].join(', '))}
@@ -354,7 +354,7 @@ const HowItWorks = () => {
                 {steps.map((step, i) => (
                     <li key={step.title} className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4">
                         <div className="flex items-center gap-3">
-                            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#2dd4bf]/12 text-[#0d9488] dark:text-[#2dd4bf]">
+                            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/12 text-brand-strong dark:text-brand">
                                 <HugeiconsIcon icon={step.icon} size={18} />
                             </div>
                             <p className="font-medium text-foreground">
@@ -440,7 +440,7 @@ const PieceCard = ({ piece, onEdit, onRemove }: { piece: StudioPiece; onEdit: ()
                         ) : (
                             piece.model && (
                                 <span
-                                    className="ml-1.5 rounded-md bg-[#2dd4bf]/15 px-1.5 py-px text-[10px] font-semibold text-foreground"
+                                    className="ml-1.5 rounded-md bg-brand/15 px-1.5 py-px text-[10px] font-semibold text-foreground"
                                     title={t.studio.has3d}
                                 >
                                     3D

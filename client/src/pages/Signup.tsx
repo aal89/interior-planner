@@ -134,7 +134,7 @@ export function Signup() {
 
                 <p className="mt-5 text-center text-sm text-muted-foreground">
                     {t.signup.haveAccount}{' '}
-                    <Link to="/login" className="font-medium text-[#2dd4bf] hover:underline">
+                    <Link to="/login" className="font-medium text-brand-strong dark:text-brand hover:underline">
                         {t.signup.loginLink}
                     </Link>
                 </p>

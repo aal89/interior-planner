@@ -99,10 +99,10 @@ export const Projects = () => {
                     {projects.map((project) => (
                         <li
                             key={project.id}
-                            className="group relative flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-[#2dd4bf]/60"
+                            className="group relative flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-brand/60"
                         >
                             <div className="flex items-start gap-3">
-                                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#2dd4bf]/12 text-[#0d9488] dark:text-[#2dd4bf]">
+                                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/12 text-brand-strong dark:text-brand">
                                     <HugeiconsIcon icon={Folder01Icon} size={18} />
                                 </div>
                                 <div className="min-w-0 flex-1">

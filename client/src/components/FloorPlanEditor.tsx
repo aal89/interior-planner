@@ -497,7 +497,7 @@ export const FloorPlanEditor = ({
                             size="sm"
                             pressed={view === value}
                             onPressedChange={() => switchView(value)}
-                            className="h-7 px-2.5 text-xs font-semibold aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
+                            className="h-7 px-2.5 text-xs font-semibold aria-pressed:bg-brand/15 aria-pressed:text-foreground"
                         >
                             {value === '2d' ? t.view3d.view2d : t.view3d.view3d}
                         </Toggle>
@@ -529,7 +529,7 @@ export const FloorPlanEditor = ({
                                                 aria-label={label}
                                                 pressed={tool === value}
                                                 onPressedChange={() => changeTool(value)}
-                                                className="aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
+                                                className="aria-pressed:bg-brand/15 aria-pressed:text-foreground"
                                             />
                                         }
                                     >
@@ -571,7 +571,7 @@ export const FloorPlanEditor = ({
                                         aria-label={t.editor.snap}
                                         pressed={snap}
                                         onPressedChange={setSnap}
-                                        className="aria-pressed:bg-[#2dd4bf]/15 aria-pressed:text-foreground"
+                                        className="aria-pressed:bg-brand/15 aria-pressed:text-foreground"
                                     />
                                 }
                             >
@@ -612,7 +612,7 @@ export const FloorPlanEditor = ({
                                 <HugeiconsIcon icon={ArrowDown01Icon} data-icon="inline-end" />
                                 {drawer !== null && (
                                     <span
-                                        className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-[#2dd4bf]"
+                                        className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-brand"
                                         aria-hidden="true"
                                     />
                                 )}
@@ -635,7 +635,7 @@ export const FloorPlanEditor = ({
                                     <HugeiconsIcon icon={DrawingModeIcon} />
                                     {t.style.button}
                                     {(sketch.enabled || shadow.enabled || sun.enabled || marker.enabled) && (
-                                        <span className="size-2 rounded-full bg-[#2dd4bf]" aria-hidden="true" />
+                                        <span className="size-2 rounded-full bg-brand" aria-hidden="true" />
                                     )}
                                 </DropdownMenuCheckboxItem>
                                 <DropdownMenuSeparator />

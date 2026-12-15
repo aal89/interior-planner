@@ -463,7 +463,7 @@ const Segmented = <T extends string>({
                     size="sm"
                     pressed={value === o.value}
                     onPressedChange={() => onChange(o.value)}
-                    className="h-7 text-xs aria-pressed:bg-[#2dd4bf]/15"
+                    className="h-7 text-xs aria-pressed:bg-brand/15"
                 >
                     {o.label}
                 </Toggle>
@@ -498,7 +498,7 @@ const TurnPicker = ({
                         size="sm"
                         pressed={value === o.value}
                         onPressedChange={() => onChange(o.value)}
-                        className="h-7 flex-1 text-xs aria-pressed:bg-[#2dd4bf]/15"
+                        className="h-7 flex-1 text-xs aria-pressed:bg-brand/15"
                     >
                         {o.label}
                     </Toggle>
@@ -762,7 +762,7 @@ export const NoteColorPicker = ({
                     onPressedChange={() => onChange(c)}
                     aria-label={t.notes.colors[c]}
                     title={t.notes.colors[c]}
-                    className="size-7 min-w-0 p-0 aria-pressed:bg-[#2dd4bf]/15"
+                    className="size-7 min-w-0 p-0 aria-pressed:bg-brand/15"
                 >
                     <svg viewBox="0 0 20 20" className="size-5" aria-hidden="true">
                         <path
@@ -838,7 +838,7 @@ export const NoteInspector = ({
                     variant="outline"
                     pressed={note.smooth}
                     onPressedChange={(smooth) => onChange({ smooth })}
-                    className="justify-start aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                    className="justify-start aria-pressed:border-brand aria-pressed:bg-brand/15"
                 >
                     <SmoothCurveIcon />
                     {t.notes.smooth}

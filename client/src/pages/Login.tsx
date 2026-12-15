@@ -85,7 +85,10 @@ export function Login() {
                             <label htmlFor="password" className="text-sm font-medium text-foreground">
                                 {t.login.password}
                             </label>
-                            <Link to="/forgot-password" className="text-xs text-[#2dd4bf] hover:underline">
+                            <Link
+                                to="/forgot-password"
+                                className="text-xs text-brand-strong dark:text-brand hover:underline"
+                            >
                                 {t.login.forgotPassword}
                             </Link>
                         </div>
@@ -111,7 +114,7 @@ export function Login() {
                     {t.login.noAccount}{' '}
                     <Link
                         to={next ? `/signup?next=${encodeURIComponent(next)}` : '/signup'}
-                        className="font-medium text-[#2dd4bf] hover:underline"
+                        className="font-medium text-brand-strong dark:text-brand hover:underline"
                     >
                         {t.login.signupLink}
                     </Link>

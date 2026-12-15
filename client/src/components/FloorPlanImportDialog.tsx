@@ -70,7 +70,7 @@ const DropZone = ({ onFile, loading }: { onFile: (file: File) => void; loading: 
         <div
             className={cn(
                 'flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-border p-8 text-center transition-colors',
-                over && 'border-[#2dd4bf] bg-[#2dd4bf]/5',
+                over && 'border-brand bg-brand/5',
             )}
             onDragOver={(e) => {
                 e.preventDefault();
@@ -96,7 +96,7 @@ const DropZone = ({ onFile, loading }: { onFile: (file: File) => void; loading: 
                         {t.importer.drop}{' '}
                         <button
                             type="button"
-                            className="font-medium text-[#2dd4bf] underline-offset-4 hover:underline"
+                            className="font-medium text-brand-strong underline-offset-4 hover:underline dark:text-brand"
                             onClick={() => inputRef.current?.click()}
                         >
                             {t.importer.choose}
@@ -297,7 +297,7 @@ const ImportBody = ({ onImport }: { onImport: OnImport }) => {
                             m
                         </span>
                     </div>
-                    <p className={cn('text-xs', measured ? 'text-[#14b8a6]' : 'text-muted-foreground')}>
+                    <p className={cn('text-xs', measured ? 'text-brand-strong' : 'text-muted-foreground')}>
                         {measured ? t.importer.scaleMeasured : t.importer.scaleEstimated}
                     </p>
                     {points.length > 0 && (

@@ -80,8 +80,8 @@ export type Selection = { kind: 'wall' | 'opening' | 'stair' | 'furniture' | 'no
 /** Pencil colours: stroke and text classes, darker on light paper and lighter on dark. */
 export const NOTE_COLOR_CLASS: Record<NoteColor, string> = {
     pencil: 'stroke-foreground/85 fill-foreground/85',
-    teal: 'stroke-[#0d9488] fill-[#0d9488] dark:stroke-[#2dd4bf] dark:fill-[#2dd4bf]',
-    blue: 'stroke-[#0284c7] fill-[#0284c7] dark:stroke-[#38bdf8] dark:fill-[#38bdf8]',
+    teal: 'stroke-brand-strong fill-brand-strong dark:stroke-brand dark:fill-brand',
+    blue: 'stroke-brand-2-strong fill-brand-2-strong dark:stroke-brand-2 dark:fill-brand-2',
     red: 'stroke-destructive fill-destructive',
 };
 /** A wobbly stroke beside a clean one: the "smooth curve" option. */
@@ -113,8 +113,8 @@ const handwritingWidth = (line: string) => {
 
 const NOTE_TEXT_CLASS: Record<NoteColor, string> = {
     pencil: 'text-foreground/85',
-    teal: 'text-[#0d9488] dark:text-[#2dd4bf]',
-    blue: 'text-[#0284c7] dark:text-[#38bdf8]',
+    teal: 'text-brand-strong dark:text-brand',
+    blue: 'text-brand-2-strong dark:text-brand-2',
     red: 'text-destructive',
 };
 
@@ -194,7 +194,7 @@ const isTypingTarget = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-const ACCENT = 'stroke-[#2dd4bf]';
+const ACCENT = 'stroke-brand';
 
 export const FloorPlanCanvas = ({
     plan,
@@ -993,7 +993,7 @@ export const FloorPlanCanvas = ({
             state === 'selected'
                 ? ACCENT
                 : state === 'preview'
-                  ? 'stroke-[#38bdf8]'
+                  ? 'stroke-brand-2'
                   : state === 'invalid'
                     ? 'stroke-destructive'
                     : state === 'hover'
@@ -1069,7 +1069,7 @@ export const FloorPlanCanvas = ({
         return (
             <g key={o.id} className={cn(stroke, 'fill-none', ghost && 'opacity-70')}>
                 {ghost && (
-                    <polygon points={pointsAttr(corners, toScreen)} className="fill-[#38bdf8]/25" strokeWidth={1} />
+                    <polygon points={pointsAttr(corners, toScreen)} className="fill-brand-2/25" strokeWidth={1} />
                 )}
                 {drawn}
             </g>
@@ -1083,7 +1083,7 @@ export const FloorPlanCanvas = ({
             state === 'selected'
                 ? ACCENT
                 : state === 'preview'
-                  ? 'stroke-[#38bdf8]'
+                  ? 'stroke-brand-2'
                   : state === 'hover'
                     ? 'stroke-muted-foreground'
                     : 'stroke-foreground/70';
@@ -1091,7 +1091,7 @@ export const FloorPlanCanvas = ({
             <g key={s.id} className={stroke}>
                 <polygon
                     points={pointsAttr(stairCorners(s), toScreen)}
-                    className={state === 'preview' ? 'fill-[#38bdf8]/15' : 'fill-background/80'}
+                    className={state === 'preview' ? 'fill-brand-2/15' : 'fill-background/80'}
                     strokeWidth={1.5}
                 />
                 {treads.map(([a, b], i) => {
@@ -1174,10 +1174,7 @@ export const FloorPlanCanvas = ({
                 {highlight && n.points.length > 1 && (
                     <path
                         d={layout.path}
-                        className={cn(
-                            'fill-none',
-                            state === 'selected' ? 'stroke-[#2dd4bf]/35' : 'stroke-foreground/10',
-                        )}
+                        className={cn('fill-none', state === 'selected' ? 'stroke-brand/35' : 'stroke-foreground/10')}
                         strokeWidth={10}
                         strokeLinecap="round"
                     />
@@ -1189,7 +1186,7 @@ export const FloorPlanCanvas = ({
                         width={layout.textBox.w}
                         height={layout.textBox.h}
                         rx={6}
-                        className={cn('stroke-none', state === 'selected' ? 'fill-[#2dd4bf]/20' : 'fill-foreground/5')}
+                        className={cn('stroke-none', state === 'selected' ? 'fill-brand/20' : 'fill-foreground/5')}
                     />
                 )}
                 {n.points.length > 1 && (
@@ -1257,7 +1254,7 @@ export const FloorPlanCanvas = ({
             state === 'selected'
                 ? ACCENT
                 : state === 'preview'
-                  ? 'stroke-[#38bdf8] opacity-80'
+                  ? 'stroke-brand-2 opacity-80'
                   : state === 'hover'
                     ? 'stroke-muted-foreground'
                     : sketch.enabled
@@ -1547,7 +1544,7 @@ export const FloorPlanCanvas = ({
                         }
                         fillOpacity={0.6}
                         fillRule="evenodd"
-                        className="pointer-events-none stroke-[#2dd4bf] [vector-effect:non-scaling-stroke]"
+                        className="pointer-events-none stroke-brand [vector-effect:non-scaling-stroke]"
                         strokeWidth={2}
                         strokeDasharray="6 4"
                     />
@@ -1649,7 +1646,7 @@ export const FloorPlanCanvas = ({
                             const wall = wallById.get(id);
                             if (!wall) return null;
                             const colour = isSelected('wall', id)
-                                ? 'fill-[#2dd4bf] stroke-[#2dd4bf]'
+                                ? 'fill-brand stroke-brand'
                                 : isHovered('wall', id)
                                   ? 'fill-muted-foreground stroke-muted-foreground'
                                   : 'fill-foreground stroke-foreground';
@@ -1660,7 +1657,7 @@ export const FloorPlanCanvas = ({
                     </g>
                 </g>
                 {previewPolygon && (
-                    <polygon points={pointsAttr(previewPolygon.points, toScreen)} className="fill-[#38bdf8]/50" />
+                    <polygon points={pointsAttr(previewPolygon.points, toScreen)} className="fill-brand-2/50" />
                 )}
 
                 {/* Doors and windows */}
@@ -1712,7 +1709,7 @@ export const FloorPlanCanvas = ({
                                     cx={p.x}
                                     cy={p.y}
                                     r={HANDLE_PX}
-                                    className="cursor-grab fill-background stroke-[#2dd4bf]"
+                                    className="cursor-grab fill-background stroke-brand"
                                     strokeWidth={2}
                                 />
                             );
@@ -1776,14 +1773,14 @@ export const FloorPlanCanvas = ({
                                     y1={back.y}
                                     x2={handle.x}
                                     y2={handle.y}
-                                    className="stroke-[#2dd4bf]"
+                                    className="stroke-brand"
                                     strokeWidth={1.5}
                                 />
                                 <circle
                                     cx={handle.x}
                                     cy={handle.y}
                                     r={HANDLE_PX}
-                                    className="cursor-grab fill-background stroke-[#2dd4bf]"
+                                    className="cursor-grab fill-background stroke-brand"
                                     strokeWidth={2}
                                 >
                                     <title>{t.furniture.rotateHandle}</title>
@@ -1798,7 +1795,7 @@ export const FloorPlanCanvas = ({
                         cx={toScreen(draft.origin).x}
                         cy={toScreen(draft.origin).y}
                         r={5}
-                        className="fill-none stroke-[#38bdf8]"
+                        className="fill-none stroke-brand-2"
                         strokeWidth={1.5}
                         strokeDasharray="3 2"
                     />
@@ -1811,7 +1808,7 @@ export const FloorPlanCanvas = ({
                             r={cursor.kind === 'endpoint' ? 7 : 4}
                             className={cn(
                                 cursor.kind === 'endpoint' || cursor.kind === 'wall'
-                                    ? 'fill-[#38bdf8]/20 stroke-[#38bdf8]'
+                                    ? 'fill-brand-2/20 stroke-brand-2'
                                     : 'fill-background stroke-foreground',
                             )}
                             strokeWidth={1.5}
@@ -1847,7 +1844,7 @@ export const FloorPlanCanvas = ({
                                     if (e.key === 'Escape') finishEditing(false);
                                 }}
                                 className={cn(
-                                    'resize-none overflow-hidden rounded-lg border border-[#2dd4bf] bg-background/90 px-1.5 font-hand leading-[22px] shadow-sm outline-none',
+                                    'resize-none overflow-hidden rounded-lg border border-brand bg-background/90 px-1.5 font-hand leading-[22px] shadow-sm outline-none',
                                     NOTE_TEXT_CLASS[editing.note.color],
                                 )}
                                 style={
@@ -1869,7 +1866,7 @@ export const FloorPlanCanvas = ({
                                         setEditing({ ...editing, note: { ...editing.note, smooth } });
                                         onSmoothNotesChange(smooth);
                                     }}
-                                    className="h-7 bg-background/90 px-2.5 text-xs shadow-sm aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                                    className="h-7 bg-background/90 px-2.5 text-xs shadow-sm aria-pressed:border-brand aria-pressed:bg-brand/15"
                                 >
                                     <SmoothCurveIcon />
                                     {t.notes.smooth}

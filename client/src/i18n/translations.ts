@@ -2,6 +2,10 @@ import { FURNITURE_NAMES } from '@shared/furniture-names';
 
 export const en = {
     nav: {
+        features: 'Features',
+        view3d: '3D view',
+        ai: 'AI assistants',
+        demo: 'Demo',
         login: 'Log in',
         signup: 'Create account',
         dashboard: 'My projects →',
@@ -416,6 +420,16 @@ export const en = {
         loadError: 'The demo could not be loaded. Try again later.',
     },
     landing: {
+        worksInside: 'Works inside',
+        drawEyebrow: 'Floor plans',
+        drawTitle: 'Draw a floor plan in minutes',
+        drawBody:
+            "Walls snap into place, doors and windows drop into them, and furniture lines up against the walls. Or import an estate agent's drawing and start from there.",
+        drawPoint1: 'Draw to scale, with live wall lengths',
+        drawPoint2: 'A furniture library, plus your own pieces made from a photo',
+        drawPoint3: 'Floors in herringbone, planks or tiles, with a hand-drawn finish',
+        footerProduct: 'Product',
+        footerAccount: 'Account',
         badgeAi: 'AI native',
         badgeWorksWith: 'Works with Claude and ChatGPT',
         title: 'Plan the room. Present it like a designer.',
@@ -782,6 +796,10 @@ export const en = {
 
 export const nl: typeof en = {
     nav: {
+        features: 'Functies',
+        view3d: '3D-weergave',
+        ai: 'AI-assistenten',
+        demo: 'Demo',
         login: 'Inloggen',
         signup: 'Account maken',
         dashboard: 'Mijn projecten →',
@@ -1201,6 +1219,16 @@ export const nl: typeof en = {
         loadError: 'De demo kon niet worden geladen. Probeer het later opnieuw.',
     },
     landing: {
+        worksInside: 'Werkt in',
+        drawEyebrow: 'Plattegronden',
+        drawTitle: 'Teken een plattegrond in een paar minuten',
+        drawBody:
+            'Muren klikken op hun plek, deuren en ramen zet je erin en meubels lijnen uit tegen de muren. Of importeer de tekening van de makelaar en begin daarmee.',
+        drawPoint1: 'Teken op schaal, met muurlengtes terwijl je tekent',
+        drawPoint2: 'Een meubelbibliotheek, plus je eigen meubels gemaakt van een foto',
+        drawPoint3: 'Vloeren in visgraat, planken of tegels, met een handgetekende afwerking',
+        footerProduct: 'Product',
+        footerAccount: 'Account',
         badgeAi: 'AI-native',
         badgeWorksWith: 'Werkt met Claude en ChatGPT',
         title: 'Plan de ruimte. Presenteer als een ontwerper.',

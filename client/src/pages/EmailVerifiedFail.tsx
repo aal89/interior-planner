@@ -14,7 +14,7 @@ export function EmailVerifiedFail() {
                 <HugeiconsIcon icon={AlertCircleIcon} className="size-12 text-yellow-500" />
                 <h1 className="text-lg font-semibold text-foreground">{ev.failTitle}</h1>
                 <p className="text-sm text-muted-foreground">{ev.failText}</p>
-                <Link to="/dashboard/settings" className="text-sm text-[#2dd4bf] hover:underline">
+                <Link to="/dashboard/settings" className="text-sm text-brand-strong dark:text-brand hover:underline">
                     {ev.failLink}
                 </Link>
             </div>

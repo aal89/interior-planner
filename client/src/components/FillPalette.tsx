@@ -61,7 +61,7 @@ export const Swatches = ({ value, onChange }: { value: string | null; onChange: 
                     onClick={() => onChange(color)}
                     className={cn(
                         'size-7 rounded-full border border-foreground/15 transition-transform hover:scale-110',
-                        value === color && 'ring-2 ring-[#2dd4bf] ring-offset-2 ring-offset-popover',
+                        value === color && 'ring-2 ring-brand ring-offset-2 ring-offset-popover',
                     )}
                     style={{ backgroundColor: color }}
                 />
@@ -70,7 +70,7 @@ export const Swatches = ({ value, onChange }: { value: string | null; onChange: 
                 title={t.fill.custom}
                 className={cn(
                     'relative size-7 cursor-pointer overflow-hidden rounded-full border border-foreground/15 bg-[conic-gradient(#f87171,#fbbf24,#4ade80,#38bdf8,#a78bfa,#f87171)]',
-                    custom && 'ring-2 ring-[#2dd4bf] ring-offset-2 ring-offset-popover',
+                    custom && 'ring-2 ring-brand ring-offset-2 ring-offset-popover',
                 )}
                 style={custom ? { background: value } : undefined}
             >
@@ -138,9 +138,7 @@ export const PaintPicker = ({
                                 }
                                 className={cn(
                                     'flex flex-col items-center gap-1 rounded-lg border border-border p-1 text-[11px] text-foreground hover:bg-muted',
-                                    value.pattern === kind &&
-                                        value.color !== null &&
-                                        'border-[#2dd4bf] bg-[#2dd4bf]/10',
+                                    value.pattern === kind && value.color !== null && 'border-brand bg-brand/10',
                                 )}
                             >
                                 <FloorSwatch
@@ -162,7 +160,7 @@ export const PaintPicker = ({
                         disabled={!DIRECTIONAL.includes(value.pattern)}
                         pressed={value.patternAngle === 90}
                         onPressedChange={(turned) => onChange({ ...value, patternAngle: turned ? 90 : 0 })}
-                        className="flex-1 text-xs aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                        className="flex-1 text-xs aria-pressed:border-brand aria-pressed:bg-brand/15"
                     >
                         <HugeiconsIcon icon={RotateClockwiseIcon} />
                         {t.fill.turnPattern}
@@ -172,7 +170,7 @@ export const PaintPicker = ({
                         variant="outline"
                         pressed={value.color === null}
                         onPressedChange={(erase) => onChange({ ...value, color: erase ? null : DEFAULT_FILL_COLOR })}
-                        className="flex-1 text-xs aria-pressed:border-[#2dd4bf] aria-pressed:bg-[#2dd4bf]/15"
+                        className="flex-1 text-xs aria-pressed:border-brand aria-pressed:bg-brand/15"
                     >
                         <HugeiconsIcon icon={Eraser01Icon} />
                         {t.fill.erase}

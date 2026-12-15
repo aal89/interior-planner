@@ -427,6 +427,55 @@ export const snapMeasurePoint = (
     return { point: raw, kind: 'none' };
 };
 
+// ---------- scale ----------
+
+/** The scale plans are printed at (1:50), and the coarser ones a sheet falls back to when a plan is too big. */
+export const PAPER_SCALES = [50, 100, 200] as const;
+/** CSS pixels per centimetre of the plan at paper scale 1:`denominator` (96 CSS px to the inch). */
+export const pxPerCmAt = (denominator: number) => 960 / 25.4 / denominator;
+
+/**
+ * The plan made `factor` times as big around `origin`, for a plan drawn or imported at the wrong
+ * scale: walls, doors, windows, stairs, notes and floor fills follow, while furniture keeps its real
+ * size and only moves. Wall thickness scales too unless `thickness` is false. A stair keeps its
+ * step count unless that was the one worked out from its length.
+ */
+export const rescalePlan = (
+    plan: FloorPlan,
+    factor: number,
+    origin: Point,
+    opts: { thickness: boolean } = { thickness: true },
+): FloorPlan => {
+    const at = (p: Point): Point => add(origin, scale(sub(p, origin), factor));
+    return {
+        ...plan,
+        walls: plan.walls.map((w) => ({
+            ...w,
+            a: at(w.a),
+            b: at(w.b),
+            thickness: opts.thickness
+                ? Math.min(MAX_WALL_THICKNESS, Math.max(MIN_WALL_THICKNESS, Math.round(w.thickness * factor)))
+                : w.thickness,
+        })),
+        openings: plan.openings.map((o) => ({
+            ...o,
+            offset: o.offset * factor,
+            width: Math.max(MIN_OPENING_WIDTH, Math.round(o.width * factor)),
+        })),
+        stairs: plan.stairs.map((s) => {
+            const next = { ...s, ...at(s), width: Math.round(s.width * factor), length: Math.round(s.length * factor) };
+            return s.steps === stepsFor(s) ? { ...next, steps: stepsFor(next) } : next;
+        }),
+        furniture: plan.furniture.map((f) => ({ ...f, ...at(f) })),
+        notes: plan.notes.map((n) => ({
+            ...n,
+            points: n.points.map(at),
+            ...(n.anchor?.kind === 'wall' && { anchor: { ...n.anchor, v: n.anchor.v * factor } }),
+        })),
+        fills: plan.fills.map((f) => ({ ...f, seed: at(f.seed) })),
+    };
+};
+
 // ---------- hit testing ----------
 
 /** Topmost wall whose body (thickness plus tolerance) contains p. */

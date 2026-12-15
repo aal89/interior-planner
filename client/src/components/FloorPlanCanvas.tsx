@@ -40,7 +40,9 @@ import {
     type Opening,
     type OpeningKind,
     offsetEndpoints,
+    PAPER_SCALES,
     passageFit,
+    pxPerCmAt,
     onFurniture,
     openingCorners,
     openingOverlaps,
@@ -78,7 +80,18 @@ import { furnitureName } from '@/components/FurnitureLibrary';
 import { cubicPath, distToPolyline, endDirection, fitCubic, sampleCubic, simplify, smoothPath } from '@/lib/notes';
 import { cn } from '@/lib/utils';
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture' | 'note' | 'fill' | 'measure' | 'pan';
+export type Tool =
+    | 'select'
+    | 'wall'
+    | 'door'
+    | 'window'
+    | 'stairs'
+    | 'furniture'
+    | 'note'
+    | 'fill'
+    | 'measure'
+    | 'rescale'
+    | 'pan';
 export type Selection = { kind: 'wall' | 'opening' | 'stair' | 'furniture' | 'note'; id: string } | null;
 
 /** Pencil colours: stroke and text classes, darker on light paper and lighter on dark. */
@@ -161,7 +174,8 @@ type Measure = { a: Point; b: Point };
 /** Walls being drawn: `origin` is the chain's first corner (clicking it again closes the room). */
 type Draft = { origin: Point; start: Point; count: number };
 
-const DEFAULT_SCALE = 0.6;
+/** A new, empty plan opens at the scale it is printed at. */
+const DEFAULT_SCALE = pxPerCmAt(PAPER_SCALES[0]);
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;
 /** Snap and hit tolerance, in screen pixels. */
@@ -170,6 +184,8 @@ const HANDLE_PX = 6;
 const FIT_PADDING_PX = 64;
 /** The same, when there are notes whose text may stick out past the plan. */
 const FIT_PADDING_NOTES_PX = 140;
+/** Room kept around the plan on a printed sheet: 30 mm at the sides, 12 mm above and below. */
+const SHEET_PADDING_PX = { x: (30 * 96) / 25.4, y: (12 * 96) / 25.4 };
 /** How far from a wall (screen px) the door/window tools still find it. */
 const OPENING_REACH_PX = 24;
 /** A stair drag smaller than this (cm) is treated as a click and places a default flight. */
@@ -186,6 +202,38 @@ const NOTE_HIT_PX = 8;
 const NOTE_MIN_STROKE_PX = 12;
 
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
+
+/**
+ * How big the plan can be drawn (px per cm, unclamped) to fit a w × h px box turned by `rotation`,
+ * and the middle of it in turned coordinates; null for an empty plan.
+ */
+const fitPlan = (plan: FloorPlan, rotation: number, w: number, h: number, padding?: { x: number; y: number }) => {
+    const bounds = planBounds(plan);
+    if (!bounds || w === 0 || h === 0) return null;
+    // Fit the bounds as they appear on screen, turned with the view.
+    const a = turn(bounds.min, rotation);
+    const b = turn(bounds.max, rotation);
+    const bw = Math.abs(b.x - a.x);
+    const bh = Math.abs(b.y - a.y);
+    // Note text runs past its line's end by a screen-sized amount: leave room for it.
+    const pad = plan.notes.length > 0 ? FIT_PADDING_NOTES_PX : FIT_PADDING_PX;
+    const { x: padX, y: padY } = padding ?? { x: pad, y: pad };
+    return {
+        s: Math.min((w - padX * 2) / Math.max(bw, 1), (h - padY * 2) / Math.max(bh, 1)),
+        cx: (a.x + b.x) / 2,
+        cy: (a.y + b.y) / 2,
+    };
+};
+
+/**
+ * The paper scale (the 50 of 1:50) a plan is printed at in a w × h CSS px box: 1:50 when it fits,
+ * else the first coarser one that does.
+ */
+export const sheetScale = (plan: FloorPlan, rotation: number, w: number, h: number) => {
+    // Room for note text, which runs sideways from a note's end and is a line or two high.
+    const fit = fitPlan(plan, rotation, w, h, SHEET_PADDING_PX);
+    return PAPER_SCALES.find((d) => !fit || pxPerCmAt(d) <= fit.s) ?? PAPER_SCALES[PAPER_SCALES.length - 1];
+};
 
 const pointsAttr = (pts: Point[], toScreen: (p: Point) => Point) =>
     pts
@@ -228,6 +276,7 @@ export const FloorPlanCanvas = ({
     detail,
     paint,
     presentation,
+    onRescaleMeasured,
 }: {
     plan: FloorPlan;
     onCommit: (plan: FloorPlan) => void;
@@ -267,12 +316,17 @@ export const FloorPlanCanvas = ({
     /** What the fill tool paints: floors get colour and pattern, furniture the colour; null colour erases. */
     paint: Paint;
     /**
-     * A still picture for a presentation sheet: fitted to its box, no grid, hints or controls, and
-     * not editable. Wall lengths only with `dimensions`.
+     * A still picture for a presentation sheet: centred in its box, no grid, hints or controls, and
+     * not editable. Drawn at paper scale 1:`scale` when given (the box sized in real CSS px), else
+     * fitted to the box. Wall lengths only with `dimensions`.
      */
-    presentation?: { dimensions: boolean };
+    presentation?: { dimensions: boolean; scale?: number };
+    /** With the rescale tool: a distance was measured, `length` cm long, to tell the real length of. */
+    onRescaleMeasured?: (length: number) => void;
 }) => {
     const { t } = useLanguage();
+    /** Measuring a distance: to read it, or (rescale) to tell its real length. */
+    const measuring = tool === 'measure' || tool === 'rescale';
     // Several canvases can share the page (the editor, a sheet preview, a print copy): keep their SVG ids apart.
     const uid = `c${useId().replace(/[^a-zA-Z0-9_-]/g, '')}-`;
     /** The id of the pattern a Studio piece's material is tiled with. */
@@ -326,21 +380,13 @@ export const FloorPlanCanvas = ({
         setMeasureCursor(null);
     }
 
+    /** The whole plan in a w × h box: as big as fits, or at `paperScale` (1:50 → 50) when given. */
     const fitView = useCallback(
-        (w: number, h: number): View => {
-            const bounds = planBounds(plan);
-            if (!bounds || w === 0 || h === 0) return { tx: w / 2, ty: h / 2, s: DEFAULT_SCALE };
-            // Fit the bounds as they appear on screen, turned with the view.
-            const a = turn(bounds.min, rotation);
-            const b = turn(bounds.max, rotation);
-            const bw = Math.abs(b.x - a.x);
-            const bh = Math.abs(b.y - a.y);
-            // Note text runs past its line's end by a screen-sized amount: leave room for it.
-            const pad = plan.notes.length > 0 ? FIT_PADDING_NOTES_PX : FIT_PADDING_PX;
-            const s = clampScale(Math.min((w - pad * 2) / Math.max(bw, 1), (h - pad * 2) / Math.max(bh, 1)));
-            const cx = (a.x + b.x) / 2;
-            const cy = (a.y + b.y) / 2;
-            return { tx: w / 2 - cx * s, ty: h / 2 - cy * s, s };
+        (w: number, h: number, paperScale?: number): View => {
+            const fit = fitPlan(plan, rotation, w, h);
+            const s = clampScale(paperScale ? pxPerCmAt(paperScale) : (fit?.s ?? DEFAULT_SCALE));
+            if (!fit) return { tx: w / 2, ty: h / 2, s };
+            return { tx: w / 2 - fit.cx * s, ty: h / 2 - fit.cy * s, s };
         },
         [plan, rotation],
     );
@@ -382,7 +428,9 @@ export const FloorPlanCanvas = ({
         }
     }
     // A presentation always shows the whole plan, whatever size its box is.
-    const v = presentation ? fitView(size.w, size.h) : (view ?? { tx: size.w / 2, ty: size.h / 2, s: DEFAULT_SCALE });
+    const v = presentation
+        ? fitView(size.w, size.h, presentation.scale)
+        : (view ?? { tx: size.w / 2, ty: size.h / 2, s: DEFAULT_SCALE });
 
     const toScreen = (p: Point): Point => {
         const q = turn(p, rotation);
@@ -432,7 +480,7 @@ export const FloorPlanCanvas = ({
             }
             if (e.key === 'Escape') {
                 if (draft) finishDraft();
-                else if (tool === 'measure') {
+                else if (measuring) {
                     // First the measurement being made, then all of them.
                     if (measureDraft) setMeasureDraft(null);
                     else setMeasures([]);
@@ -460,7 +508,7 @@ export const FloorPlanCanvas = ({
             window.removeEventListener('keyup', onKeyUp);
             window.removeEventListener('blur', onBlur);
         };
-    }, [draft, finishDraft, measureDraft, onSelect, tool]);
+    }, [draft, finishDraft, measureDraft, measuring, onSelect, tool]);
 
     const screenPoint = (e: React.PointerEvent | React.MouseEvent): Point => {
         const rect = svgRef.current?.getBoundingClientRect();
@@ -581,6 +629,14 @@ export const FloorPlanCanvas = ({
             lockAngle: lockAngle && !!from,
         });
 
+    /** A finished measurement: kept to compare with others, or the one to rescale by. */
+    const finishMeasure = (m: Measure) => {
+        if (tool === 'rescale') {
+            setMeasures([m]);
+            onRescaleMeasured?.(dist(m.a, m.b));
+        } else setMeasures([...measures, m]);
+    };
+
     const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
         const screen = screenPoint(e);
         const world = toWorld(screen);
@@ -628,11 +684,11 @@ export const FloorPlanCanvas = ({
             return;
         }
 
-        if (tool === 'measure') {
+        if (measuring) {
             // A second click finishes a measurement started with a click; otherwise start one and drag.
             if (measureDraft) {
                 const { point } = snapMeasure(world, measureDraft.a, e.shiftKey);
-                if (!samePoint(point, measureDraft.a)) setMeasures([...measures, { a: measureDraft.a, b: point }]);
+                if (!samePoint(point, measureDraft.a)) finishMeasure({ a: measureDraft.a, b: point });
                 setMeasureDraft(null);
                 return;
             }
@@ -867,7 +923,7 @@ export const FloorPlanCanvas = ({
         if (tool === 'wall') setCursor(snapForDrawing(world, e.shiftKey));
         else if (tool === 'door' || tool === 'window') setOpeningPreview(previewOpening(world, tool));
         else if (tool === 'stairs') setCursor(snapPoint(world, walls, { tolerance: SNAP_PX / v.s, grid: snap }));
-        else if (tool === 'measure') {
+        else if (measuring) {
             const snapped = snapMeasure(world, measureDraft?.a ?? null, e.shiftKey);
             setMeasureCursor(snapped);
             if (measureDraft) setMeasureDraft({ a: measureDraft.a, b: snapped.point });
@@ -910,7 +966,7 @@ export const FloorPlanCanvas = ({
         if (drag?.kind === 'measure') {
             // A drag makes the measurement; a click leaves it waiting for a second click.
             if (measureDraft && dist(screenPoint(e), drag.startScreen) >= NOTE_MIN_STROKE_PX) {
-                if (!samePoint(measureDraft.a, measureDraft.b)) setMeasures([...measures, measureDraft]);
+                if (!samePoint(measureDraft.a, measureDraft.b)) finishMeasure(measureDraft);
                 setMeasureDraft(null);
             }
             return;
@@ -1441,7 +1497,8 @@ export const FloorPlanCanvas = ({
         if (px < 1) return null;
         const u = { x: (b.x - a.x) / px, y: (b.y - a.y) / px };
         const n = { x: -u.y * 6, y: u.x * 6 };
-        const color = MEASURE_COLOR[passageFit(length)];
+        // Rescaling is about the length, not about walking through: no passage colours there.
+        const color = tool === 'rescale' ? 'fill-brand stroke-brand' : MEASURE_COLOR[passageFit(length)];
         const label = segmentLabel(m.a, m.b, 0, formatLength(length));
         const width = label.text.length * 6.6 + 12;
         return (
@@ -1472,7 +1529,10 @@ export const FloorPlanCanvas = ({
                             y={label.y}
                             textAnchor="middle"
                             dominantBaseline="central"
-                            className="fill-white stroke-none text-[11px] font-semibold tabular-nums dark:fill-black"
+                            className={cn(
+                                'stroke-none text-[11px] font-semibold tabular-nums',
+                                tool === 'rescale' ? 'fill-primary-foreground' : 'fill-white dark:fill-black',
+                            )}
                         >
                             {label.text}
                         </text>
@@ -1500,6 +1560,8 @@ export const FloorPlanCanvas = ({
                 return t.fill.hint;
             case 'measure':
                 return measureDraft ? t.editor.hintMeasuring : t.editor.hintMeasure;
+            case 'rescale':
+                return measureDraft ? t.editor.hintMeasuring : t.rescale.hint;
             case 'pan':
                 return t.editor.hintPan;
             default:
@@ -1515,7 +1577,7 @@ export const FloorPlanCanvas = ({
             ? 'cursor-crosshair'
             : tool === 'furniture'
               ? 'cursor-copy'
-              : tool === 'note' || tool === 'fill' || tool === 'measure'
+              : tool === 'note' || tool === 'fill' || measuring
                 ? 'cursor-crosshair'
                 : tool === 'door' || tool === 'window'
                   ? openingPreview && !openingPreview.valid
@@ -1941,7 +2003,7 @@ export const FloorPlanCanvas = ({
                 )}
 
                 {/* Measurements */}
-                {tool === 'measure' && (
+                {measuring && (
                     <g className="pointer-events-none">
                         {[...measures, ...(measureDraft ? [measureDraft] : [])].map((m, i) => renderMeasure(m, i))}
                         {measureCursor && !spaceHeld && !panning && (
@@ -2036,7 +2098,7 @@ export const FloorPlanCanvas = ({
                 className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-13rem)] rounded-xl bg-background/85 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm"
             >
                 {hint}
-                {shiftHeld && (tool === 'wall' ? draft : tool === 'measure' && measureDraft) ? ' · 45°' : ''}
+                {shiftHeld && (tool === 'wall' ? draft : measuring && measureDraft) ? ' · 45°' : ''}
             </div>
 
             {/* Zoom */}
@@ -2059,9 +2121,22 @@ export const FloorPlanCanvas = ({
                     </TooltipTrigger>
                     <TooltipContent>{t.editor.zoomOut}</TooltipContent>
                 </Tooltip>
-                <span className="w-12 text-center text-xs tabular-nums text-muted-foreground">
-                    {Math.round((v.s / DEFAULT_SCALE) * 100)}%
-                </span>
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="w-14 px-0 text-xs font-normal tabular-nums text-muted-foreground"
+                                aria-label={t.editor.zoomToPaper}
+                                onClick={() => zoomAt(pxPerCmAt(PAPER_SCALES[0]) / v.s, center)}
+                            />
+                        }
+                    >
+                        1:{Math.round(pxPerCmAt(1) / v.s)}
+                    </TooltipTrigger>
+                    <TooltipContent>{t.editor.zoomToPaper}</TooltipContent>
+                </Tooltip>
                 <Tooltip>
                     <TooltipTrigger
                         render={

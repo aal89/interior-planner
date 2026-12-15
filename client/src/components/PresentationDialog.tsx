@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { DEFAULT_PAINT } from '@/components/FillPalette';
-import { FloorPlanCanvas } from '@/components/FloorPlanCanvas';
+import { FloorPlanCanvas, sheetScale } from '@/components/FloorPlanCanvas';
 import { furnitureName } from '@/components/FurnitureLibrary';
 import { ItemTable } from '@/components/ItemListDialog';
 import { PrintArea, printPage } from '@/components/PrintArea';
@@ -19,12 +19,53 @@ import type { ShadowStyle } from '@/hooks/use-shadow-style';
 import { readLogo, type SheetSettings } from '@/hooks/use-sheet-settings';
 import type { SketchStyle } from '@/hooks/use-sketch-style';
 import type { SunStyle } from '@/hooks/use-sun-style';
-import type { FloorPlan } from '@shared/floor-plan';
+import { type FloorPlan, PAPER_SCALES } from '@shared/floor-plan';
 import { itemList } from '@/lib/item-list';
 
 /** A3 landscape, in mm and in CSS px (96 per inch). */
 const PAGE_MM = { w: 420, h: 297 };
 const PX_PER_MM = 96 / 25.4;
+/** The page's margin and the height of its title block, in mm. */
+const MARGIN_MM = 10;
+const TITLE_BLOCK_MM = 34;
+/** The box the plan is drawn in, in CSS px: the page less its margins, frame and title block. */
+const PLAN_BOX_PX = {
+    w: (PAGE_MM.w - 2 * MARGIN_MM) * PX_PER_MM - 2,
+    h: (PAGE_MM.h - 1 - 2 * MARGIN_MM - TITLE_BLOCK_MM) * PX_PER_MM - 3,
+};
+
+/** The paper scale (50 for 1:50) the plan is printed at on the sheet. */
+const planScale = (plan: FloorPlan, look: SheetLook) => sheetScale(plan, look.rotation, PLAN_BOX_PX.w, PLAN_BOX_PX.h);
+
+/** A scale bar 100 mm long, in five black and white blocks, with its length in metres. */
+const ScaleBar = ({ denominator }: { denominator: number }) => {
+    const metres = denominator / 10;
+    const blocks = 5;
+    return (
+        <div className="absolute" style={{ left: '5mm', bottom: '5mm' }}>
+            <div className="flex border border-black" style={{ width: '100mm', height: '1.6mm' }}>
+                {Array.from({ length: blocks }, (_, i) => (
+                    <div key={i} className={i % 2 === 0 ? 'flex-1 bg-black' : 'flex-1 bg-white'} />
+                ))}
+            </div>
+            <div className="relative text-[7pt] leading-none" style={{ width: '100mm', height: '3.5mm' }}>
+                {[0, metres / 2, metres].map((m, i) => (
+                    <span
+                        key={m}
+                        className="absolute whitespace-nowrap"
+                        style={{
+                            top: '1mm',
+                            left: `${(m / metres) * 100}%`,
+                            transform: i === 0 ? undefined : i === 1 ? 'translateX(-50%)' : 'translateX(-100%)',
+                        }}
+                    >
+                        {i === 2 ? `${m} m` : m}
+                    </span>
+                ))}
+            </div>
+        </div>
+    );
+};
 
 /** How the plan is drawn on the sheet: the editor's look, without its tools. */
 export type SheetLook = {
@@ -39,7 +80,18 @@ export type SheetLook = {
 const noop = () => {};
 
 /** The plan as a still picture filling its box. */
-const PlanPicture = ({ plan, look, dimensions }: { plan: FloorPlan; look: SheetLook; dimensions: boolean }) => (
+const PlanPicture = ({
+    plan,
+    look,
+    dimensions,
+    scale,
+}: {
+    plan: FloorPlan;
+    look: SheetLook;
+    dimensions: boolean;
+    /** Paper scale, 50 for 1:50. */
+    scale: number;
+}) => (
     <FloorPlanCanvas
         plan={plan}
         onCommit={noop}
@@ -63,7 +115,7 @@ const PlanPicture = ({ plan, look, dimensions }: { plan: FloorPlan; look: SheetL
         marker={look.marker}
         detail={look.detail}
         paint={DEFAULT_PAINT}
-        presentation={{ dimensions }}
+        presentation={{ dimensions, scale }}
     />
 );
 
@@ -89,11 +141,11 @@ const Page = ({
     return (
         <div
             className="sheet-page box-border overflow-hidden bg-white text-black"
-            style={{ width: `${PAGE_MM.w}mm`, height: `${PAGE_MM.h - 1}mm`, padding: '10mm' }}
+            style={{ width: `${PAGE_MM.w}mm`, height: `${PAGE_MM.h - 1}mm`, padding: `${MARGIN_MM}mm` }}
         >
             <div className="flex h-full flex-col border border-black">
                 <div className="relative min-h-0 flex-1">{children}</div>
-                <div className="flex border-t border-black" style={{ height: '34mm' }}>
+                <div className="flex border-t border-black" style={{ height: `${TITLE_BLOCK_MM}mm` }}>
                     <div
                         className="min-w-0 flex-1 overflow-hidden whitespace-pre-line text-[9pt] leading-snug"
                         style={{ padding: '4mm' }}
@@ -139,10 +191,12 @@ const SheetPages = ({ plan, look, settings }: { plan: FloorPlan; look: SheetLook
     const { t, lang: language } = useLanguage();
     const date = settings.date.trim() || new Date().toLocaleDateString(language, { dateStyle: 'long' });
     const rows = itemList(plan, (type) => furnitureName(t, type));
+    const scale = planScale(plan, look);
     return (
         <>
-            <Page settings={settings} date={date} subtitle={t.sheet.planSubtitle}>
-                <PlanPicture plan={plan} look={look} dimensions={settings.dimensions} />
+            <Page settings={settings} date={date} subtitle={`${t.sheet.planSubtitle} · ${t.sheet.scale(scale)}`}>
+                <PlanPicture plan={plan} look={look} dimensions={settings.dimensions} scale={scale} />
+                <ScaleBar denominator={scale} />
             </Page>
             {settings.itemList && rows.length > 0 && (
                 <Page settings={settings} date={date} subtitle={t.list.title}>
@@ -223,6 +277,7 @@ export const PresentationDialog = ({
     const pageW = PAGE_MM.w * PX_PER_MM;
     const pageH = PAGE_MM.h * PX_PER_MM;
     const pages = settings.itemList && plan.furniture.length > 0 ? 2 : 1;
+    const scale = planScale(plan, look);
 
     const uploadLogo = async (file: File | undefined) => {
         if (!file) return;
@@ -340,6 +395,15 @@ export const PresentationDialog = ({
                             {t.sheet.print}
                         </Button>
                         <p className="text-[11px] text-muted-foreground">{t.sheet.printHint}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                            <span className="font-medium text-foreground">{t.sheet.scale(scale)}.</span>{' '}
+                            {t.sheet.scaleHint}
+                        </p>
+                        {scale !== PAPER_SCALES[0] && (
+                            <p className="rounded-md bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                                {t.sheet.scaleTooBig(scale)}
+                            </p>
+                        )}
                     </div>
                     <div className="min-w-0 flex-1 overflow-y-auto rounded-2xl bg-muted/40 p-4">
                         <p className="mb-2 text-xs text-muted-foreground">

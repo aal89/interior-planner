@@ -17,6 +17,7 @@ import {
     StairsIcon,
     ArmchairIcon,
     PaintBucketIcon,
+    RulerDimensionLineIcon,
     RulerIcon,
     DrawingModeIcon,
     PencilEdit02Icon,
@@ -30,6 +31,7 @@ import { toast } from 'sonner';
 
 import { FloorPlanCanvas, type Selection, type Tool } from '@/components/FloorPlanCanvas';
 import { FloorPlanImportDialog } from '@/components/FloorPlanImportDialog';
+import { RescaleDialog } from '@/components/RescaleDialog';
 import {
     CmField,
     FurnitureInspector,
@@ -89,8 +91,10 @@ import {
     type NoteColor,
     type Opening,
     openingOverlaps,
+    planBounds,
     type PlanHeights,
     planHeights,
+    rescalePlan,
     type Stair,
     scale,
     setEndpoints,
@@ -193,6 +197,8 @@ export const FloorPlanEditor = ({
     const [fitRequest, setFitRequest] = useState(0);
     const [listOpen, setListOpen] = useState(false);
     const [sheetOpen, setSheetOpen] = useState(false);
+    /** Length (cm) of the distance just measured with the rescale tool, while asking for its real length. */
+    const [rescaleMeasured, setRescaleMeasured] = useState<number | null>(null);
     const slot = useEditorSettings(source.settings);
     const { settings: sheet, update: updateSheet } = useSheetSettings(slot('sheet'));
     const [rotation, setRotation] = useViewRotation(slot('rotation'));
@@ -268,7 +274,44 @@ export const FloorPlanEditor = ({
         toast(t.editor.cleared, { action: { label: t.editor.undo, onClick: undo } });
     };
 
-    const importDrawing = (imported: Pick<FloorPlan, 'walls' | 'openings'>, nextUnderlay: Underlay | null) => {
+    /**
+     * Make the plan `factor` times as big around its middle, the underlay with it so tracing still
+     * lines up. The underlay is not in the undo history, so the toast's undo puts both back.
+     */
+    const rescale = (factor: number, thickness: boolean) => {
+        const bounds = planBounds(plan);
+        if (!bounds) return;
+        const origin = scale(add(bounds.min, bounds.max), 0.5);
+        const before = underlay;
+        commit(rescalePlan(plan, factor, origin, { thickness }));
+        if (before)
+            setUnderlay({
+                ...before,
+                x: origin.x + (before.x - origin.x) * factor,
+                y: origin.y + (before.y - origin.y) * factor,
+                width: before.width * factor,
+                height: before.height * factor,
+            });
+        setRescaleMeasured(null);
+        changeTool('select');
+        setFitRequest((n) => n + 1);
+        const percent = Math.round((factor - 1) * 100);
+        toast.success(t.rescale.done(`${percent > 0 ? '+' : ''}${percent}%`), {
+            action: {
+                label: t.editor.undo,
+                onClick: () => {
+                    undo();
+                    setUnderlay(before);
+                },
+            },
+        });
+    };
+
+    const importDrawing = (
+        imported: Pick<FloorPlan, 'walls' | 'openings'>,
+        nextUnderlay: Underlay | null,
+        scaleGuessed: boolean,
+    ) => {
         commit({ ...EMPTY_PLAN, ...imported });
         setUnderlay(nextUnderlay);
         setUnderlayVisible(true);
@@ -276,7 +319,12 @@ export const FloorPlanEditor = ({
         setTool('select');
         setImportOpen(false);
         setFitRequest((n) => n + 1);
-        toast.success(t.importer.imported);
+        if (scaleGuessed)
+            toast.warning(t.rescale.importWarning, {
+                duration: 20000,
+                action: { label: t.rescale.open, onClick: () => changeTool('rescale') },
+            });
+        else toast.success(t.importer.imported);
     };
 
     const { labelled } = wallMeasurements(walls);
@@ -429,7 +477,7 @@ export const FloorPlanEditor = ({
             if (key === 'r' && selectedItem)
                 updateItem(selectedItem, { angle: (Math.round(selectedItem.angle) + 90) % 360 });
             if (key === 'l') setDrawer((open) => (open === 'furniture' ? null : 'furniture'));
-            if (e.key === 'Escape' && tool === 'furniture') changeTool('select');
+            if (e.key === 'Escape' && (tool === 'furniture' || tool === 'rescale')) changeTool('select');
             if ((e.key === 'Delete' || e.key === 'Backspace') && selection) {
                 e.preventDefault();
                 deleteSelected();
@@ -654,6 +702,10 @@ export const FloorPlanEditor = ({
                                     <HugeiconsIcon icon={ImageUpload01Icon} />
                                     {t.importer.open}
                                 </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => changeTool('rescale')} disabled={walls.length === 0}>
+                                    <HugeiconsIcon icon={RulerDimensionLineIcon} />
+                                    {t.rescale.open}
+                                </DropdownMenuItem>
                                 {underlay && (
                                     <>
                                         <DropdownMenuCheckboxItem
@@ -764,6 +816,7 @@ export const FloorPlanEditor = ({
                         marker={marker}
                         detail={detail}
                         paint={paint}
+                        onRescaleMeasured={setRescaleMeasured}
                     />
                     {tool === 'select' && selectedWall && (
                         <WallInspector
@@ -831,6 +884,7 @@ export const FloorPlanEditor = ({
             </div>
 
             <FloorPlanImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importDrawing} />
+            <RescaleDialog measured={rescaleMeasured} onApply={rescale} onCancel={() => setRescaleMeasured(null)} />
             <PresentationDialog
                 open={sheetOpen}
                 onOpenChange={setSheetOpen}

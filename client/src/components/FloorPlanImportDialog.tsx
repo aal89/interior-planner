@@ -120,7 +120,12 @@ const DropZone = ({ onFile, loading }: { onFile: (file: File) => void; loading: 
     );
 };
 
-type OnImport = (imported: Pick<FloorPlan, 'walls' | 'openings'>, underlay: Underlay | null) => void;
+/** `scaleGuessed`: no distance was measured, so the scale is only an estimate from the wall thickness. */
+type OnImport = (
+    imported: Pick<FloorPlan, 'walls' | 'openings'>,
+    underlay: Underlay | null,
+    scaleGuessed: boolean,
+) => void;
 
 const ImportBody = ({ onImport }: { onImport: OnImport }) => {
     const { t } = useLanguage();
@@ -186,7 +191,7 @@ const ImportBody = ({ onImport }: { onImport: OnImport }) => {
     const lineEnd = points.length === 1 ? hover : points.length === 2 ? points[1] : null;
     const submit = () => {
         const { walls, openings, imageRect } = toPlan(detection, cmPerPx);
-        onImport({ walls, openings }, keepUnderlay ? { src, ...imageRect } : null);
+        onImport({ walls, openings }, keepUnderlay ? { src, ...imageRect } : null, !measured);
     };
 
     return (

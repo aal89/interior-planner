@@ -32,6 +32,7 @@ export const en = {
         thickness: 'Wall thickness',
         zoomIn: 'Zoom in',
         zoomOut: 'Zoom out',
+        zoomToPaper: 'Scale on screen. Click for 1:50, the size it prints at.',
         fit: 'Fit plan to screen',
         more: 'More',
         emptyTitle: 'Draw your floor plan',
@@ -198,6 +199,9 @@ export const en = {
         itemList: 'Item list as second page',
         print: 'Print or save as PDF',
         printHint: 'Prints on A3 landscape. Choose “Save as PDF” in the print dialog for a PDF.',
+        scale: (denominator: number) => `Scale 1:${denominator}`,
+        scaleHint: 'Print at actual size (100%), not “fit to page”, to keep the scale.',
+        scaleTooBig: (denominator: number) => `The plan is too big for A3 at 1:50, so it is drawn at 1:${denominator}.`,
         pages: '{count} page(s), A3 landscape',
     },
     list: {
@@ -316,6 +320,25 @@ export const en = {
             checker: 'Checker',
             terrazzo: 'Terrazzo',
         },
+    },
+    rescale: {
+        open: 'Rescale plan',
+        hint: 'Measure something you know the real size of, such as a door or a wall: drag from one end to the other.',
+        title: 'Rescale plan',
+        body: (measured: string) =>
+            `The line you measured is ${measured} in the plan. Enter how long it really is, and the whole plan grows or shrinks to match.`,
+        realLength: 'Real length',
+        bigger: (percent: number) => `The plan gets ${percent}% bigger.`,
+        smaller: (percent: number) => `The plan gets ${percent}% smaller.`,
+        same: 'That is the length it already has.',
+        invalid: 'Enter a length in cm.',
+        thickness: 'Scale wall thickness too',
+        furniture: 'Walls, doors, windows, stairs and notes scale. Furniture keeps its real size and only moves.',
+        cancel: 'Cancel',
+        apply: 'Rescale',
+        done: (percent: string) => `Plan rescaled (${percent})`,
+        importWarning:
+            'The scale of this drawing was estimated from the wall thickness. Check a door or wall you know with “Rescale plan”, or the furniture may look too big.',
     },
     importer: {
         open: 'Import drawing',
@@ -830,6 +853,7 @@ export const nl: typeof en = {
         thickness: 'Muurdikte',
         zoomIn: 'Inzoomen',
         zoomOut: 'Uitzoomen',
+        zoomToPaper: 'Schaal op het scherm. Klik voor 1:50, de schaal waarop het wordt afgedrukt.',
         fit: 'Plattegrond passend maken',
         more: 'Meer',
         emptyTitle: 'Teken je plattegrond',
@@ -999,6 +1023,10 @@ export const nl: typeof en = {
         itemList: 'Meubellijst als tweede blad',
         print: 'Printen of als pdf opslaan',
         printHint: 'Print op A3 liggend. Kies “Opslaan als pdf” in het printvenster voor een pdf.',
+        scale: (denominator: number) => `Schaal 1:${denominator}`,
+        scaleHint: 'Print op ware grootte (100%), niet “aanpassen aan pagina”, zodat de schaal klopt.',
+        scaleTooBig: (denominator: number) =>
+            `Het plan is te groot voor A3 op 1:50, daarom staat het op 1:${denominator}.`,
         pages: '{count} blad(en), A3 liggend',
     },
     list: {
@@ -1117,6 +1145,26 @@ export const nl: typeof en = {
             checker: 'Dambord',
             terrazzo: 'Terrazzo',
         },
+    },
+    rescale: {
+        open: 'Plan herschalen',
+        hint: 'Meet iets waarvan je de echte maat weet, zoals een deur of een muur: sleep van het ene eind naar het andere.',
+        title: 'Plan herschalen',
+        body: (measured: string) =>
+            `De lijn die je hebt gemeten is ${measured} in het plan. Vul in hoe lang die echt is, dan wordt het hele plan zoveel groter of kleiner.`,
+        realLength: 'Echte lengte',
+        bigger: (percent: number) => `Het plan wordt ${percent}% groter.`,
+        smaller: (percent: number) => `Het plan wordt ${percent}% kleiner.`,
+        same: 'Dat is de lengte die het al heeft.',
+        invalid: 'Vul een lengte in cm in.',
+        thickness: 'Muurdikte ook schalen',
+        furniture:
+            'Muren, deuren, ramen, trappen en notities schalen mee. Meubels houden hun echte maat en schuiven alleen op.',
+        cancel: 'Annuleren',
+        apply: 'Herschalen',
+        done: (percent: string) => `Plan herschaald (${percent})`,
+        importWarning:
+            'De schaal van deze tekening is geschat op basis van de muurdikte. Controleer een deur of muur waarvan je de maat weet met “Plan herschalen”, anders kunnen de meubels te groot lijken.',
     },
     importer: {
         open: 'Tekening importeren',

@@ -8,6 +8,13 @@ export const errorHandlerMiddleware = (error: Error, req: Request, res: Response
         return res.status(400).json({ ok: false, message: 'Bad request' });
     }
 
+    // Body parsers say what was wrong with a request (too large, malformed JSON) with a 4xx status.
+    const status = (error as { status?: unknown; type?: unknown }).status;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+        const tooLarge = (error as { type?: unknown }).type === 'entity.too.large';
+        return res.status(status).json({ ok: false, message: tooLarge ? 'The request is too large.' : error.message });
+    }
+
     log().error(
         { err: error, path: req.url, method: req.method, body: req.body },
         `Caught by error handler middleware`,

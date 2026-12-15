@@ -47,15 +47,22 @@ import {
     getStudioFurniture,
     getStudioPhoto,
     listStudioCatalog,
-    listStudioFurniture,
     type StudioCatalogEntry,
     updateStudioFurniture,
     updateStudioModel,
 } from '../db/data/studioFurniture';
 import { findUserById } from '../db/data/users';
 import { applyOperations, EditError, operationSchema } from './planEdits';
-import { GlbError, readGlb } from './glb';
-import { createUploadTicket, modelsDir, removeHqModel, sizeWarnings, studioPieceHeight } from './hqModels';
+import { readGlb } from './glb';
+import {
+    createUploadTicket,
+    MAX_HQ_MODEL_BYTES,
+    MAX_TEXTURE_PX,
+    mayChangePiece,
+    modelsDir,
+    removeHqModel,
+    sizeWarnings,
+} from './hqModels';
 import { meshPreviewPng, modelPreviewPng } from './modelPreview';
 import { describePlan } from './planSummary';
 
@@ -77,16 +84,13 @@ Making furniture for the Studio: when the user asks you to make or generate a pi
 
 Furniture in 3D: the editor has a 3D view, where a Studio piece is drawn as the usual model of its shape unless it has a model of its own. When you make a piece for the Studio, also give it a model: pass height (cm) and model, a list of simple parts (boxes, cylinders, spheres) that together look like the real piece. Work out its proportions from what the user shared: a dining chair is four legs, a seat and a back; a sideboard a plinth or legs, a body and handles; a floor lamp a base, a stem and a shade. Use about 5 to 30 parts: enough to recognise the piece, not every screw. Every part is a box with its centre at x (across the width, 0 in the middle) and y (back to front: negative is the back, positive the front), its bottom at z above the floor, sized w × d × h; a cylinder or sphere fills its box. Keep every part within ±width/2 and ±depth/2 and below the height, let parts touch (legs reach up to the seat, the seat rests on the legs), and give most parts material body (the piece's colour and finish). The result says what looks wrong (parts floating or sticking out) and shows a picture of the model from the front, the right side and above: look at it, and when it does not look like the piece, correct it with update_furniture.
 
+3D HQ models: that model of parts is the quick one, which every piece should have so there is always something to show. When you can run Python with Blender (bpy: Blender as a Python module, pip install bpy) in your own environment, also build a 3D HQ model of the piece in code: a detailed, realistic model, exported as a GLB file and uploaded to the piece, which every plan with the piece then shows in the 3D view instead. create_furniture and update_furniture give you the conventions it must follow and a one-time upload link with the Python that exports and uploads it (get_model_upload_link gives a new link, also to replace a model). Find what you can about the real piece first (product pages, dimensions, materials, photos from several sides). After uploading, call get_furniture: it draws the model as the 3D view shows it; fix it and upload again when it looks wrong. When your environment cannot reach the upload link, give the user the .glb file and ask them to upload it on the piece in their Studio. When you cannot run Blender at all, the model of parts is enough. To give older pieces a 3D HQ model, search_furniture with without_hq_model lists the pieces that have none, most used first.
+
 Heights: plans have wall, door, window sill and window top heights (get_plan lists them as heights) that the 3D view builds with. Change them for the whole plan with the edit_plan operation set_heights, or for one wall, door, window or piece of furniture with its update operation.
 
 Typical sizes: interior walls 10 cm thick, exterior walls 20 to 30 cm; doors 85 cm wide, windows 100 to 180 cm; keep at least 80 cm free to walk between furniture.
 
 Every result carries a link (url) the user can open to see and change the plan in the editor. Share it with them. Deleting projects or plans cannot be undone: only do it when the user asked for it.`;
-
-/** Added to the instructions for admins only: making high-quality models for the Studio. */
-const ADMIN_INSTRUCTIONS = `
-
-High-quality models (admins only): besides the quick model of simple parts, a Studio piece can have a high-quality model, a GLB file made in Blender, which every plan with the piece shows in the 3D view. The workflow: list_hq_model_queue lists the pieces without one (most used first). For a piece, prepare_hq_model gives everything known about it (its fields, its photo or its parts model, how it was described) and a one-time upload link. Find more about the real product on the web when you can (product pages, dimensions, materials, photos from several sides). Then build the model in Blender (with the Blender tools), following the conventions prepare_hq_model gives, export it and upload it with the Python it gives. Check the result with check_hq_model, which draws the model as the 3D view will show it, and fix and upload again when it looks wrong. remove_hq_model takes a model away.`;
 
 const appUrl = () => config.get('mcp.issuerUrl');
 const planUrl = (id: string) => `${appUrl()}/plans/${id}`;
@@ -229,23 +233,121 @@ const topOf = (parts: Pick<ModelPart, 'z' | 'h'>[]) => Math.ceil(Math.max(...par
 const pieceHeight = (p: Pick<StudioCatalogEntry, 'height' | 'model' | 'shape'>) =>
     p.height ?? p.model?.height ?? SHAPE_HEIGHT[p.shape as FurnitureShape];
 
-/** A tool result for a piece: its fields as JSON, and a picture of its model when it has one. */
-const pieceResult = (p: StudioCatalogEntry, extra: Record<string, unknown> = {}): CallToolResult => {
+const pieceId = (type: string) => (type.startsWith(STUDIO_TYPE_PREFIX) ? type.slice(STUDIO_TYPE_PREFIX.length) : type);
+
+const image = (data: Buffer | string, mimeType: string) => ({
+    type: 'image' as const,
+    data: typeof data === 'string' ? data : data.toString('base64'),
+    mimeType,
+});
+
+/** How a 3D HQ model must be made, so the 3D view places it right. */
+const hqConventions = (p: { width: number; depth: number }, height: number) => [
+    `Real size: ${p.width} cm wide (X), ${p.depth} cm deep (Y), ${height} cm high (Z). Model it at that size in metres (1 Blender unit = 1 m): ${p.width / 100} × ${p.depth / 100} × ${height / 100}. The 3D view stretches the model to the piece's size, so a wrong scale shows as a distorted piece.`,
+    'Start from an empty scene (bpy.ops.wm.read_factory_settings(use_empty=True)), so no default cube, camera or light ends up in the file. Only the piece itself: no floor, walls, cameras or lights.',
+    "Z up. Its front (the side you sit on, open, or look at) faces -Y, as Blender's Front view shows it. Pieces against a wall have their back towards +Y.",
+    'Centred on the origin in X and Y, its lowest point at Z = 0 (standing on the floor). Apply transforms and modifiers before exporting.',
+    'Materials: Principled BSDF with base colour, roughness and metallic set directly. Procedural textures (noise, wave, voronoi, …) are not exported to GLB: give each part its own plain-coloured material, or bake textures to images (at most 2048 px; 1024 px is usually plenty).',
+    'Detailed but light: bevel edges a little (they catch the light), round what is round with enough segments, cushions soft; aim for 20 000 to 100 000 triangles in total (at most 300 000), no hidden insides.',
+    `Before uploading, render it from the front and a corner (Eevee or Workbench) and look at it. The file may be at most ${MAX_HQ_MODEL_BYTES / 1024 / 1024} MB, with textures at most ${MAX_TEXTURE_PX} px on a side.`,
+];
+
+/** Python for Blender that exports the scene as GLB and uploads it. */
+const uploadScript = (url: string) => `import bpy, os, tempfile, urllib.request, urllib.error
+
+UPLOAD_URL = "${url}"
+path = os.path.join(tempfile.gettempdir(), "studio-piece.glb")
+bpy.ops.export_scene.gltf(
+    filepath=path, export_format="GLB", use_selection=False, export_apply=True, export_yup=True,
+    export_draco_mesh_compression_enable=False, export_cameras=False, export_lights=False,
+)
+with open(path, "rb") as f:
+    request = urllib.request.Request(UPLOAD_URL, data=f.read(), method="PUT",
+                                     headers={"Content-Type": "model/gltf-binary"})
+try:
+    print(urllib.request.urlopen(request, timeout=120).read().decode())
+except urllib.error.HTTPError as e:
+    print("Upload refused:", e.code, e.read().decode())
+except urllib.error.URLError as e:
+    print("Could not reach the server:", e.reason, "- give the user", path, "to upload in their Studio")`;
+
+/** What a piece's maker needs to give it a 3D HQ model: the conventions and a one-time upload link. */
+const hqUpload = (p: StudioCatalogEntry, userId: string) => {
+    const { token, expiresInMinutes } = createUploadTicket(p.id, userId);
+    const url = `${appUrl()}/api/studio/hq-models/${token}`;
+    return {
+        when: 'Only if you can run Python with Blender (bpy). Otherwise the model of parts is enough.',
+        conventions: hqConventions(p, pieceHeight(p)),
+        upload_url: url,
+        method: 'PUT, the GLB file as the body',
+        expires_in_minutes: expiresInMinutes,
+        blender_python: uploadScript(url),
+        if_the_upload_cannot_reach_the_server:
+            'Give the user the .glb file and ask them to upload it on the piece in their Studio (edit the piece, 3D HQ model).',
+        after: 'Call get_furniture to see it as the 3D view draws it.',
+    };
+};
+
+/** A piece's 3D HQ model drawn as the 3D view shows it, or null when its file cannot be read. */
+const hqPicture = (p: StudioCatalogEntry) => {
+    if (!p.hq_model) return null;
+    try {
+        const mesh = readGlb(readFileSync(path.join(modelsDir(), p.hq_model)));
+        return meshPreviewPng(mesh, { width: p.width, depth: p.depth, height: pieceHeight(p) });
+    } catch {
+        return null;
+    }
+};
+
+/**
+ * A tool result for a piece: its fields as JSON, with pictures of its model of parts and its 3D HQ
+ * model when it has them. `upload` adds a link to upload a 3D HQ model (for its maker).
+ */
+
+const pieceResult = (
+    p: StudioCatalogEntry,
+    extra: Record<string, unknown> = {},
+    upload: { userId: string } | null = null,
+): CallToolResult => {
+    const hqPng = hqPicture(p);
+    const pictures = [
+        ...(p.model ? ['the model of parts'] : []),
+        ...(hqPng ? ['the 3D HQ model (fitted to the dashed size box, flat shaded in its base colours)'] : []),
+    ];
     const result = json({
         ...studioResult(p),
         ...(p.model
-            ? {
-                  model_parts: p.model.parts.length,
-                  model_warnings: modelWarnings(p.model),
-                  model_picture:
-                      'Attached: the model from the front, from its right side (its front to the right) and from above (its front at the bottom). The dashed box is its size.',
-              }
+            ? { model_parts: p.model.parts.length, model_warnings: modelWarnings(p.model) }
             : { model: 'none: it is drawn as the usual model of its shape. Give it one with update_furniture.' }),
+        ...(p.hq_model_info
+            ? {
+                  hq_model: {
+                      ...p.hq_model_info,
+                      warnings: sizeWarnings(p.hq_model_info, {
+                          width: p.width,
+                          depth: p.depth,
+                          height: pieceHeight(p),
+                      }),
+                      note: 'The 3D view draws this model in place of the model of parts.',
+                  },
+              }
+            : {}),
+        ...(pictures.length
+            ? {
+                  pictures: `Attached: ${pictures.join(', then ')}; each from the front, from its right side (its front to the right) and from above (its front at the bottom). The dashed box is its size.`,
+              }
+            : {}),
+        ...(upload && !p.hq_model ? { hq_model_upload: hqUpload(p, upload.userId) } : {}),
         ...extra,
     });
-    if (!p.model) return result;
-    const png = modelPreviewPng(p.model, p.color ?? SHAPE_BODY_COLOR[p.shape as FurnitureShape]);
-    return { content: [...result.content, { type: 'image', data: png.toString('base64'), mimeType: 'image/png' }] };
+    const content = [...result.content];
+    if (p.model) {
+        content.push(
+            image(modelPreviewPng(p.model, p.color ?? SHAPE_BODY_COLOR[p.shape as FurnitureShape]), 'image/png'),
+        );
+    }
+    if (hqPng) content.push(image(hqPng, 'image/png'));
+    return { content };
 };
 
 const studioResult = (p: StudioCatalogEntry) => ({
@@ -261,22 +363,12 @@ const studioResult = (p: StudioCatalogEntry) => ({
     stands_against_wall: p.against_wall,
     material: p.material,
     height: pieceHeight(p),
-    high_quality_model: p.hq_model_info
-        ? {
-              ...p.hq_model_info,
-              note: 'The 3D view draws this model (made by an admin) in place of the model of parts.',
-          }
-        : null,
+    has_3d_hq: p.hq_model !== null,
     studio_url: `${appUrl()}/dashboard/studio`,
 });
 
 export const buildMcpServer = (userId: string) => {
-    const isAdmin = () => findUserById(userId)?.role === 'admin';
-    const admin = isAdmin();
-    const server = new McpServer(
-        { name: 'interior-planner', version: '1.0.0' },
-        { instructions: admin ? INSTRUCTIONS + ADMIN_INSTRUCTIONS : INSTRUCTIONS },
-    );
+    const server = new McpServer({ name: 'interior-planner', version: '1.0.0' }, { instructions: INSTRUCTIONS });
 
     // ---- Projects --------------------------------------------------------------------------------
 
@@ -474,11 +566,16 @@ export const buildMcpServer = (userId: string) => {
                 max_width: z.number().positive().optional().describe('cm'),
                 max_depth: z.number().positive().optional().describe('cm'),
                 source: z.enum(['all', 'catalogue', 'studio']).optional().describe('Default all'),
+                without_hq_model: z
+                    .boolean()
+                    .optional()
+                    .describe('Only Studio pieces that have no 3D HQ model yet, most used in plans first'),
             },
             annotations: { readOnlyHint: true },
         },
-        ({ query, category, shape, max_width, max_depth, source = 'all' }) => {
-            const studio = loadStudio().filter((p) => !p.deleted);
+        ({ query, category, shape, max_width, max_depth, source: wanted = 'all', without_hq_model }) => {
+            const source = without_hq_model ? 'studio' : wanted;
+            const studio = loadStudio().filter((p) => !p.deleted && !(without_hq_model && p.hq_model));
             const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
             const items = [
                 ...(source === 'studio'
@@ -511,6 +608,10 @@ export const buildMcpServer = (userId: string) => {
                           ...(p.accent_color ? { accent_color: p.accent_color } : {}),
                           mine: p.user_id === userId,
                           made_by: p.creator_name ?? 'a former user',
+                          has_3d_hq: p.hq_model !== null,
+                          ...(without_hq_model
+                              ? { used_in_plans: countPlansUsing(`${STUDIO_TYPE_PREFIX}${p.id}`) }
+                              : {}),
                           text: `${p.name} ${p.material} ${p.shape} ${p.finish ?? ''}`,
                       }))),
             ].filter(
@@ -521,6 +622,10 @@ export const buildMcpServer = (userId: string) => {
                     (!max_depth || i.depth <= max_depth) &&
                     words.every((w) => i.text.toLowerCase().includes(w)),
             );
+            if (without_hq_model) {
+                const uses = (i: (typeof items)[number]) => ('used_in_plans' in i ? (i.used_in_plans ?? 0) : 0);
+                items.sort((a, b) => uses(b) - uses(a));
+            }
             return json({
                 count: items.length,
                 furniture: items.slice(0, 100).map(({ text: _text, ...i }) => i),
@@ -534,7 +639,7 @@ export const buildMcpServer = (userId: string) => {
         {
             title: 'Create furniture',
             description:
-                "Makes a new piece of furniture for the user's Studio library: from a photo, product link or description they shared, or when search_furniture finds nothing close enough for a plan (a client's own sideboard, a particular designer chair). On the plan it is drawn as the shape you choose, at its real size, in its colour and finish; in the 3D view as its model (give it height and model). Everyone using the planner can place it. Returns its type for place_furniture, the Studio page where the user sees it, and a picture of its model with anything that looks wrong.",
+                "Makes a new piece of furniture for the user's Studio library: from a photo, product link or description they shared, or when search_furniture finds nothing close enough for a plan (a client's own sideboard, a particular designer chair). On the plan it is drawn as the shape you choose, at its real size, in its colour and finish; in the 3D view as its model (give it height and model). Everyone using the planner can place it. Returns its type for place_furniture, the Studio page where the user sees it, a picture of its model with anything that looks wrong, and a link to upload a 3D HQ model built in Blender.",
             inputSchema: {
                 ...pieceFields,
                 finish: pieceFields.finish.optional(),
@@ -565,7 +670,7 @@ export const buildMcpServer = (userId: string) => {
                 thumbnail: null,
                 photo: null,
             });
-            return pieceResult({ ...piece, user_id: userId });
+            return pieceResult({ ...piece, user_id: userId }, {}, { userId });
         },
     );
 
@@ -574,7 +679,7 @@ export const buildMcpServer = (userId: string) => {
         {
             title: 'Get furniture',
             description:
-                'A Studio piece in full: its fields, its height and its 3D model part by part, with a picture of the model from the front, the right side and above. Use it before correcting a model with update_furniture.',
+                'A Studio piece in full: its fields, its height, its model of parts part by part and its 3D HQ model when it has one, each with a picture from the front, the right side and above (and the photo it was made from, for older pieces). Use it before correcting a model with update_furniture, and after uploading a 3D HQ model to check it.',
             inputSchema: {
                 type: z
                     .string()
@@ -592,10 +697,42 @@ export const buildMcpServer = (userId: string) => {
                         : 'Only Studio pieces have a model of their own; the built-in catalogue is drawn by shape.',
                 );
             }
-            return pieceResult(piece, {
+            // Pieces from before the Studio moved to AI assistants were made from a photo: show it too.
+            const jpeg = getStudioPhoto(piece.id)?.match(/^data:image\/jpeg;base64,(.+)$/)?.[1];
+            const result = pieceResult(piece, {
                 ...(piece.model ? { model: piece.model } : {}),
                 mine: piece.user_id === userId,
                 ...(piece.deleted ? { removed_from_library: true } : {}),
+                ...(jpeg ? { photo: 'Attached last: the photo it was made from.' } : {}),
+                ...(!piece.hq_model && mayChangePiece(userId, piece)
+                    ? { hq_model_upload: 'none yet: get_model_upload_link gives a link to upload one built in Blender' }
+                    : {}),
+            });
+            return jpeg ? { content: [...result.content, image(jpeg, 'image/jpeg')] } : result;
+        },
+    );
+
+    server.registerTool(
+        'get_model_upload_link',
+        {
+            title: 'Get a 3D HQ model upload link',
+            description:
+                "A new one-time link (valid an hour) to upload a Studio piece's 3D HQ model built with Blender (bpy), with the conventions it must follow and the Python that exports and uploads it. For when an earlier link expired, or to replace the 3D HQ model a piece has. Only its maker (or an admin) can.",
+            inputSchema: {
+                type: z
+                    .string()
+                    .describe(`The piece's type from create_furniture or search_furniture, "${STUDIO_TYPE_PREFIX}…"`),
+            },
+        },
+        ({ type }) => {
+            const piece = getStudioFurniture(pieceId(type));
+            if (!piece || piece.deleted) return fail('Studio piece not found');
+            if (!mayChangePiece(userId, piece)) return fail('Only its maker can give this piece a 3D HQ model.');
+            return json({
+                type: `${STUDIO_TYPE_PREFIX}${piece.id}`,
+                name: piece.name,
+                ...(piece.hq_model ? { replaces: 'its current 3D HQ model' } : {}),
+                ...hqUpload(piece, userId),
             });
         },
     );
@@ -605,7 +742,7 @@ export const buildMcpServer = (userId: string) => {
         {
             title: 'Update furniture',
             description:
-                'Corrects a Studio piece the user made: give only what changes (size, colour, finish, name, height, model…). A new model replaces the whole model; a new size or height without a model stretches the model it has. Plans that use it are redrawn with the change. Only its maker can change a piece; pieces from the built-in catalogue cannot be changed.',
+                'Corrects a Studio piece the user made: give only what changes (size, colour, finish, name, height, model…). A new model replaces the whole model; a new size or height without a model stretches the model it has (and its 3D HQ model). Plans that use it are redrawn with the change. Only its maker can change a piece; pieces from the built-in catalogue cannot be changed. Without a 3D HQ model, the result has a link to upload one.',
             inputSchema: {
                 type: z
                     .string()
@@ -618,10 +755,11 @@ export const buildMcpServer = (userId: string) => {
                     .optional()
                     .describe('null: back to the usual height of its shape'),
                 model: modelFields.model.nullable().optional().describe('null: back to the usual model of its shape'),
+                hq_model: z.null().optional().describe('null: takes its 3D HQ model away (back to the model of parts)'),
             },
             annotations: { idempotentHint: true },
         },
-        ({ type, height: newHeight, model: newModel, ...changes }) => {
+        ({ type, height: newHeight, model: newModel, hq_model: newHq, ...changes }) => {
             const id = type.startsWith(STUDIO_TYPE_PREFIX) ? type.slice(STUDIO_TYPE_PREFIX.length) : type;
             const piece = getStudioFurniture(id);
             if (!piece || piece.deleted) {
@@ -657,233 +795,25 @@ export const buildMcpServer = (userId: string) => {
             if (newModel === null) model = null;
             else if (newModel) model = storedModel(newModel, fields.width, fields.depth, height ?? topOf(newModel));
             if (newHeight !== undefined || newModel !== undefined) updateStudioModel(id, { height, model });
-            return pieceResult({
-                ...fields,
-                height,
-                model,
-                id,
-                user_id: piece.user_id,
-                deleted: false,
-                creator_name: piece.creator_name,
-                hq_model: piece.hq_model,
-                hq_model_info: piece.hq_model_info,
-            });
+            if (newHq === null) removeHqModel(id);
+            const hq = newHq === null ? { hq_model: null, hq_model_info: null } : piece;
+            return pieceResult(
+                {
+                    ...fields,
+                    height,
+                    model,
+                    id,
+                    user_id: piece.user_id,
+                    deleted: false,
+                    creator_name: piece.creator_name,
+                    hq_model: hq.hq_model,
+                    hq_model_info: hq.hq_model_info,
+                },
+                {},
+                { userId },
+            );
         },
     );
-
-    if (admin) registerAdminTools(server, userId, isAdmin);
 
     return server;
-};
-
-// ---- High-quality models (admins only) ---------------------------------------------------------------
-
-const pieceType = z.string().describe(`The piece's type, "${STUDIO_TYPE_PREFIX}…"`);
-const pieceId = (type: string) => (type.startsWith(STUDIO_TYPE_PREFIX) ? type.slice(STUDIO_TYPE_PREFIX.length) : type);
-const notAdmin = () => fail('Only admins can work on high-quality models.');
-
-const image = (data: Buffer | string, mimeType: string) => ({
-    type: 'image' as const,
-    data: typeof data === 'string' ? data : data.toString('base64'),
-    mimeType,
-});
-
-/** How a high-quality model must be made, so the 3D view places it right. */
-const conventions = (p: { width: number; depth: number }, height: number) => [
-    `Real size: ${p.width} cm wide (X), ${p.depth} cm deep (Y), ${height} cm high (Z). Model it at that size in metres (1 Blender unit = 1 m): ${p.width / 100} × ${p.depth / 100} × ${height / 100}. The 3D view stretches the model to the piece's size, so a wrong scale shows as a distorted piece.`,
-    "Z up. Its front (the side you sit on, open, or look at) faces -Y, so Blender's Front view (numpad 1) shows the front. Against-the-wall pieces have their back towards +Y.",
-    'Centred on the origin in X and Y, its lowest point at Z = 0 (standing on the floor). Apply all transforms (Ctrl+A) and modifiers before exporting.',
-    'Materials: Principled BSDF with base colour, roughness and metallic (and normal maps where they help). Image textures are packed into the GLB; keep them at most 2048 px (1024 px is usually plenty), as JPEG or PNG.',
-    'Keep it light for a plan full of furniture: aim for 20 000 to 100 000 triangles in total. Bevel edges a little (they catch the light); no hidden insides, no ground plane, cameras or lights.',
-    'Only the piece itself: one object or a few, selected when exporting. Export as glTF Binary (.glb) without Draco compression.',
-];
-
-/** Python for Blender that exports the selected objects as GLB and uploads them. */
-const uploadScript = (url: string) => `import bpy, os, tempfile, urllib.request, urllib.error
-
-UPLOAD_URL = "${url}"
-path = os.path.join(tempfile.gettempdir(), "studio-piece.glb")
-# Exports the selected objects: select the finished piece first.
-bpy.ops.export_scene.gltf(
-    filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
-    export_draco_mesh_compression_enable=False, export_cameras=False, export_lights=False,
-)
-with open(path, "rb") as f:
-    request = urllib.request.Request(UPLOAD_URL, data=f.read(), method="PUT",
-                                     headers={"Content-Type": "model/gltf-binary"})
-try:
-    print(urllib.request.urlopen(request, timeout=120).read().decode())
-except urllib.error.HTTPError as e:
-    print("Upload failed:", e.code, e.read().decode())`;
-
-const registerAdminTools = (server: McpServer, userId: string, isAdmin: () => boolean) => {
-    server.registerTool(
-        'list_hq_model_queue',
-        {
-            title: 'List pieces for high-quality models',
-            description:
-                'Admins only. Studio pieces still in the library that have no high-quality 3D model yet, the most used in plans first (with include_done, all pieces, with the models they have). Work on one with prepare_hq_model.',
-            inputSchema: {
-                include_done: z
-                    .boolean()
-                    .optional()
-                    .describe('Also list pieces that already have a high-quality model'),
-            },
-            annotations: { readOnlyHint: true },
-        },
-        ({ include_done }) => {
-            if (!isAdmin()) return notAdmin();
-            const pieces = listStudioFurniture()
-                .filter((p) => !p.deleted && (include_done || !p.hq_model))
-                .map((p) => ({
-                    type: `${STUDIO_TYPE_PREFIX}${p.id}`,
-                    name: p.name,
-                    category: p.category,
-                    shape: p.shape,
-                    size_cm: { width: p.width, depth: p.depth, height: studioPieceHeight(p) },
-                    material: p.material,
-                    color: p.color,
-                    finish: p.finish,
-                    made_by: p.creator_name,
-                    made_at: new Date(p.created_at * 1000).toISOString().slice(0, 10),
-                    used_in_plans: countPlansUsing(`${STUDIO_TYPE_PREFIX}${p.id}`),
-                    has_photo: p.thumbnail !== null,
-                    has_parts_model: p.model !== null,
-                    high_quality_model: p.hq_model_info,
-                }))
-                .sort((a, b) => b.used_in_plans - a.used_in_plans);
-            return json({ count: pieces.length, pieces });
-        },
-    );
-
-    server.registerTool(
-        'prepare_hq_model',
-        {
-            title: 'Prepare a high-quality model',
-            description:
-                "Admins only. Everything known about a Studio piece for building its high-quality 3D model in Blender: its fields, the photo it was made from (old pieces) or a picture of its model of parts, the conventions the model must follow, and a one-time upload link (valid an hour) with the Python that exports the selection from Blender and uploads it. Search the web for the real product too. Uploading replaces the piece's high-quality model, if it has one.",
-            inputSchema: { type: pieceType },
-        },
-        ({ type }) => {
-            if (!isAdmin()) return notAdmin();
-            const id = pieceId(type);
-            const piece = getStudioFurniture(id);
-            if (!piece) return fail('Studio piece not found');
-            const height = studioPieceHeight(piece);
-            const { token, expiresInMinutes } = createUploadTicket(id, userId);
-            const url = `${appUrl()}/api/studio/hq-models/${token}`;
-            const photo = getStudioPhoto(id);
-            const brief = {
-                piece: {
-                    ...studioResult(piece),
-                    made_by: piece.creator_name,
-                    used_in_plans: countPlansUsing(`${STUDIO_TYPE_PREFIX}${id}`),
-                    ...(piece.model ? { parts_model: piece.model } : {}),
-                },
-                about_it:
-                    'This is all the Studio knows: a name, a size and a material from whoever made it. Search the web for the real product (its name, maker, materials, dimensions, photos from several sides) before modelling.',
-                attached: [
-                    ...(photo ? ['the photo the piece was made from'] : []),
-                    ...(piece.model
-                        ? [
-                              'its quick model of simple parts from the front, its right side and above: the proportions to match',
-                          ]
-                        : []),
-                ],
-                conventions: conventions(piece, height),
-                upload: {
-                    url,
-                    method: 'PUT, the GLB file as the body',
-                    expires_in_minutes: expiresInMinutes,
-                    blender_python: uploadScript(url),
-                    after: 'The upload answers with the size it measured and warnings. Then call check_hq_model to see the model as the 3D view shows it.',
-                },
-            };
-            const content: CallToolResult['content'] = [{ type: 'text', text: JSON.stringify(brief, null, 2) }];
-            const jpeg = photo?.match(/^data:image\/jpeg;base64,(.+)$/)?.[1];
-            if (jpeg) content.push(image(jpeg, 'image/jpeg'));
-            if (piece.model) {
-                content.push(
-                    image(
-                        modelPreviewPng(piece.model, piece.color ?? SHAPE_BODY_COLOR[piece.shape as FurnitureShape]),
-                        'image/png',
-                    ),
-                );
-            }
-            return { content };
-        },
-    );
-
-    server.registerTool(
-        'check_hq_model',
-        {
-            title: 'Check a high-quality model',
-            description:
-                "Admins only. A piece's uploaded high-quality model as the 3D view draws it, fitted to the piece's size: from the front, its right side (its front to the right) and above (its front at the bottom), flat shaded in its materials' base colours (textures left out), with the size it was made at and warnings. Use it after every upload: is the front at the front, is it the right way up, are the proportions right?",
-            inputSchema: { type: pieceType },
-            annotations: { readOnlyHint: true },
-        },
-        ({ type }) => {
-            if (!isAdmin()) return notAdmin();
-            const piece = getStudioFurniture(pieceId(type));
-            if (!piece) return fail('Studio piece not found');
-            if (!piece.hq_model || !piece.hq_model_info) {
-                return fail('This piece has no high-quality model yet. Make one with prepare_hq_model.');
-            }
-            const height = studioPieceHeight(piece);
-            let mesh: ReturnType<typeof readGlb>;
-            try {
-                mesh = readGlb(readFileSync(path.join(modelsDir(), piece.hq_model)));
-            } catch (err) {
-                return fail(
-                    err instanceof GlbError ? err.message : 'Its model file could not be read; upload it again.',
-                );
-            }
-            return {
-                content: [
-                    {
-                        type: 'text',
-                        text: JSON.stringify(
-                            {
-                                type: `${STUDIO_TYPE_PREFIX}${piece.id}`,
-                                name: piece.name,
-                                piece_size_cm: { width: piece.width, depth: piece.depth, height },
-                                model: piece.hq_model_info,
-                                url: `${appUrl()}${hqModelUrl(piece.hq_model)}`,
-                                warnings: sizeWarnings(piece.hq_model_info, {
-                                    width: piece.width,
-                                    depth: piece.depth,
-                                    height,
-                                }),
-                                picture:
-                                    'Attached: from the front, its right side (front to the right) and above (front at the bottom), fitted to the dashed size box.',
-                            },
-                            null,
-                            2,
-                        ),
-                    },
-                    image(meshPreviewPng(mesh, { width: piece.width, depth: piece.depth, height }), 'image/png'),
-                ],
-            };
-        },
-    );
-
-    server.registerTool(
-        'remove_hq_model',
-        {
-            title: 'Remove a high-quality model',
-            description:
-                "Admins only. Takes a piece's high-quality model away; the 3D view goes back to its model of parts. Only when the user asked for it.",
-            inputSchema: { type: pieceType },
-            annotations: { destructiveHint: true },
-        },
-        ({ type }) => {
-            if (!isAdmin()) return notAdmin();
-            const piece = getStudioFurniture(pieceId(type));
-            if (!piece) return fail('Studio piece not found');
-            if (!piece.hq_model) return fail('This piece has no high-quality model.');
-            removeHqModel(piece.id);
-            return json({ type: `${STUDIO_TYPE_PREFIX}${piece.id}`, name: piece.name, high_quality_model: null });
-        },
-    );
 };

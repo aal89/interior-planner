@@ -24,6 +24,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Toggle } from '@/components/ui/toggle';
 import { useLanguage } from '@/context/LanguageContext';
@@ -36,6 +37,7 @@ import {
 } from '@shared/furniture';
 import { http } from '@/lib/http';
 import { pieceSwatch, type StudioPiece } from '@/lib/studio';
+import type { HqModelInfo } from '@shared/furniture-models';
 import { FINISHES, type Finish } from '@shared/materials';
 import { cn } from '@/lib/utils';
 
@@ -59,8 +61,9 @@ type Draft = {
     height: string;
     /** Its 3D model, made by an AI assistant (not edited here). */
     model: StudioPiece['model'];
-    /** Its high-quality model's URL, made by an admin (not edited here). */
+    /** Its 3D HQ model's URL and what the server measured, uploaded here or by an AI assistant. */
     hqModel: string | null;
+    hqInfo: HqModelInfo | null;
 };
 
 /** An AI assistant connected to the account (Settings › AI assistants). */
@@ -87,6 +90,7 @@ const toDraft = (p: StudioPiece): Draft => ({
     height: p.height === null ? '' : String(p.height),
     model: p.model,
     hqModel: p.hq_model_url,
+    hqInfo: p.hq_model_info,
 });
 
 /** The draft as the server stores it: which of finish and photo sample it is drawn with. */
@@ -193,6 +197,12 @@ export const Studio = () => {
         setDraft(null);
     };
 
+    /** A new or removed 3D HQ model: the piece changes in the library, and the form stays open. */
+    const modelChanged = (id: string, hq: HqFields) => {
+        setPieces((list) => (list ?? []).map((p) => (p.id === id ? { ...p, ...hq } : p)));
+        setDraft((d) => d && { ...d, hqModel: hq.hq_model_url, hqInfo: hq.hq_model_info });
+    };
+
     const remove = async (piece: StudioPiece) => {
         const res = await http.delete(`/api/studio/furniture/${piece.id}`);
         if (res.ok) setPieces((list) => list?.map((p) => (p.id === piece.id ? { ...p, deleted: true } : p)) ?? null);
@@ -218,7 +228,15 @@ export const Studio = () => {
 
             <HowItWorks />
 
-            {draft && <Composer draft={draft} setDraft={setDraft} onCancel={() => setDraft(null)} onSaved={saved} />}
+            {draft && (
+                <Composer
+                    draft={draft}
+                    setDraft={setDraft}
+                    onCancel={() => setDraft(null)}
+                    onSaved={saved}
+                    onModelChanged={modelChanged}
+                />
+            )}
 
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-foreground">{t.studio.library}</h2>
@@ -471,11 +489,13 @@ const Composer = ({
     setDraft,
     onCancel,
     onSaved,
+    onModelChanged,
 }: {
     draft: Draft;
     setDraft: (update: (d: Draft | null) => Draft | null) => void;
     onCancel: () => void;
     onSaved: (piece: StudioPiece) => void;
+    onModelChanged: (id: string, hq: HqFields) => void;
 }) => {
     const { t } = useLanguage();
     const [error, setError] = useState<string | null>(null);
@@ -563,6 +583,11 @@ const Composer = ({
                         <Suspense fallback={<div className="h-56" />}>
                             <FurniturePreview3D entry={previewEntry} className="h-56 w-full cursor-grab" />
                         </Suspense>
+                        <HqModelPanel
+                            pieceId={draft.id}
+                            info={draft.hqInfo}
+                            onChanged={(hq) => onModelChanged(draft.id, hq)}
+                        />
                     </div>
                 </div>
 
@@ -743,3 +768,101 @@ const Field = ({ label, className, children }: { label: string; className?: stri
         {children}
     </label>
 );
+
+const MB = 1024 * 1024;
+
+type HqFields = Pick<StudioPiece, 'hq_model_url' | 'hq_model_info'>;
+
+/**
+ * A piece's 3D HQ model in the edit form: upload a .glb (when the AI assistant could not upload it
+ * itself and gave the file instead), replace it, or remove it.
+ */
+const HqModelPanel = ({
+    pieceId,
+    info,
+    onChanged,
+}: {
+    pieceId: string;
+    info: HqModelInfo | null;
+    onChanged: (hq: HqFields) => void;
+}) => {
+    const { t } = useLanguage();
+    const input = useRef<HTMLInputElement>(null);
+    const [busy, setBusy] = useState(false);
+    const [confirming, setConfirming] = useState(false);
+
+    const upload = async (file: File) => {
+        if (file.size > 15 * MB) {
+            toast.error(t.studio.hqTooLarge);
+            return;
+        }
+        setBusy(true);
+        const res = await http.upload<{ piece: StudioPiece; warnings: string[] }>(
+            `/api/studio/furniture/${pieceId}/hq-model`,
+            file,
+        );
+        setBusy(false);
+        if (!res.ok) {
+            toast.error(res.data.message ?? t.studio.hqUploadError);
+            return;
+        }
+        onChanged({ hq_model_url: res.data.piece.hq_model_url, hq_model_info: res.data.piece.hq_model_info });
+        if (res.data.warnings.length) toast.warning(t.studio.hqUploaded, { description: res.data.warnings.join(' ') });
+        else toast.success(t.studio.hqUploaded);
+    };
+
+    const remove = async () => {
+        setBusy(true);
+        const res = await http.delete(`/api/studio/furniture/${pieceId}/hq-model`);
+        setBusy(false);
+        if (res.ok) onChanged({ hq_model_url: null, hq_model_info: null });
+        else toast.error(t.studio.hqRemoveError);
+    };
+
+    return (
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 text-xs">
+            <input
+                ref={input}
+                type="file"
+                accept=".glb,model/gltf-binary"
+                className="hidden"
+                onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) upload(file);
+                }}
+            />
+            <p className="min-w-0 flex-1 text-muted-foreground">
+                {info ? (
+                    <>
+                        <span className="font-medium text-foreground">3D HQ</span> ·{' '}
+                        {t.studio.hqDetails(
+                            info.triangles.toLocaleString(),
+                            info.bytes < MB
+                                ? `${Math.max(1, Math.round(info.bytes / 1024))} KB`
+                                : `${(info.bytes / MB).toFixed(1)} MB`,
+                        )}
+                    </>
+                ) : (
+                    t.studio.hqNone
+                )}
+            </p>
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+                {busy ? <Spinner /> : null}
+                {info ? t.studio.hqReplace : t.studio.hqUpload}
+            </Button>
+            {info && (
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setConfirming(true)}>
+                    {t.studio.hqRemove}
+                </Button>
+            )}
+            <ConfirmDeleteDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                title={t.studio.hqRemoveTitle}
+                description={t.studio.hqRemoveBody}
+                onConfirm={remove}
+            />
+        </div>
+    );
+};

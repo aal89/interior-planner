@@ -15,6 +15,52 @@ export type GlbSummary = {
     meshes: number;
     materials: number;
     textures: number;
+    /**
+     * Materials that came out plain white without a texture: what Blender exports for a material whose
+     * colour came from procedural nodes (noise, wave, …), which glTF cannot hold.
+     */
+    plainWhite: string[];
+    /** Each embedded image's size in pixels (null when its format could not be read). */
+    images: ({ width: number; height: number } | null)[];
+};
+
+/** An image's size from its header: PNG, JPEG or WebP. Null for anything else. */
+export const imageSize = (d: Uint8Array): { width: number; height: number } | null => {
+    const v = new DataView(d.buffer, d.byteOffset, d.byteLength);
+    if (d.length >= 24 && d[0] === 0x89 && d[1] === 0x50 && d[2] === 0x4e && d[3] === 0x47) {
+        return { width: v.getUint32(16), height: v.getUint32(20) };
+    }
+    if (d.length >= 4 && d[0] === 0xff && d[1] === 0xd8) {
+        // Walk the segments to a start-of-frame (SOF0–SOF15 but DHT, JPG and DAC).
+        for (let at = 2; at + 9 < d.length; ) {
+            if (d[at] !== 0xff) return null;
+            const marker = d[at + 1]!;
+            if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+                at += 2;
+                continue;
+            }
+            if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+                return { width: v.getUint16(at + 7), height: v.getUint16(at + 5) };
+            }
+            at += 2 + v.getUint16(at + 2);
+        }
+        return null;
+    }
+    if (
+        d.length >= 30 &&
+        String.fromCharCode(...d.subarray(0, 4)) === 'RIFF' &&
+        String.fromCharCode(...d.subarray(8, 12)) === 'WEBP'
+    ) {
+        const kind = String.fromCharCode(...d.subarray(12, 16));
+        if (kind === 'VP8X')
+            return { width: 1 + (v.getUint32(24, true) & 0xffffff), height: 1 + (v.getUint32(27, true) & 0xffffff) };
+        if (kind === 'VP8L') {
+            const bits = v.getUint32(21, true);
+            return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) };
+        }
+        if (kind === 'VP8 ') return { width: v.getUint16(26, true) & 0x3fff, height: v.getUint16(28, true) & 0x3fff };
+    }
+    return null;
 };
 
 /** Extensions the 3D view's loader handles without extra decoders. */
@@ -62,10 +108,12 @@ type Gltf = {
     bufferViews?: { buffer: number; byteOffset?: number; byteLength: number; byteStride?: number }[];
     buffers?: { byteLength: number; uri?: string }[];
     materials?: {
-        pbrMetallicRoughness?: { baseColorFactor?: number[] };
+        name?: string;
+        pbrMetallicRoughness?: { baseColorFactor?: number[]; baseColorTexture?: unknown };
         alphaMode?: string;
     }[];
     textures?: unknown[];
+    images?: { bufferView?: number; uri?: string }[];
 };
 
 export class GlbError extends Error {}
@@ -155,6 +203,10 @@ export const readGlb = (file: Uint8Array): GlbSummary => {
         );
     }
 
+    if ((gltf.images ?? []).some((i) => i.uri !== undefined)) {
+        throw new GlbError('Its textures are separate files: export as glTF Binary (.glb), which packs them in.');
+    }
+
     const accessor = (index: number): number[][] => {
         const a = gltf.accessors?.[index];
         if (!a) throw new GlbError(`Accessor ${index} is missing.`);
@@ -232,7 +284,24 @@ export const readGlb = (file: Uint8Array): GlbSummary => {
     if (!triangleCount)
         throw new GlbError('The file has no triangles to draw: is the furniture in the exported scene?');
 
+    const images = (gltf.images ?? []).map((img) => {
+        const bv = img.bufferView === undefined ? undefined : gltf.bufferViews?.[img.bufferView];
+        if (!bv || !bin) return null;
+        const start = bv.byteOffset ?? 0;
+        return imageSize(bin.subarray(start, start + bv.byteLength));
+    });
+
+    const plainWhite = (gltf.materials ?? [])
+        .filter((m) => {
+            const pbr = m.pbrMetallicRoughness;
+            const [r = 1, g = 1, b = 1] = pbr?.baseColorFactor ?? [];
+            return !pbr?.baseColorTexture && r > 0.97 && g > 0.97 && b > 0.97;
+        })
+        .map((m, i) => m.name ?? `material ${i + 1}`);
+
     return {
+        plainWhite,
+        images,
         min,
         max,
         triangles,

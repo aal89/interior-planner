@@ -14,7 +14,15 @@ import { authMiddleware, type AuthUser } from '../middlewares/auth';
 import { FURNITURE_CATEGORIES, FURNITURE_SHAPES } from '../../../shared/furniture';
 import { hqModelUrl } from '../../../shared/furniture-models';
 import { isFinish } from '../../../shared/materials';
-import { FILE_NAME, MAX_HQ_MODEL_BYTES, modelsDir, receiveUpload } from '../mcp/hqModels';
+import {
+    FILE_NAME,
+    MAX_HQ_MODEL_BYTES,
+    mayChangePiece,
+    modelsDir,
+    receiveUpload,
+    removeHqModel,
+    storeHqModel,
+} from '../mcp/hqModels';
 
 export const studioRouter = Router();
 
@@ -126,31 +134,58 @@ studioRouter.delete('/studio/furniture/:id', authMiddleware, (req, res) => {
     return res.status(204).send();
 });
 
-// PUT /api/studio/hq-models/:token: a high-quality model (GLB) for a piece, sent by Blender's Python with
-// the one-time link an admin's AI assistant got from the MCP tool prepare_hq_model. The token is the
-// authorisation: Blender has no login. Answers with what the server measured and anything that looks off.
-studioRouter.put(
-    '/studio/hq-models/:token',
-    express.raw({ type: () => true, limit: MAX_HQ_MODEL_BYTES }),
-    (req, res) => {
-        ok(typeof req.params.token === 'string');
-        const body: unknown = req.body;
-        if (!(body instanceof Uint8Array) || body.byteLength === 0) {
-            return res.status(400).json({ ok: false, message: 'Send the GLB file as the request body.' });
-        }
-        const result = receiveUpload(req.params.token, body);
-        if (!result.ok) return res.status(result.status).json({ ok: false, message: result.message });
-        return res.json({
-            ok: true,
-            data: {
-                piece: result.piece,
-                measured: result.info,
-                warnings: result.warnings,
-                next: 'Call check_hq_model to see it as the 3D view draws it.',
-            },
-        });
-    },
-);
+/** Both upload routes take the GLB as the raw body (not JSON), up to the size limit plus a margin to say so. */
+const rawGlb = express.raw({ type: () => true, limit: MAX_HQ_MODEL_BYTES + 1024 * 1024 });
+
+const glbBody = (body: unknown) => (body instanceof Uint8Array && body.byteLength > 0 ? body : null);
+
+// PUT /api/studio/hq-models/:token: a 3D HQ model (GLB) for a piece, sent by Python in the AI
+// assistant's sandbox with the one-time link the MCP tools gave it. The token is the authorisation:
+// the sandbox has no login. Answers with what the server measured and anything that looks off.
+studioRouter.put('/studio/hq-models/:token', rawGlb, (req, res) => {
+    ok(typeof req.params.token === 'string');
+    const file = glbBody(req.body);
+    if (!file) return res.status(400).json({ ok: false, message: 'Send the GLB file as the request body.' });
+    const result = receiveUpload(req.params.token, file);
+    if (!result.ok) return res.status(result.status).json({ ok: false, message: result.message });
+    return res.json({
+        ok: true,
+        data: {
+            piece: result.piece,
+            measured: result.info,
+            warnings: result.warnings,
+            next: 'Call get_furniture to see it as the 3D view draws it.',
+        },
+    });
+});
+
+// POST /api/studio/furniture/:id/hq-model: the same from the Studio page, for when the assistant's
+// sandbox could not reach this server and gave the user the file instead. Maker or admin only.
+studioRouter.post('/studio/furniture/:id/hq-model', authMiddleware, rawGlb, (req, res) => {
+    ok(req.params.id && typeof req.params.id === 'string');
+    const user = res.locals.user as AuthUser;
+    const file = glbBody(req.body);
+    if (!file) return res.status(400).json({ ok: false, message: 'Send the GLB file as the request body.' });
+    const result = storeHqModel(req.params.id, user.sub, file);
+    if (!result.ok) return res.status(result.status).json({ ok: false, message: result.message });
+    return res.json({
+        ok: true,
+        data: { piece: forClient(getStudioFurniture(req.params.id)!, user), warnings: result.warnings },
+    });
+});
+
+// DELETE /api/studio/furniture/:id/hq-model: back to the quick model of parts.
+studioRouter.delete('/studio/furniture/:id/hq-model', authMiddleware, (req, res) => {
+    ok(req.params.id && typeof req.params.id === 'string');
+    const user = res.locals.user as AuthUser;
+    const existing = getStudioFurniture(req.params.id);
+    if (!existing || existing.deleted) return res.status(404).json({ ok: false, message: 'Furniture not found' });
+    if (!mayChangePiece(user.sub, existing)) {
+        return res.status(403).json({ ok: false, message: 'Only its maker can change this piece' });
+    }
+    removeHqModel(existing.id);
+    return res.json({ ok: true, data: forClient(getStudioFurniture(existing.id)!, user) });
+});
 
 // GET /api/studio/models/:file: a high-quality model file. Not behind a login: the 3D view's loader
 // fetches it like an image, Studio furniture is shared with everyone anyway, and the name holds a hash
@@ -161,6 +196,7 @@ studioRouter.get('/studio/models/:file', (req, res) => {
         return res.status(404).json({ ok: false, message: 'Not found' });
     res.type('model/gltf-binary');
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('X-Content-Type-Options', 'nosniff');
     return res.sendFile(path.resolve(modelsDir(), file), (err) => {
         if (err && !res.headersSent) res.status(404).json({ ok: false, message: 'Not found' });
     });

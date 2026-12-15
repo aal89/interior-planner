@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { type FurnitureModel, parseModel } from '../../../../shared/furniture-models';
+import { type FurnitureModel, type HqModelInfo, parseModel } from '../../../../shared/furniture-models';
 import { nowSec } from '../../utils/time';
 import { getDb } from '../sqlite';
 
@@ -31,9 +31,25 @@ export type StudioModelFields = {
     model: FurnitureModel | null;
 };
 
+/** Its high-quality model, when an admin made one: the file (in the models directory) and what it measured. */
+export type StudioHqFields = {
+    hq_model: string | null;
+    hq_model_info: HqModelInfo | null;
+};
+
+const parseInfo = (json: string | null): HqModelInfo | null => {
+    if (!json) return null;
+    try {
+        return JSON.parse(json) as HqModelInfo;
+    } catch {
+        return null;
+    }
+};
+
 /** A piece as the library lists it: everything but the full photo. */
 export type StudioFurniture = StudioFurnitureFields &
-    StudioModelFields & {
+    StudioModelFields &
+    StudioHqFields & {
         id: string;
         /** Null for pieces made without a photo (through MCP, from a description). */
         thumbnail: string | null;
@@ -43,21 +59,23 @@ export type StudioFurniture = StudioFurnitureFields &
         deleted: boolean;
     };
 
-type Row = Omit<StudioFurniture, 'against_wall' | 'deleted' | 'model'> & {
+type Row = Omit<StudioFurniture, 'against_wall' | 'deleted' | 'model' | 'hq_model_info'> & {
     against_wall: number;
     deleted_at: number | null;
     model: string | null;
+    hq_model_info: string | null;
 };
 
 const COLUMNS = `f.id, f.user_id, u.name AS creator_name, f.name, f.category, f.shape, f.width, f.depth, f.color,
-    f.against_wall, f.material, f.swatch, f.finish, f.accent_color, f.height, f.model, f.thumbnail, f.created_at,
+    f.against_wall, f.material, f.swatch, f.finish, f.accent_color, f.height, f.model, f.hq_model, f.hq_model_info, f.thumbnail, f.created_at,
     f.deleted_at`;
 
-const toPiece = ({ against_wall, deleted_at, model, ...row }: Row): StudioFurniture => ({
+const toPiece = ({ against_wall, deleted_at, model, hq_model_info, ...row }: Row): StudioFurniture => ({
     ...row,
     against_wall: against_wall === 1,
     deleted: deleted_at !== null,
     model: model ? parseModel(model) : null,
+    hq_model_info: parseInfo(hq_model_info),
 });
 
 /** Every piece, newest first, including removed ones: plans may still use those. */
@@ -141,6 +159,26 @@ export const updateStudioModel = (id: string, fields: StudioModelFields): void =
         .run(fields.height, fields.model ? JSON.stringify(fields.model) : null, id);
 };
 
+/** A new high-quality model for a piece (null to take it away); everything else stays. */
+export const setStudioHqModel = (id: string, file: string | null, info: HqModelInfo | null): void => {
+    getDb()
+        .prepare('UPDATE studio_furniture SET hq_model = ?, hq_model_info = ? WHERE id = ?')
+        .run(file, info ? JSON.stringify(info) : null, id);
+};
+
+/** The photo a piece was made from (pieces from before the Studio moved to AI assistants), or null. */
+export const getStudioPhoto = (id: string): string | null =>
+    (getDb().prepare('SELECT photo FROM studio_furniture WHERE id = ?').get(id) as { photo: string | null } | null)
+        ?.photo || null;
+
+/** How many plans (of anyone) place a piece of this furniture type. */
+export const countPlansUsing = (type: string): number =>
+    (
+        getDb().prepare('SELECT COUNT(*) AS n FROM plans WHERE instr(data, ?) > 0').get(`"type":"${type}"`) as {
+            n: number;
+        }
+    ).n;
+
 /** Out of the library; plans that use it still draw it. */
 export const removeStudioFurniture = (id: string): void => {
     getDb().prepare('UPDATE studio_furniture SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(nowSec(), id);
@@ -149,6 +187,8 @@ export const removeStudioFurniture = (id: string): void => {
 type CatalogRow = Omit<StudioFurnitureFields, 'against_wall'> & {
     height: number | null;
     model: string | null;
+    hq_model: string | null;
+    hq_model_info: string | null;
     id: string;
     user_id: string | null;
     against_wall: number;
@@ -157,7 +197,8 @@ type CatalogRow = Omit<StudioFurnitureFields, 'against_wall'> & {
 };
 
 export type StudioCatalogEntry = StudioFurnitureFields &
-    StudioModelFields & {
+    StudioModelFields &
+    StudioHqFields & {
         id: string;
         user_id: string | null;
         deleted: boolean;
@@ -170,14 +211,16 @@ export const listStudioCatalog = (): StudioCatalogEntry[] =>
         getDb()
             .prepare(
                 `SELECT f.id, f.name, f.category, f.shape, f.width, f.depth, f.color, f.against_wall, f.material,
-                    NULL AS swatch, f.finish, f.accent_color, f.height, f.model, f.user_id, f.deleted_at,
+                    NULL AS swatch, f.finish, f.accent_color, f.height, f.model, f.hq_model, f.hq_model_info, f.user_id,
+                    f.deleted_at,
                     u.name AS creator_name
                  FROM studio_furniture f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.created_at DESC`,
             )
             .all() as CatalogRow[]
-    ).map(({ against_wall, deleted_at, model, ...row }) => ({
+    ).map(({ against_wall, deleted_at, model, hq_model_info, ...row }) => ({
         ...row,
         against_wall: against_wall === 1,
         deleted: deleted_at !== null,
         model: model ? parseModel(model) : null,
+        hq_model_info: parseInfo(hq_model_info),
     }));

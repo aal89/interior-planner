@@ -257,3 +257,96 @@ export const modelPreviewPng = (model: FurnitureModel, body: string): Buffer => 
     });
     return raster.png();
 };
+
+/** How a view of a mesh projects a point (piece cm): right, up and towards the viewer. */
+type MeshView = { project: (p: Vec3) => [number, number, number]; light: Vec3; floor: boolean };
+type Vec3 = [number, number, number];
+
+const normalise = ([x, y, z]: Vec3): Vec3 => {
+    const l = Math.hypot(x, y, z) || 1;
+    return [x / l, y / l, z / l];
+};
+
+const MESH_VIEWS: MeshView[] = [
+    { project: ([x, y, z]) => [x, z, y], light: normalise([0.35, 1, 0.6]), floor: true },
+    { project: ([x, y, z]) => [y, z, x], light: normalise([1, 0.35, 0.6]), floor: true },
+    { project: ([x, y, z]) => [x, -y, z], light: normalise([0.35, 0.5, 1]), floor: false },
+];
+
+/**
+ * A high-quality model (its triangles, from readGlb) drawn as the 3D view draws it: fitted to the
+ * piece's size, from the front, its right side and above, flat shaded. Textures are left out: each
+ * triangle has its material's base colour.
+ */
+export const meshPreviewPng = (
+    mesh: { min: Vec3; max: Vec3; triangles: { a: Vec3; b: Vec3; c: Vec3; color: RGB; alpha: number }[] },
+    size: { width: number; depth: number; height: number },
+): Buffer => {
+    const raster = new Raster(PANEL * 3 + GAP * 2, PANEL);
+    const extent = Math.max(size.width, size.depth, size.height);
+    const scale = (PANEL - 2 * MARGIN) / extent;
+    // Fitted as the 3D view fits it: centred across and front to back, standing on the floor.
+    const fit = [size.width, size.depth, size.height].map((s, k) => s / Math.max(mesh.max[k]! - mesh.min[k]!, 1e-6));
+    const centre = [(mesh.min[0] + mesh.max[0]) / 2, (mesh.min[1] + mesh.max[1]) / 2];
+    const place = ([x, y, z]: Vec3): Vec3 => [
+        (x - centre[0]!) * fit[0]!,
+        (y - centre[1]!) * fit[1]!,
+        (z - mesh.min[2]) * fit[2]!,
+    ];
+    const triangles = mesh.triangles.map((t) => ({ ...t, a: place(t.a), b: place(t.b), c: place(t.c) }));
+    const sizes: [number, number][] = [
+        [size.width, size.height],
+        [size.depth, size.height],
+        [size.width, size.depth],
+    ];
+
+    MESH_VIEWS.forEach((view, i) => {
+        const left = i * (PANEL + GAP);
+        const [sw, sh] = sizes[i]!;
+        const base = view.floor ? PANEL - MARGIN : PANEL / 2 + (sh * scale) / 2;
+        const lift = view.floor ? 0 : -sh / 2;
+        const px = ([u, v]: [number, number]): Pt => [left + PANEL / 2 + u * scale, base - (v - lift) * scale];
+        raster.fill(
+            [
+                [left, 0],
+                [left + PANEL, 0],
+                [left + PANEL, PANEL],
+                [left, PANEL],
+            ],
+            [250, 249, 247],
+        );
+        if (view.floor) raster.line([left + 4, base], [left + PANEL - 4, base], [150, 150, 150]);
+        const v0 = view.floor ? 0 : -sh / 2;
+        raster.outline(
+            [px([-sw / 2, v0]), px([sw / 2, v0]), px([sw / 2, v0 + sh]), px([-sw / 2, v0 + sh])],
+            [185, 185, 185],
+            4,
+        );
+        // Far triangles first; each shaded by how much it faces the light (either side: models are not always closed).
+        const drawn = triangles
+            .map((t) => {
+                const [a, b, c] = [view.project(t.a), view.project(t.b), view.project(t.c)];
+                return { t, a, b, c, depth: (a[2] + b[2] + c[2]) / 3 };
+            })
+            .sort((p, q) => p.depth - q.depth);
+        for (const { t, a, b, c } of drawn) {
+            const e1: Vec3 = [t.b[0] - t.a[0], t.b[1] - t.a[1], t.b[2] - t.a[2]];
+            const e2: Vec3 = [t.c[0] - t.a[0], t.c[1] - t.a[1], t.c[2] - t.a[2]];
+            const n = normalise([
+                e1[1] * e2[2] - e1[2] * e2[1],
+                e1[2] * e2[0] - e1[0] * e2[2],
+                e1[0] * e2[1] - e1[1] * e2[0],
+            ]);
+            const lit = 0.45 + 0.55 * Math.abs(n[0] * view.light[0] + n[1] * view.light[1] + n[2] * view.light[2]);
+            const shape = [px([a[0], a[1]]), px([b[0], b[1]]), px([c[0], c[1]])];
+            // Slivers thinner than a pixel still count: grow them a little so the model has no cracks.
+            const [cx, cy] = [
+                (shape[0]![0] + shape[1]![0] + shape[2]![0]) / 3,
+                (shape[0]![1] + shape[1]![1] + shape[2]![1]) / 3,
+            ];
+            const grown = shape.map(([x, y]): Pt => [x + Math.sign(x - cx) * 0.35, y + Math.sign(y - cy) * 0.35]);
+            raster.fill(grown, darken(t.color, lit), t.alpha);
+        }
+    });
+    return raster.png();
+};

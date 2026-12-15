@@ -1,7 +1,9 @@
 import { ok } from 'node:assert';
-import { Router } from 'express';
+import path from 'node:path';
+import express, { Router } from 'express';
 import {
     getStudioFurniture,
+    type StudioFurniture,
     listStudioFurniture,
     removeStudioFurniture,
     type StudioFurnitureFields,
@@ -10,7 +12,9 @@ import {
 } from '../db/data/studioFurniture';
 import { authMiddleware, type AuthUser } from '../middlewares/auth';
 import { FURNITURE_CATEGORIES, FURNITURE_SHAPES } from '../../../shared/furniture';
+import { hqModelUrl } from '../../../shared/furniture-models';
 import { isFinish } from '../../../shared/materials';
+import { FILE_NAME, MAX_HQ_MODEL_BYTES, modelsDir, receiveUpload } from '../mcp/hqModels';
 
 export const studioRouter = Router();
 
@@ -67,15 +71,19 @@ const checkFields = (body: Record<string, unknown>): StudioFurnitureFields | { m
 
 const mayChange = (user: AuthUser, ownerId: string | null) => user.role === 'admin' || ownerId === user.sub;
 
+/** A piece as the client gets it: its high-quality model as a URL, and what the user may do with it. */
+const forClient = ({ user_id, hq_model, ...piece }: StudioFurniture, user: AuthUser) => ({
+    ...piece,
+    hq_model_url: hq_model ? hqModelUrl(hq_model) : null,
+    mine: user_id === user.sub,
+    can_edit: mayChange(user, user_id),
+});
+
 // GET /api/studio/furniture: every piece anyone made, newest first, with its maker. Removed pieces are
 // included (marked deleted) because plans may still use them; the library leaves them out.
 studioRouter.get('/studio/furniture', authMiddleware, (_req, res) => {
     const user = res.locals.user as AuthUser;
-    const data = listStudioFurniture().map(({ user_id, ...piece }) => ({
-        ...piece,
-        mine: user_id === user.sub,
-        can_edit: mayChange(user, user_id),
-    }));
+    const data = listStudioFurniture().map((piece) => forClient(piece, user));
     return res.json({ ok: true, data });
 });
 
@@ -102,8 +110,7 @@ studioRouter.patch('/studio/furniture/:id', authMiddleware, (req, res) => {
     }
     updateStudioFurniture(req.params.id, fields);
     if (height !== undefined) updateStudioModel(req.params.id, { height, model: existing.model });
-    const { user_id, ...piece } = getStudioFurniture(req.params.id)!;
-    return res.json({ ok: true, data: { ...piece, mine: user_id === user.sub, can_edit: true } });
+    return res.json({ ok: true, data: forClient(getStudioFurniture(req.params.id)!, user) });
 });
 
 // DELETE /api/studio/furniture/:id: takes it out of the library. Plans that use it keep drawing it.
@@ -117,4 +124,44 @@ studioRouter.delete('/studio/furniture/:id', authMiddleware, (req, res) => {
     }
     removeStudioFurniture(req.params.id);
     return res.status(204).send();
+});
+
+// PUT /api/studio/hq-models/:token: a high-quality model (GLB) for a piece, sent by Blender's Python with
+// the one-time link an admin's AI assistant got from the MCP tool prepare_hq_model. The token is the
+// authorisation: Blender has no login. Answers with what the server measured and anything that looks off.
+studioRouter.put(
+    '/studio/hq-models/:token',
+    express.raw({ type: () => true, limit: MAX_HQ_MODEL_BYTES }),
+    (req, res) => {
+        ok(typeof req.params.token === 'string');
+        const body: unknown = req.body;
+        if (!(body instanceof Uint8Array) || body.byteLength === 0) {
+            return res.status(400).json({ ok: false, message: 'Send the GLB file as the request body.' });
+        }
+        const result = receiveUpload(req.params.token, body);
+        if (!result.ok) return res.status(result.status).json({ ok: false, message: result.message });
+        return res.json({
+            ok: true,
+            data: {
+                piece: result.piece,
+                measured: result.info,
+                warnings: result.warnings,
+                next: 'Call check_hq_model to see it as the 3D view draws it.',
+            },
+        });
+    },
+);
+
+// GET /api/studio/models/:file: a high-quality model file. Not behind a login: the 3D view's loader
+// fetches it like an image, Studio furniture is shared with everyone anyway, and the name holds a hash
+// of the content, so it never changes and may be cached for good.
+studioRouter.get('/studio/models/:file', (req, res) => {
+    const file = req.params.file;
+    if (typeof file !== 'string' || !FILE_NAME.test(file))
+        return res.status(404).json({ ok: false, message: 'Not found' });
+    res.type('model/gltf-binary');
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.sendFile(path.resolve(modelsDir(), file), (err) => {
+        if (err && !res.headersSent) res.status(404).json({ ok: false, message: 'Not found' });
+    });
 });

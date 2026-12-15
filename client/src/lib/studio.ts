@@ -1,7 +1,7 @@
 // Furniture made in the Studio: the server's shape of a piece and how it becomes a catalogue entry.
 
 import { type CatalogItem, type FurnitureCategory, type FurnitureShape, STUDIO_TYPE_PREFIX } from '@shared/furniture';
-import type { FurnitureModel } from '@shared/furniture-models';
+import type { FurnitureModel, HqModelInfo } from '@shared/furniture-models';
 import { type Finish, finishSwatch } from '@shared/materials';
 
 export type StudioPiece = {
@@ -23,6 +23,9 @@ export type StudioPiece = {
     height: number | null;
     /** A 3D model of its own, made by an AI assistant; null to draw its shape's. */
     model: FurnitureModel | null;
+    /** A high-quality model (GLB) an admin made, drawn in 3D in place of `model`; null when it has none. */
+    hq_model_url: string | null;
+    hq_model_info: HqModelInfo | null;
     /** Pieces from before the Studio moved to AI assistants have one; new pieces have none. */
     thumbnail: string | null;
     creator_name: string | null;
@@ -56,6 +59,7 @@ export const toCatalogItem = (p: StudioPiece): CatalogItem => ({
     retired: p.deleted,
     ...(p.height !== null ? { height: p.height } : {}),
     ...(p.model ? { model: p.model } : {}),
+    ...(p.hq_model_url ? { hqModel: p.hq_model_url } : {}),
 });
 
 /** How many cm of the plan one tile of a swatch covers. */

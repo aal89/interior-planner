@@ -115,3 +115,5 @@ See [`server/.env.example`](server/.env.example) for the full list. Only `DEPLOY
 `bun run build:ci` produces `client/dist` and a self-contained `server/dist/interior-planner-linux-x64`.
 `ci/Dockerfile` packages both into a slim Debian image. Mount a persistent volume at `/data` and
 point `SQLITE_PATH` at it (for example `/data/app.sqlite3`). Migrations run on boot.
+High-quality 3D models of Studio furniture are GLB files kept beside the database (`/data/models`,
+or `MODELS_PATH`); back that folder up along with the database.

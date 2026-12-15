@@ -730,3 +730,25 @@ export const SHAPE_BODY_COLOR: Record<FurnitureShape, string> = {
     lamp: '#3b3b3b',
     piano: '#2a2522',
 };
+
+/**
+ * A Studio piece's high-quality model: a GLB file an admin made (in Blender) and uploaded through
+ * the MCP tools. The 3D view draws it in place of the model of parts, fitted to the item's size.
+ * This is what the server measured when it came in.
+ */
+export type HqModelInfo = {
+    /** Its size as made, in cm (before it is fitted to the piece). */
+    width: number;
+    depth: number;
+    height: number;
+    triangles: number;
+    materials: number;
+    textures: number;
+    bytes: number;
+    /** Unix seconds. */
+    uploaded_at: number;
+    uploaded_by: string | null;
+};
+
+/** Where the server serves a piece's high-quality model file. */
+export const hqModelUrl = (file: string) => `/api/studio/models/${file}`;

@@ -88,6 +88,8 @@ export type CatalogItem = {
     height?: number;
     /** Studio pieces: a 3D model of their own, instead of their shape's. */
     model?: FurnitureModel;
+    /** URL of a high-quality model (GLB) an admin made; drawn in 3D in place of `model`, fitted to the item. */
+    hqModel?: string;
 };
 
 const item = (

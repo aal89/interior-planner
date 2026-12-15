@@ -494,6 +494,8 @@ export const en = {
         has3d: 'Has a 3D model of its own, made by an AI assistant',
         preview3dOwn: 'In 3D: its own model. Drag to turn it.',
         preview3dShape: 'In 3D: the usual model of its shape. Ask your AI assistant to give it its own.',
+        preview3dHq: 'In 3D: its high-quality model. Drag to turn it.',
+        hasHq3d: 'Has a high-quality 3D model, shown in every plan with this piece',
         title: 'Studio',
         subtitle:
             'Furniture made by your AI assistant from a photo or a description, for your plans. Everything made here is shared with everyone who uses the planner.',
@@ -1246,6 +1248,8 @@ export const nl: typeof en = {
         has3d: 'Heeft een eigen 3D-model, gemaakt door een AI-assistent',
         preview3dOwn: 'In 3D: het eigen model. Sleep om het te draaien.',
         preview3dShape: 'In 3D: het gewone model van deze vorm. Vraag je AI-assistent om een eigen model.',
+        preview3dHq: 'In 3D: het hoogwaardige model. Sleep om het te draaien.',
+        hasHq3d: 'Heeft een hoogwaardig 3D-model, te zien in elke plattegrond met dit meubel',
         title: 'Studio',
         subtitle:
             'Meubels voor je plattegronden, gemaakt door je AI-assistent uit een foto of een beschrijving. Alles wat hier gemaakt wordt, is te gebruiken door iedereen die de planner gebruikt.',

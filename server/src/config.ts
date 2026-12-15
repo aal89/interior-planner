@@ -21,6 +21,11 @@ let config: {
             backupRetention: number;
         };
     };
+    storage: {
+        // Where uploaded files live (high-quality 3D models of Studio furniture). Like backups, beside
+        // the database by default, so it lands on the same (mounted) volume.
+        modelsDir: string;
+    };
     flags: {
         jsonlog: boolean;
         debug: boolean;
@@ -92,6 +97,9 @@ export default {
                     // Number of backups kept on disk; the oldest are pruned after each new one.
                     backupRetention: parseInt(process.env.SQLITE_BACKUP_RETENTION ?? '14', 10),
                 },
+            },
+            storage: {
+                modelsDir: process.env.MODELS_PATH ?? path.join(path.dirname(sqlitePath), 'models'),
             },
             flags: {
                 jsonlog: process.env.LOG_OUTPUT_JSON === 'true',

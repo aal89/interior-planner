@@ -5,6 +5,7 @@
 // heights go up along y. Seen from above with −z up the screen, that is exactly the plan.
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import { shade } from '@/components/FloorPattern';
 import { SWATCH_TILE_CM } from '@/lib/studio';
@@ -42,7 +43,7 @@ import { isSeamlessSwatch } from '@shared/materials';
 export type BuildOptions = {
     /** Cut walls (and what hangs on them) off at this height, to look into the rooms; null for full height. */
     cut: number | null;
-    /** Called when a texture finishes loading, so a scene that renders on demand draws again. */
+    /** Called when a texture or a high-quality model finishes loading, so a scene that renders on demand draws again. */
     onTextureLoad: () => void;
     /** Where furniture types are looked up; the catalogue by default (a preview passes its own piece). */
     entryOf?: (type: string) => CatalogItem;
@@ -412,11 +413,57 @@ const partMaterial = (
     return mats.standard(material === 'body' ? color : shade(color, 0.7));
 };
 
+/** A high-quality model as loaded: its scene, and its extent (metres, glTF frame: y up, +z its front). */
+type HqTemplate = { scene: THREE.Group; box: THREE.Box3 };
+
+/** Loaded once per page and shared by every item and build: clones share its geometry and materials. */
+const hqModels = new Map<string, Promise<HqTemplate>>();
+
+const loadHqModel = (url: string) => {
+    let model = hqModels.get(url);
+    if (!model) {
+        model = new GLTFLoader().loadAsync(url).then((gltf) => {
+            gltf.scene.updateMatrixWorld(true);
+            gltf.scene.traverse((o) => {
+                if (o instanceof THREE.Mesh) {
+                    o.castShadow = true;
+                    o.receiveShadow = true;
+                    // Shared with every clone: the build must not dispose it.
+                    o.userData.shared = true;
+                }
+            });
+            return { scene: gltf.scene, box: new THREE.Box3().setFromObject(gltf.scene) };
+        });
+        // A failed load may succeed later (a flaky connection): forget it.
+        model.catch(() => hqModels.delete(url));
+        hqModels.set(url, model);
+    }
+    return model;
+};
+
+/** A high-quality model fitted to an item (cm): centred, standing on the floor, stretched to its size. */
+const fitHqModel = ({ scene, box }: HqTemplate, width: number, depth: number, height: number) => {
+    const size = box.getSize(new THREE.Vector3());
+    const centre = box.getCenter(new THREE.Vector3());
+    const inner = scene.clone(true);
+    const s = new THREE.Vector3(
+        width / Math.max(size.x, 1e-6),
+        height / Math.max(size.y, 1e-6),
+        depth / Math.max(size.z, 1e-6),
+    );
+    inner.scale.copy(s);
+    inner.position.set(-centre.x * s.x, -box.min.y * s.y, -centre.z * s.z);
+    const fitted = new THREE.Group();
+    fitted.add(inner);
+    return fitted;
+};
+
 const buildFurniture = (
     plan: FloorPlan,
     entryOf: (type: string) => CatalogItem,
     mats: Materials,
     group: THREE.Group,
+    swapIn: (url: string, partsGroup: THREE.Group, fit: (t: HqTemplate) => THREE.Group) => void,
 ) => {
     for (const item of plan.furniture) {
         const entry = entryOf(item.type);
@@ -430,10 +477,14 @@ const buildFurniture = (
         itemGroup.position.set(item.x, 0, item.y);
         // The plan turns items clockwise on screen; seen from above that is negative about y.
         itemGroup.rotation.y = -(item.angle * Math.PI) / 180;
-        for (const p of parts) itemGroup.add(partMesh(p, partMaterial(item, entry, p.material, mats)));
+        const partsGroup = new THREE.Group();
+        for (const p of parts) partsGroup.add(partMesh(p, partMaterial(item, entry, p.material, mats)));
+        itemGroup.add(partsGroup);
         // Rugs lie on the floor: lift them a hair so they do not flicker with it.
         if (entry.flat) itemGroup.position.y = 0.3;
         group.add(itemGroup);
+        // Its high-quality model replaces the parts once it has loaded (the parts show meanwhile).
+        if (entry.hqModel) swapIn(entry.hqModel, partsGroup, (t) => fitHqModel(t, item.width, item.depth, height));
     }
 };
 
@@ -494,7 +545,21 @@ export const buildPlanScene = (
     }
     const centre = { x: (bounds.min.x + bounds.max.x) / 2, y: (bounds.min.y + bounds.max.y) / 2 };
     buildStairs(plan, heights, mats, group);
-    buildFurniture(plan, options.entryOf ?? catalogItem, mats, group);
+    let disposed = false;
+    buildFurniture(plan, options.entryOf ?? catalogItem, mats, group, (url, partsGroup, fit) => {
+        loadHqModel(url).then(
+            (template) => {
+                if (disposed || !partsGroup.parent) return;
+                partsGroup.parent.add(fit(template));
+                partsGroup.removeFromParent();
+                partsGroup.traverse((o) => {
+                    if (o instanceof THREE.Mesh) o.geometry.dispose();
+                });
+                options.onTextureLoad();
+            },
+            (err: unknown) => console.warn('High-quality model failed to load; drawing its parts', url, err),
+        );
+    });
 
     const root = new THREE.Group();
     root.scale.setScalar(0.01);
@@ -514,8 +579,9 @@ export const buildPlanScene = (
             }
         },
         dispose: () => {
+            disposed = true;
             root.traverse((o) => {
-                if (o instanceof THREE.Mesh) o.geometry.dispose();
+                if (o instanceof THREE.Mesh && !o.userData.shared) o.geometry.dispose();
             });
             floor.material.map?.dispose();
             floor.material.dispose();

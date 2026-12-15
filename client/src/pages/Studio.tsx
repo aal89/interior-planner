@@ -59,6 +59,8 @@ type Draft = {
     height: string;
     /** Its 3D model, made by an AI assistant (not edited here). */
     model: StudioPiece['model'];
+    /** Its high-quality model's URL, made by an admin (not edited here). */
+    hqModel: string | null;
 };
 
 /** An AI assistant connected to the account (Settings › AI assistants). */
@@ -84,6 +86,7 @@ const toDraft = (p: StudioPiece): Draft => ({
     photoSwatch: p.swatch,
     height: p.height === null ? '' : String(p.height),
     model: p.model,
+    hqModel: p.hq_model_url,
 });
 
 /** The draft as the server stores it: which of finish and photo sample it is drawn with. */
@@ -408,13 +411,23 @@ const PieceCard = ({ piece, onEdit, onRemove }: { piece: StudioPiece; onEdit: ()
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                         {piece.width} × {piece.depth} cm · {t.studio.shapes[piece.shape]}
-                        {piece.model && (
+                        {piece.hq_model_url ? (
                             <span
-                                className="ml-1.5 rounded-md bg-[#2dd4bf]/15 px-1.5 py-px text-[10px] font-semibold text-foreground"
-                                title={t.studio.has3d}
+                                className="ml-1.5 inline-flex items-center gap-0.5 rounded-md bg-foreground px-1.5 py-px text-[10px] font-semibold text-background"
+                                title={t.studio.hasHq3d}
                             >
-                                3D
+                                <HugeiconsIcon icon={SparklesIcon} className="size-2.5" />
+                                3D HQ
                             </span>
+                        ) : (
+                            piece.model && (
+                                <span
+                                    className="ml-1.5 rounded-md bg-[#2dd4bf]/15 px-1.5 py-px text-[10px] font-semibold text-foreground"
+                                    title={t.studio.has3d}
+                                >
+                                    3D
+                                </span>
+                            )
                         )}
                     </p>
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -497,6 +510,7 @@ const Composer = ({
             : {}),
         ...(height ? { height } : {}),
         ...(draft.model ? { model: draft.model } : {}),
+        ...(draft.hqModel ? { hqModel: draft.hqModel } : {}),
     };
 
     const save = async () => {
@@ -540,7 +554,11 @@ const Composer = ({
                     </div>
                     <div className="rounded-xl border border-border p-3">
                         <p className="mb-1 text-xs font-medium text-muted-foreground">
-                            {draft.model ? t.studio.preview3dOwn : t.studio.preview3dShape}
+                            {draft.hqModel
+                                ? t.studio.preview3dHq
+                                : draft.model
+                                  ? t.studio.preview3dOwn
+                                  : t.studio.preview3dShape}
                         </p>
                         <Suspense fallback={<div className="h-56" />}>
                             <FurniturePreview3D entry={previewEntry} className="h-56 w-full cursor-grab" />

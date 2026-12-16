@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 
 import { FloorPlanEditor } from '@/components/FloorPlanEditor';
 import { PublicNav } from '@/components/PublicNav';
+import { SmallScreenNotice } from '@/components/SmallScreenNotice';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -19,6 +20,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useStudioFurniture } from '@/hooks/use-studio-furniture';
 import {
     type DemoState,
@@ -57,6 +59,8 @@ const DemoBanner = () => {
 export const Editor = () => {
     const { t } = useLanguage();
     const studio = useStudioFurniture();
+    const isMobile = useIsMobile();
+    const { state } = useAuth();
     const [demo, setDemo] = useState<DemoState | null>(null);
     const [failed, setFailed] = useState(false);
     const [changed, setChanged] = useState(demoChanged);
@@ -119,9 +123,14 @@ export const Editor = () => {
     return (
         <div className="flex h-dvh flex-col bg-background">
             <PublicNav fluid />
-            <DemoBanner />
+            {!isMobile && <DemoBanner />}
             <main className="min-h-0 flex-1">
-                {failed ? (
+                {isMobile ? (
+                    <SmallScreenNotice
+                        to={state === 'loggedin' ? '/dashboard' : '/'}
+                        label={state === 'loggedin' ? t.smallScreen.back : t.smallScreen.home}
+                    />
+                ) : failed ? (
                     <p className="p-6 text-sm text-muted-foreground">{t.demo.loadError}</p>
                 ) : source && studio.ready ? (
                     <FloorPlanEditor key={generation} source={source} status={status} />

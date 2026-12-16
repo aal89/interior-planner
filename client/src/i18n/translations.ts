@@ -434,6 +434,12 @@ export const en = {
         navAdmin: 'Admin',
         logout: 'Log out',
     },
+    smallScreen: {
+        title: 'The editor needs a bigger screen',
+        body: 'Drawing a floor plan does not work well on a screen this small. Open this page on a computer or a tablet such as an iPad to work on it.',
+        back: 'Back to my projects',
+        home: 'Back to the home page',
+    },
     demo: {
         banner: 'This is a demo. Your changes stay in this browser only and are not saved to an account, and the AI features do not work here. Create a free account to save your plans and work on them with AI.',
         bannerLoggedIn:
@@ -1268,6 +1274,12 @@ export const nl: typeof en = {
         navSettings: 'Instellingen',
         navAdmin: 'Admin',
         logout: 'Uitloggen',
+    },
+    smallScreen: {
+        title: 'De editor heeft een groter scherm nodig',
+        body: 'Een plattegrond tekenen werkt niet goed op zo’n klein scherm. Open deze pagina op een computer of een tablet zoals een iPad om eraan te werken.',
+        back: 'Terug naar mijn projecten',
+        home: 'Terug naar de homepagina',
     },
     demo: {
         banner: 'Dit is een demo. Je wijzigingen blijven alleen in deze browser en worden niet in een account opgeslagen, en de AI-functies werken hier niet. Maak een gratis account om je plattegronden te bewaren en er met AI aan te werken.',

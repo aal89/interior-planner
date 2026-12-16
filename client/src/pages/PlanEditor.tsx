@@ -9,11 +9,13 @@ import { FloorPlanEditor } from '@/components/FloorPlanEditor';
 import { useStudioFurniture } from '@/hooks/use-studio-furniture';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { NameDialog } from '@/components/ProjectDialogs';
+import { SmallScreenNotice } from '@/components/SmallScreenNotice';
 import { ThemeSelector } from '@/components/ThemeSelector';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/context/LanguageContext';
 import { type EditorSettings, parseSettings } from '@/hooks/use-editor-settings';
+import { useIsMobile } from '@/hooks/use-mobile';
 import type { Underlay } from '@/hooks/use-underlay';
 import { type FloorPlan, parsePlan } from '@shared/floor-plan';
 import { http } from '@/lib/http';
@@ -241,6 +243,7 @@ export const PlanEditor = () => {
     );
 
     const studio = useStudioFurniture();
+    const isMobile = useIsMobile();
 
     const rename = async (next: string) => {
         const res = await http.patch(`/api/plans/${id}`, { name: next });
@@ -292,6 +295,11 @@ export const PlanEditor = () => {
             <main className="min-h-0 flex-1">
                 {notFound ? (
                     <p className="p-6 text-sm text-muted-foreground">{t.plans.notFound}</p>
+                ) : isMobile ? (
+                    <SmallScreenNotice
+                        to={loaded ? `/dashboard/projects/${loaded.project.id}` : '/dashboard'}
+                        label={t.smallScreen.back}
+                    />
                 ) : (
                     source &&
                     studio.ready && (

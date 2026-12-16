@@ -3,7 +3,8 @@ import * as React from 'react';
 const MOBILE_BREAKPOINT = 768;
 
 export function useIsMobile() {
-    const [isMobile, setIsMobile] = React.useState<boolean | undefined>(undefined);
+    // Read up front, so a page that shows something else on a phone never renders the wide version first.
+    const [isMobile, setIsMobile] = React.useState<boolean | undefined>(() => window.innerWidth < MOBILE_BREAKPOINT);
 
     React.useEffect(() => {
         const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);

@@ -1,12 +1,10 @@
 # Concourse pipeline: build -> docker push -> nomad restart, with a Telegram ping on success.
-# Template only: replace every example.com / YOUR_* placeholder, or delete this file if you deploy
-# another way. Set with: fly -t <target> set-pipeline -p site_build -c ci/build.yml
 resources:
 - name: repo
   type: git
   icon: github
   source:
-    uri: git@github.com:YOUR_ORG/YOUR_REPO.git # TODO: your repository
+    uri: git@github.com:aal89/interior-planner.git
     private_key: ((concourse.REPO_KEY))
     branch: main
 
@@ -54,7 +52,7 @@ jobs:
       # a task. These mirror `fly set-pipeline -p build` and the team logged in
       # to, and have to be kept in sync with them by hand.
       TEAM_NAME: main
-      PIPELINE_NAME: site_build
+      PIPELINE_NAME: interiorplanner_site_build
       JOB_NAME: build-publish-release
     config:
       platform: linux
@@ -130,8 +128,8 @@ jobs:
           - bash
           - -cex
           - |
-            docker build -t registry.example.com/interior-planner:latest -f ci/Dockerfile -q .
-            docker push registry.example.com/interior-planner:latest
+            docker build -t registry.traderapp.nl/interiorplanner:latest -f ci/Dockerfile -q .
+            docker push registry.traderapp.nl/interiorplanner:latest
 
   - get: nomad-image
   - task: release
@@ -145,6 +143,6 @@ jobs:
           - |
             nomad job restart \
               -tls-skip-verify \
-              -address="https://nomad.example.com" \
+              -address="https://nomad.traderapp.nl" \
               -group="interior-planner-group" \
               "interior-planner"

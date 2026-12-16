@@ -1,9 +1,11 @@
 # Run the production image on a single host.
-# Build first: `bun run build:ci` at the repo root, then `docker build -t interior-planner -f ci/Dockerfile .`
+# Build first: `bun run build:ci` at the repo root, then `docker build -t interiorplanner -f ci/Dockerfile .`
 services:
-  interior-planner:
-    image: interior-planner
-    container_name: interior-planner
+  interiorplanner:
+    image: registry.traderapp.nl/interiorplanner
+    networks:
+      - tradernet
+    container_name: interiorplanner
     environment:
       PORT: 7080
     ports:
@@ -12,3 +14,8 @@ services:
     volumes:
       - ./.env:/server/.env
       - ./data:/data
+
+networks:
+  tradernet:
+    name: tradernet
+    external: true

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckmarkCircle02Icon, AlertCircleIcon } from '@hugeicons/core-free-icons';
+import { CheckmarkCircle02Icon, AlertCircleIcon, Logout01Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 
+import { LanguageSelector } from '@/components/LanguageSelector';
+import { ThemeSelector } from '@/components/ThemeSelector';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
+import { useTheme } from '@/context/ThemeContext';
 import { http } from '@/lib/http';
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
@@ -193,6 +196,7 @@ type SettingsData = {
 export function Settings() {
     const { t } = useLanguage();
     const { user, login, logout } = useAuth();
+    const { enabled: themeEnabled } = useTheme();
 
     const [loaded, setLoaded] = useState(false);
 
@@ -341,8 +345,35 @@ export function Settings() {
                 </div>
             </Section>
 
-            {/* Change password */}
+            {/* Preferences: the only place to find these on a phone, where the header has no room for them. */}
+            <Section title={t.settings.preferencesTitle} description={t.settings.preferencesDescription}>
+                {themeEnabled && (
+                    <Field label={t.settings.theme}>
+                        <div className="flex">
+                            <ThemeSelector />
+                        </div>
+                    </Field>
+                )}
+                <Field label={t.settings.language}>
+                    <div className="flex">
+                        <LanguageSelector />
+                    </div>
+                </Field>
+                <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+                    <div>
+                        <p className="text-sm font-medium text-foreground">{t.settings.logoutTitle}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{t.settings.logoutDesc}</p>
+                    </div>
+                    <Button variant="outline" size="sm" className="shrink-0" onClick={logout}>
+                        <HugeiconsIcon icon={Logout01Icon} size={16} />
+                        {t.dashboardPage.logout}
+                    </Button>
+                </div>
+            </Section>
+
             <ConnectedApps />
+
+            {/* Change password */}
 
             <Section title={t.settings.changePasswordTitle} description={t.settings.changePasswordDescription}>
                 <Field label={t.settings.currentPassword}>

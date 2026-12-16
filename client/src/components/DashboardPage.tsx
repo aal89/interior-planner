@@ -141,12 +141,15 @@ export function DashboardPage({ actions }: DashboardPageProps) {
                     </div>
                     <div className="flex items-center gap-2">
                         {actions}
-                        <ThemeSelector />
-                        <LanguageSelector />
-                        <Button variant="outline" size="sm" onClick={logout}>
-                            <HugeiconsIcon icon={Logout01Icon} size={16} />
-                            {t.dashboardPage.logout}
-                        </Button>
+                        {/* No room for these on a phone: there they live on the settings page. */}
+                        <div className="hidden items-center gap-2 md:flex">
+                            <ThemeSelector />
+                            <LanguageSelector />
+                            <Button variant="outline" size="sm" onClick={logout}>
+                                <HugeiconsIcon icon={Logout01Icon} size={16} />
+                                {t.dashboardPage.logout}
+                            </Button>
+                        </div>
                     </div>
                 </header>
 

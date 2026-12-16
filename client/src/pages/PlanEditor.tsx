@@ -283,7 +283,7 @@ export const PlanEditor = () => {
                 ) : (
                     !notFound && <Skeleton className="h-5 w-40" />
                 )}
-                <div className="ml-auto flex items-center gap-2">
+                <div className="ml-auto hidden items-center gap-2 md:flex">
                     <ThemeSelector />
                     <LanguageSelector />
                 </div>

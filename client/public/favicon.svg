@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <defs>
-    <linearGradient id="g" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#2dd4bf"/>
-      <stop offset="1" stop-color="#38bdf8"/>
-    </linearGradient>
-  </defs>
-  <rect x="3" y="3" width="26" height="26" rx="7" stroke="url(#g)" stroke-width="2.5"/>
-  <circle cx="16" cy="16" r="4.5" fill="url(#g)"/>
+  <!-- InterieurPlanner: a little floor plan (walls, an inner wall and a door swing) on a brand-blue tile. -->
+  <rect width="32" height="32" rx="7" fill="#2446d8"/>
+  <g stroke="#fff" stroke-width="2.6" stroke-linecap="square">
+    <path d="M17 24H24V8H8V24H9"/>
+    <path d="M17 8V14"/>
+  </g>
+  <path d="M9.5 24V17" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M9.5 17A7 7 0 0 1 16.5 24" stroke="#fff" stroke-width="1.3" stroke-linecap="round" stroke-opacity=".6"/>
 </svg>

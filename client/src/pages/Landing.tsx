@@ -8,6 +8,7 @@ import {
     ImageUpload01Icon,
     Presentation01Icon,
     ShoppingCart01Icon,
+    SparklesIcon,
     ThreeDViewIcon,
     Tick02Icon,
 } from '@hugeicons/core-free-icons';
@@ -62,6 +63,17 @@ const Points = ({ items }: { items: string[] }) => (
     </ul>
 );
 
+/** The "✦ AI-native" pill: a soft violet-to-blue tint, the colours people know from AI features. */
+const AiBadge = () => {
+    const { t } = useLanguage();
+    return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-linear-to-r from-violet-100 to-blue-100 px-2.5 py-1 text-xs font-semibold text-violet-700 ring-1 ring-violet-200 ring-inset dark:from-violet-500/15 dark:to-blue-500/15 dark:text-violet-200 dark:ring-violet-400/25">
+            <HugeiconsIcon icon={SparklesIcon} size={14} strokeWidth={2} />
+            {t.landing.aiNative}
+        </span>
+    );
+};
+
 /** A product section: what it does on one side, what it looks like on the other. */
 const Row = ({
     id,
@@ -73,7 +85,7 @@ const Row = ({
     children,
 }: {
     id: string;
-    eyebrow: string;
+    eyebrow: React.ReactNode;
     title: string;
     body: string;
     points: string[];
@@ -83,7 +95,7 @@ const Row = ({
     <section id={id} className="scroll-mt-20 border-t border-border">
         <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 md:px-6 lg:grid-cols-2 lg:gap-16 lg:py-28">
             <div className={cn(flip && 'lg:order-last')}>
-                <p className="text-sm font-medium text-brand-strong">{eyebrow}</p>
+                <div className="text-sm font-medium text-brand-strong">{eyebrow}</div>
                 <h2 className="mt-3 font-display text-4xl text-balance text-foreground md:text-5xl">{title}</h2>
                 <p className="mt-5 max-w-lg text-pretty text-muted-foreground">{body}</p>
                 <Points items={points} />
@@ -155,7 +167,7 @@ export const Landing = () => {
                         href="#ai"
                         className="inline-flex items-center gap-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
                     >
-                        {t.landing.worksInside}
+                        <AiBadge />
                         {ASSISTANTS.map((a) => (
                             <span key={a.name} className="inline-flex items-center gap-1.5 font-medium text-foreground">
                                 <HugeiconsIcon icon={a.icon} size={16} />
@@ -233,7 +245,7 @@ export const Landing = () => {
 
                 <Row
                     id="ai"
-                    eyebrow={t.landing.aiEyebrow}
+                    eyebrow={<AiBadge />}
                     title={t.landing.aiTitle}
                     body={t.landing.aiBody}
                     points={[

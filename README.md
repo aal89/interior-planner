@@ -1,8 +1,12 @@
-# Interior Planner
+# InterieurPlanner
 
-Interior Planner (working title) is a web app for planning room layouts and interiors. It is built on a
+InterieurPlanner is a web app for planning room layouts and interiors. It is built on a
 full-stack foundation where the boring parts (auth, admin, i18n, mail, observability) are already
 done, so work can focus on the planner itself.
+
+**InterieurPlanner** is the public name: the one users see in the app, mails, the page title and the
+AI connector. Everything technical (the repo, folders, packages, binary, Docker image, service name,
+MCP server name) stays `interior-planner`.
 
 - **Client**: Vite + React 19 (React Compiler), React Router 7, TailwindCSS v4, shadcn/ui (Base UI),
   Hugeicons, Sonner toasts, Recharts. Has light/dark/system theming and English/Dutch i18n.
@@ -55,12 +59,12 @@ Dev-only helpers (not mounted when `DEPLOYMENT_ENV=prod`):
 
 ## Still to do
 
-The app name lives in `APP_NAME` / `SERVICE_NAME` in `server/src/constants.ts`, `APP_NAME` in
-`client/src/lib/app.ts`, `<title>` in `client/index.html`, and the `name` fields in the three
-`package.json` files. Change all of them together if the working title changes.
+The public name lives in `APP_NAME` in `server/src/constants.ts` and `client/src/lib/app.ts`, and
+in `<title>` in `client/index.html`; the client's translations and the MCP instructions spell it out
+too. The technical name is `SERVICE_NAME` and the `name` fields in the three `package.json` files.
 
-1. Replace the placeholder logo in `client/src/components/AppLogo.tsx`,
-   `client/public/favicon.svg` and `server/src/mail/templates/layout.ts`.
+1. Replace the placeholder logo in `server/src/mail/templates/layout.ts` with the brand mark (the
+   one in `client/src/components/AppLogo.tsx` and `client/public/favicon.svg`).
 2. Fill in or delete the deployment templates in `ci/`.
 
 Read [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md) before adding routers, pages, accessors or

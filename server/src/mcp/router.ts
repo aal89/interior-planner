@@ -4,6 +4,7 @@ import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middlew
 import { getOAuthProtectedResourceMetadataUrl, mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import config from '../config';
+import { APP_NAME } from '../constants';
 import { findUserById } from '../db/data/users';
 import { log } from '../log';
 import { MCP_SCOPE, oauthProvider } from './oauthProvider';
@@ -26,7 +27,7 @@ export const createMcpRouter = () => {
             issuerUrl: issuer,
             resourceServerUrl: mcpUrl,
             scopesSupported: [MCP_SCOPE],
-            resourceName: 'Interior Planner',
+            resourceName: APP_NAME,
         }),
     );
 

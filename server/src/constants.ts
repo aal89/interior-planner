@@ -2,7 +2,7 @@
 // the product is renamed.
 
 /** Human-readable product name, used in mail copy and dev pages. */
-export const APP_NAME = 'Interior Planner';
+export const APP_NAME = 'InterieurPlanner';
 
 /**
  * Machine name: the OpenTelemetry service.name, the compiled binary name and the tracer/meter name.

@@ -21,9 +21,12 @@ import {
     type PlanHeights,
     type Point,
     planHeights,
+    projectOnSegment,
+    type Stair,
     scale,
-    stairSteps,
+    stairTreads,
     sub,
+    WINDERS_PER_TURN,
     type Wall,
     wallFrame,
     wallHeight,
@@ -548,13 +551,177 @@ const buildOpening = (
 
 // ---------- stairs ----------
 
-const buildStairs = (plan: FloorPlan, heights: PlanHeights, mats: Materials, group: THREE.Group) => {
-    const material = [mats.standard(STAIR_COLOR, { roughness: 0.6 }), mats.standard(shade(STAIR_COLOR, 0.85))];
-    for (const stair of plan.stairs) {
-        const steps = stairSteps(stair);
-        const rise = heights.wall / Math.max(steps.length, 1);
-        steps.forEach((outline, i) => addMesh(group, prism(outline, 0, (i + 1) * rise), material));
+/** Stairs: treads this thick, risers, stringers (the boards along the sides) and the balustrade. */
+const TREAD = 4;
+const RISER = 2;
+const STRINGER = 5;
+const RAIL_HEIGHT = 90;
+const NEWEL = 9;
+/** Paint for the risers, stringers and balusters of a closed stair: white, as most are painted. */
+const STAIR_PAINT = '#f1eee8';
+
+/**
+ * A board along a slope: from `p0` (plan point) with its top at `z0`, to `p1` with its top at `z1`,
+ * `depth` deep (measured upright) and `thick` across. Its ends stand upright.
+ */
+const slopedBoard = (p0: Point, z0: number, p1: Point, z1: number, depth: number, thick: number) => {
+    const len = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    if (len < 0.01) return null;
+    const u = { x: (p1.x - p0.x) / len, y: (p1.y - p0.y) / len };
+    const m = { x: -u.y, y: u.x };
+    // A unit box with its corners moved: x runs along the board, y up, z across.
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < position.count; i++) {
+        const t = position.getX(i) + 0.5;
+        const top = z0 + (z1 - z0) * t;
+        const y = position.getY(i) > 0 ? top : top - depth;
+        const across = position.getZ(i) * thick;
+        position.setXYZ(i, p0.x + u.x * len * t + m.x * across, y, p0.y + u.y * len * t + m.y * across);
     }
+    geometry.computeVertexNormals();
+    return geometry;
+};
+
+/** A square of `size` cm around `p`, as an outline to stand a post on. */
+const square = (p: Point, size: number): Point[] => {
+    const h = size / 2;
+    return [add(p, { x: -h, y: -h }), add(p, { x: h, y: -h }), add(p, { x: h, y: h }), add(p, { x: -h, y: h })];
+};
+
+/** Whether a wall runs along `p`, within `reach` cm of its face. */
+const nearWall = (plan: FloorPlan, p: Point, reach: number) =>
+    plan.walls.some((w) => {
+        const { point } = projectOnSegment(p, w.a, w.b);
+        return Math.hypot(point.x - p.x, point.y - p.y) < w.thickness / 2 + reach;
+    });
+
+/**
+ * A stair as it is built: a tread for every step between two stringers, with risers when it is closed
+ * and nothing between the treads when it is open. A free side gets a balustrade, a side against a
+ * wall a handrail, and every turn a newel post. Cut off at `cut` like the walls, to look over it.
+ */
+const buildStair = (
+    stair: Stair,
+    plan: FloorPlan,
+    heights: PlanHeights,
+    cut: number | null,
+    mats: Materials,
+    group: THREE.Group,
+) => {
+    const treads = stairTreads(stair);
+    if (treads.length === 0) return;
+    const clip = (z: number) => (cut === null ? z : Math.min(z, cut));
+    const below = (z: number) => cut === null || z < cut;
+    const rise = heights.wall / treads.length;
+    const open = stair.open === true;
+    const wood = [mats.standard(STAIR_COLOR, { roughness: 0.6 }), mats.standard(shade(STAIR_COLOR, 0.85))];
+    const paint = mats.standard(STAIR_PAINT, { roughness: 0.7 });
+    const side = open ? wood[0]! : paint;
+
+    treads.forEach(({ outline, nosing }, i) => {
+        const top = (i + 1) * rise;
+        if (below(top - TREAD)) addMesh(group, prism(outline, top - TREAD, clip(top)), wood);
+        if (!open && below(i * rise))
+            addMesh(group, panel(nosing[0], nosing[1], RISER, i * rise, clip(top - TREAD)), paint);
+    });
+
+    // The straight run between the turns: where the stringers and the balustrade go.
+    const rad = (stair.angle * Math.PI) / 180;
+    const d = { x: Math.cos(rad), y: Math.sin(rad) };
+    const n = { x: -d.y, y: d.x };
+    const c = { x: stair.x, y: stair.y };
+    const at = (along: number, across: number) => add(add(c, scale(d, along)), scale(n, across));
+    const hw = stair.width / 2;
+    const hl = stair.length / 2;
+    const first = stair.bottomTurn !== 'none' ? WINDERS_PER_TURN : 0;
+    const last = treads.length - (stair.topTurn !== 'none' ? WINDERS_PER_TURN : 0);
+    const run = last - first;
+    const a0 = -hl + (stair.bottomTurn !== 'none' ? stair.width : 0);
+    const a1 = hl - (stair.topTurn !== 'none' ? stair.width : 0);
+    const going = run > 0 ? (a1 - a0) / run : 0;
+    /** Height of the tread nosings along the run: the line the stringers and the rail follow. */
+    const pitch = (along: number) => (first + 1) * rise + ((along - a0) / (going || 1)) * rise;
+
+    if (run > 0 && going > 0) {
+        const lastFront = a1 - going;
+        for (const s of [1, -1]) {
+            const across = s * (hw - STRINGER / 2);
+            // The stringer: from the first nosing to the last, deep enough to cover the risers.
+            let end = lastFront;
+            let zEnd = pitch(lastFront) + 3;
+            const zStart = pitch(a0) + 3;
+            if (cut !== null && zEnd > cut) {
+                if (zStart >= cut) continue;
+                end = a0 + ((cut - zStart) / (zEnd - zStart)) * (lastFront - a0);
+                zEnd = cut;
+            }
+            addMesh(group, slopedBoard(at(a0, across), zStart, at(end, across), zEnd, rise + 18, STRINGER), side);
+
+            // A wall along this side gets a handrail on it; a free side a balustrade on the stringer.
+            const walled = [0.2, 0.5, 0.8].some((f) => nearWall(plan, at(a0 + (a1 - a0) * f, s * (hw + 8)), 12));
+            const railAcross = walled ? s * (hw - 4) : across;
+            if (cut === null) {
+                addMesh(
+                    group,
+                    slopedBoard(
+                        at(a0, railAcross),
+                        pitch(a0) + RAIL_HEIGHT,
+                        at(lastFront, railAcross),
+                        pitch(lastFront) + RAIL_HEIGHT,
+                        5,
+                        walled ? 4 : 6,
+                    ),
+                    wood[0]!,
+                );
+            }
+            if (walled) continue;
+            for (let k = 0; k < run; k++) {
+                const along = a0 + going * (k + 0.5);
+                const foot = pitch(along) + 3;
+                if (!below(foot)) continue;
+                const p = at(along, across);
+                addMesh(
+                    group,
+                    prism(square(p, 2.4), foot, clip(pitch(along) + RAIL_HEIGHT)),
+                    open ? mats.fixed('dark') : paint,
+                );
+            }
+            // Newel posts where the balustrade starts and ends.
+            for (const [along, z] of [
+                [a0, pitch(a0)],
+                [lastFront, pitch(lastFront)],
+            ] as const) {
+                const p = at(along, across);
+                addMesh(
+                    group,
+                    prism(square(p, NEWEL), Math.max(0, z - rise - 18), clip(z + RAIL_HEIGHT + 6)),
+                    wood[0]!,
+                );
+            }
+        }
+    }
+
+    // A newel post at each turn, where the winders meet.
+    for (const [turn, along, top] of [
+        [stair.bottomTurn, a0, first * rise],
+        [stair.topTurn, a1, treads.length * rise],
+    ] as const) {
+        if (turn === 'none') continue;
+        const p = at(along, (turn === 'left' ? -1 : 1) * hw);
+        const centre = add(p, scale(n, ((turn === 'left' ? 1 : -1) * NEWEL) / 2));
+        addMesh(group, prism(square(centre, NEWEL), 0, clip(top + RAIL_HEIGHT)), wood[0]!);
+    }
+};
+
+const buildStairs = (
+    plan: FloorPlan,
+    heights: PlanHeights,
+    cut: number | null,
+    mats: Materials,
+    group: THREE.Group,
+) => {
+    for (const stair of plan.stairs) buildStair(stair, plan, heights, cut, mats, group);
 };
 
 // ---------- furniture ----------
@@ -707,7 +874,7 @@ export const buildPlanScene = (
         }
     }
     const centre = { x: (bounds.min.x + bounds.max.x) / 2, y: (bounds.min.y + bounds.max.y) / 2 };
-    buildStairs(plan, heights, mats, group);
+    buildStairs(plan, heights, options.cut, mats, group);
     if (options.outdoor) buildOutdoor(plan, bounds, FLOOR_MARGIN, mats, group);
     let disposed = false;
     buildFurniture(plan, options.entryOf ?? catalogItem, mats, group, (url, partsGroup, fit) => {

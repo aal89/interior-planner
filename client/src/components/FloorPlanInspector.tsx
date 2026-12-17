@@ -555,6 +555,15 @@ export const StairInspector = ({
                 suffix=""
                 onCommit={(steps) => onChange({ steps })}
             />
+            <Segmented
+                label={t.editor.stairKind}
+                options={[
+                    { value: 'closed', label: t.editor.stairClosed },
+                    { value: 'open', label: t.editor.stairOpen },
+                ]}
+                value={stair.open ? 'open' : 'closed'}
+                onChange={(next) => onChange({ open: next === 'open' ? true : undefined })}
+            />
             <TurnPicker
                 label={t.editor.bottomTurn}
                 value={stair.bottomTurn}

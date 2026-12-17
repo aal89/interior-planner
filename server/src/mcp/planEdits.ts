@@ -294,8 +294,19 @@ export const operationSchema = z.discriminatedUnion('op', [
             up_towards: z.enum(COMPASS).optional().describe('Which way you walk going up; default north'),
             bottom_turn: z.enum(['none', 'left', 'right']).optional(),
             top_turn: z.enum(['none', 'left', 'right']).optional(),
+            open: z
+                .boolean()
+                .optional()
+                .describe('An open stair: treads only, no risers between them. Default false: closed'),
         })
         .describe('A flight of stairs.'),
+    z
+        .object({
+            op: z.literal('update_stair'),
+            stair_id: z.string(),
+            open: z.boolean().describe('true: an open stair (treads only); false: closed (with risers)'),
+        })
+        .describe('Makes a stair open or closed.'),
     z
         .object({
             op: z.literal('set_heights'),
@@ -690,6 +701,16 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             }
             return { plan: { ...plan, notes: [...plan.notes, note] }, result: { note: note.id } };
         }
+        case 'update_stair': {
+            const found = plan.stairs.find((st) => st.id === op.stair_id);
+            if (!found) throw new EditError(`There is no stair ${op.stair_id}.`);
+            const { open: _old, ...rest } = found;
+            const next: Stair = op.open ? { ...rest, open: true } : rest;
+            return {
+                plan: { ...plan, stairs: plan.stairs.map((st) => (st.id === next.id ? next : st)) },
+                result: { stair: next.id },
+            };
+        }
         case 'update_note': {
             const found = plan.notes.find((n) => n.id === op.note_id);
             if (!found) throw new EditError(`There is no note ${op.note_id}.`);
@@ -718,6 +739,7 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 angle: STAIR_ANGLE[op.up_towards ?? 'north'],
                 ...shape,
                 steps: stepsFor(shape),
+                ...(op.open ? { open: true } : {}),
             };
             return { plan: { ...plan, stairs: [...plan.stairs, stair] }, result: { stair: stair.id } };
         }

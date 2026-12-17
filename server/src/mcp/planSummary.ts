@@ -128,6 +128,7 @@ export const describePlan = (plan: FloorPlan) => {
             length: s.length,
             up_towards: compassOf({ x: Math.cos((s.angle * Math.PI) / 180), y: Math.sin((s.angle * Math.PI) / 180) }),
             steps: s.steps,
+            open: s.open === true,
         })),
         notes: plan.notes.map((n) => ({
             id: n.id,

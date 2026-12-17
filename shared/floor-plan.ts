@@ -88,6 +88,8 @@ export type Stair = {
     steps: number;
     bottomTurn: StairTurn;
     topTurn: StairTurn;
+    /** An open stair: treads only, with nothing between them. Missing means closed (with risers). */
+    open?: boolean;
 };
 
 /**
@@ -935,11 +937,17 @@ export const stairGeometry = (s: Stair) => {
     return { treads, walk: path, arrowHead };
 };
 
+/** One tread of a stair: its outline on the floor, and its front edge (where the riser below it stands). */
+export type StairTread = { outline: Point[]; nosing: [Point, Point] };
+
 /**
  * The treads of a stair as floor outlines, from the bottom step to the top one: winders in the turn
  * squares, straight treads between. Each one stands a step higher than the one before.
  */
-export const stairSteps = (s: Stair): Point[][] => {
+export const stairSteps = (s: Stair): Point[][] => stairTreads(s).map((t) => t.outline);
+
+/** The treads of a stair (see stairSteps), each with its front edge. */
+export const stairTreads = (s: Stair): StairTread[] => {
     const { d, n, c } = stairFrame(s);
     const at = (along: number, across: number) => add(add(c, scale(d, along)), scale(n, across));
     const l = s.length / 2;
@@ -950,8 +958,11 @@ export const stairSteps = (s: Stair): Point[][] => {
     const straightSteps = Math.max(1, s.steps - WINDERS_PER_TURN * turnCount(s));
     const going = (a1 - a0) / straightSteps;
 
-    /** The winders of a quarter turn: wedges around the newel, from angle 0 to a quarter turn. */
-    const winders = (newel: Point, u: Point, v: Point): Point[][] => {
+    /**
+     * The winders of a quarter turn: wedges around the newel, from angle 0 to a quarter turn. Walked
+     * from angle 0 up (`reversed`: from the quarter turn down), so each one's front is its lower edge.
+     */
+    const winders = (newel: Point, u: Point, v: Point, reversed = false): StairTread[] => {
         const edge = (theta: number) =>
             add(
                 newel,
@@ -961,19 +972,19 @@ export const stairSteps = (s: Stair): Point[][] => {
                 ),
             );
         const corner = add(newel, scale(add(u, v), s.width));
-        const out: Point[][] = [];
+        const out: StairTread[] = [];
         for (let i = 0; i < WINDERS_PER_TURN; i++) {
             const from = ((i / WINDERS_PER_TURN) * Math.PI) / 2;
             const to = (((i + 1) / WINDERS_PER_TURN) * Math.PI) / 2;
             const wedge = [newel, edge(from)];
             if (from < Math.PI / 4 - 1e-9 && to > Math.PI / 4 + 1e-9) wedge.push(corner);
             wedge.push(edge(to));
-            out.push(wedge);
+            out.push({ outline: wedge, nosing: [newel, edge(reversed ? to : from)] });
         }
-        return out;
+        return reversed ? out.reverse() : out;
     };
 
-    const steps: Point[][] = [];
+    const steps: StairTread[] = [];
     // The walker enters the bottom square from its side and leaves the top one to its side: see stairGeometry.
     if (s.bottomTurn !== 'none') {
         const side = s.bottomTurn === 'left' ? -1 : 1;
@@ -983,12 +994,12 @@ export const stairSteps = (s: Stair): Point[][] => {
         for (let i = 0; i < straightSteps; i++) {
             const p = a0 + i * going;
             const q = p + going;
-            steps.push([at(p, w), at(q, w), at(q, -w), at(p, -w)]);
+            steps.push({ outline: [at(p, w), at(q, w), at(q, -w), at(p, -w)], nosing: [at(p, w), at(p, -w)] });
         }
     }
     if (s.topTurn !== 'none') {
         const side = s.topTurn === 'left' ? -1 : 1;
-        steps.push(...winders(at(a1, side * w), d, scale(n, -side)).reverse());
+        steps.push(...winders(at(a1, side * w), d, scale(n, -side), true));
     }
     return steps;
 };
@@ -1183,11 +1194,12 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                     (st.length as number) > 0 &&
                     (st.steps as number) >= 1,
             )
-            // Stairs saved before turns existed are straight.
-            .map((st) => ({
+            // Stairs saved before turns existed are straight, and those saved before there was a choice closed.
+            .map(({ open, ...st }) => ({
                 ...st,
                 bottomTurn: isTurn(st.bottomTurn) ? st.bottomTurn : 'none',
                 topTurn: isTurn(st.topTurn) ? st.topTurn : 'none',
+                ...(open === true ? { open: true } : {}),
             }));
         const furniture = (Array.isArray(data.furniture) ? data.furniture : [])
             .filter(

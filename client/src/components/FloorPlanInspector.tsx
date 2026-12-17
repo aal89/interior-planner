@@ -26,6 +26,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import {
     type FurnitureItem,
     MAX_WALL_THICKNESS,
+    DOOR_DESIGNS,
     DOOR_STYLES,
     type FurnitureSpec,
     type WallFinish,
@@ -396,6 +397,12 @@ export const OpeningInspector = ({
                         options={DOOR_STYLES.map((value) => ({ value, label: t.editor.doorStyles[value] }))}
                         value={style}
                         onChange={(next) => onChange({ style: next === 'swing' ? undefined : next })}
+                    />
+                    <Segmented
+                        label={t.editor.doorDesign}
+                        options={DOOR_DESIGNS.map((value) => ({ value, label: t.editor.doorDesigns[value] }))}
+                        value={opening.design ?? 'flush'}
+                        onChange={(next) => onChange({ design: next === 'flush' ? undefined : next })}
                     />
                     <ActionButton
                         icon={FlipHorizontalIcon}

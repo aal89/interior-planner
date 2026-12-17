@@ -11,6 +11,7 @@ import { shade } from '@/components/FloorPattern';
 import { SWATCH_TILE_CM } from '@/lib/studio';
 import {
     add,
+    type DoorDesign,
     type FloorPlan,
     type FurnitureItem,
     type Opening,
@@ -284,6 +285,191 @@ const buildWall = (
     }
 };
 
+/** Door frames: the lining across the wall in the hole, and the architrave around it on both faces. */
+const JAMB = 3;
+const ARCHITRAVE = 7;
+/** A leaf's thickness, and where its handle sits. */
+const LEAF = 4;
+const HANDLE_HEIGHT = 105;
+const HANDLE_INSET = 7;
+
+/**
+ * A door leaf in its own frame: across its width along x (0 at the hinge … `w`), up along y from the
+ * floor, its thickness along z centred on 0. Cut off at `h` (the low-walls view), dropping what is above.
+ */
+const doorLeaf = (w: number, h: number, full: number, design: DoorDesign, mats: Materials) => {
+    const leaf = new THREE.Group();
+    const wood = mats.standard(DOOR_COLOR, { roughness: 0.55 });
+    const moulding = mats.standard(shade(DOOR_COLOR, 0.93), { roughness: 0.5 });
+    const metal = mats.fixed('metal');
+    const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, m: THREE.Material) => {
+        const top = Math.min(y1, h);
+        if (top - y0 < 0.05 || x1 - x0 < 0.05) return;
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, top - y0, z1 - z0), m);
+        mesh.position.set((x0 + x1) / 2, (y0 + top) / 2, (z0 + z1) / 2);
+        mesh.castShadow = !m.transparent;
+        mesh.receiveShadow = true;
+        leaf.add(mesh);
+    };
+    const t = LEAF / 2;
+    /** A square outline of mouldings standing proud of both faces. */
+    const outline = (x0: number, x1: number, y0: number, y1: number, bar: number) => {
+        for (const sz of [1, -1]) {
+            const [z0, z1] = sz > 0 ? [t, t + 0.8] : [-t - 0.8, -t];
+            box(x0, x1, y0, y0 + bar, z0, z1, moulding);
+            box(x0, x1, y1 - bar, y1, z0, z1, moulding);
+            box(x0, x0 + bar, y0 + bar, y1 - bar, z0, z1, moulding);
+            box(x1 - bar, x1, y0 + bar, y1 - bar, z0, z1, moulding);
+        }
+    };
+
+    if (design === 'glazed') {
+        // A timber frame (wide bottom rail) around glass, with two glazing bars across it.
+        const stile = Math.min(11, w * 0.15);
+        const [low, high] = [Math.min(22, full * 0.12), full - 11];
+        box(0, stile, 0, full, -t, t, wood);
+        box(w - stile, w, 0, full, -t, t, wood);
+        box(stile, w - stile, 0, low, -t, t, wood);
+        box(stile, w - stile, high, full, -t, t, wood);
+        box(stile, w - stile, low, high, -0.4, 0.4, mats.fixed('glass'));
+        for (const f of [1 / 3, 2 / 3]) {
+            const y = low + (high - low) * f;
+            box(stile, w - stile, y - 1.5, y + 1.5, -t * 0.7, t * 0.7, wood);
+        }
+    } else {
+        box(0, w, 0, full, -t, t, wood);
+        if (design === 'panelled') {
+            // Three raised panels, the middle one where the handle is kept short.
+            const m = Math.min(12, w * 0.16);
+            const gaps = [
+                [m, HANDLE_HEIGHT - 12],
+                [HANDLE_HEIGHT + 12, full - m - (full - HANDLE_HEIGHT - 12 - m) / 2 - 4],
+                [full - m - (full - HANDLE_HEIGHT - 12 - m) / 2 + 4, full - m],
+            ];
+            for (const [y0, y1] of gaps) if (y1! - y0! > 15) outline(m, w - m, y0!, y1!, 2.2);
+        }
+    }
+
+    // Hinges on the hinge edge, and a lever handle on a round rose on both faces at the other.
+    for (const y of [22, full - 28]) box(-0.6, 0.4, y, y + 10, -t + 0.6, t - 0.6, mats.fixed('dark'));
+    const hx = w - HANDLE_INSET;
+    for (const sz of [1, -1]) {
+        if (HANDLE_HEIGHT + 3 > h) break;
+        const rose = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 1, 20), metal);
+        rose.rotation.x = Math.PI / 2;
+        rose.position.set(hx, HANDLE_HEIGHT, sz * (t + 0.5));
+        rose.castShadow = true;
+        leaf.add(rose);
+        box(
+            hx - 1,
+            hx + 1,
+            HANDLE_HEIGHT - 1,
+            HANDLE_HEIGHT + 1,
+            sz > 0 ? t + 1 : -t - 5,
+            sz > 0 ? t + 5 : -t - 1,
+            metal,
+        );
+        box(
+            hx - 13,
+            hx + 1,
+            HANDLE_HEIGHT - 0.9,
+            HANDLE_HEIGHT + 0.9,
+            sz > 0 ? t + 4 : -t - 5.6,
+            sz > 0 ? t + 5.6 : -t - 4,
+            metal,
+        );
+    }
+    return leaf;
+};
+
+/** Stands a leaf with its hinge edge at `origin`, running across the plan in direction `u` (a unit vector). */
+const placeLeaf = (group: THREE.Group, leaf: THREE.Group, origin: Point, u: Point) => {
+    leaf.position.set(origin.x, 0, origin.y);
+    // The leaf's x becomes (u.x, 0, u.y): plan y is three's z.
+    leaf.rotation.y = Math.atan2(-u.y, u.x);
+    group.add(leaf);
+};
+
+/**
+ * A door: a lining and architraves around the hole, and its leaf (or leaves) standing open the way
+ * the plan symbol shows: square to the wall when hinged or pivoting, slid aside along the wall face
+ * on a track when sliding.
+ */
+const buildDoor = (
+    o: Opening,
+    w: Wall,
+    span: { t0: number; t1: number },
+    top: number,
+    clip: (z: number) => number,
+    mats: Materials,
+    group: THREE.Group,
+) => {
+    const { t0, t1 } = span;
+    const { d, n, half, len } = wallFrame(w);
+    const side = o.flip ? -1 : 1;
+    const at = (t: number, off: number) => add(add(w.a, scale(d, t)), scale(n, side * off));
+    const frame = mats.standard(FRAME_COLOR, { roughness: 0.5 });
+
+    // The lining: both sides and the head of the hole, a little proud of both wall faces.
+    const across = 2 * half + 2;
+    addMesh(group, panel(at(t0 + JAMB / 2, -half - 1), at(t0 + JAMB / 2, half + 1), JAMB, 0, clip(top)), frame);
+    addMesh(group, panel(at(t1 - JAMB / 2, -half - 1), at(t1 - JAMB / 2, half + 1), JAMB, 0, clip(top)), frame);
+    if (clip(top) >= top) addMesh(group, panel(at(t0, 0), at(t1, 0), across, top - JAMB, top), frame);
+    // Architraves on both faces, kept on the wall.
+    const a0 = Math.max(0, t0 - ARCHITRAVE);
+    const a1 = Math.min(len, t1 + ARCHITRAVE);
+    for (const face of [1, -1]) {
+        const off = face * (half + 0.9);
+        addMesh(group, panel(at(a0, off), at(t0, off), 1.8, 0, clip(top + ARCHITRAVE)), frame);
+        addMesh(group, panel(at(t1, off), at(a1, off), 1.8, 0, clip(top + ARCHITRAVE)), frame);
+        if (clip(top + ARCHITRAVE) > top)
+            addMesh(group, panel(at(a0, off), at(a1, off), 1.8, top, clip(top + ARCHITRAVE)), frame);
+    }
+
+    const design = o.design ?? 'flush';
+    const leafTop = top - 0.5;
+    const leafCut = clip(leafTop);
+    const clear = t1 - t0 - JAMB * 2;
+    const into = scale(n, side);
+    const hingeT = o.hingeEnd ? t1 : t0;
+    const toward = o.hingeEnd ? -1 : 1;
+    /** A leaf standing open square to the wall, hinged just inside the lining at `hT`. */
+    const open = (hT: number, width: number, dir: number) =>
+        placeLeaf(group, doorLeaf(width, leafCut, leafTop, design, mats), at(hT + dir * (JAMB + LEAF / 2), half), into);
+
+    switch (o.style ?? 'swing') {
+        case 'swing':
+            open(hingeT, clear, toward);
+            break;
+        case 'double':
+            open(t0, clear / 2, 1);
+            open(t1, clear / 2, -1);
+            break;
+        case 'pivot': {
+            const pivotT = hingeT + toward * (t1 - t0) * PIVOT_INSET;
+            const width = t1 - t0 - JAMB * 2;
+            placeLeaf(group, doorLeaf(width, leafCut, leafTop, design, mats), at(pivotT, -width * PIVOT_INSET), into);
+            break;
+        }
+        case 'sliding': {
+            // Slid open along the wall face, the way its arrow points on the plan, under a track.
+            const shift = (o.hingeEnd ? 1 : -1) * (t1 - t0) * 0.85;
+            const off = half + 2 + LEAF / 2;
+            const from = t0 - 5 + shift;
+            const width = t1 - t0 + 10;
+            const slideTop = top + 4;
+            // The handle goes on the edge left in the opening, where you take hold of it to close it.
+            const [start, dir] = o.hingeEnd ? [from + width, scale(d, -1)] : [from, d];
+            placeLeaf(group, doorLeaf(width, clip(slideTop), slideTop, design, mats), at(start, off), dir);
+            const lo = Math.max(0, Math.min(t0, from) - 5);
+            const hi = Math.min(len, Math.max(t1, from + width) + 5);
+            if (clip(slideTop + 5) > slideTop)
+                addMesh(group, panel(at(lo, off), at(hi, off), 3, slideTop, slideTop + 5), mats.fixed('metal'));
+            break;
+        }
+    }
+};
+
 /** A wall built twice, full and low, to show low when it stands between the camera and the plan. */
 type CutawayWall = { full: THREE.Group; low: THREE.Group; mid: Point; n: Point; half: number };
 
@@ -311,44 +497,7 @@ const buildOpening = (
     if (cut !== null && bottom >= cut) return;
 
     if (o.kind === 'door') {
-        const leafTop = clip(top - 0.5);
-        const leafMaterial = mats.standard(DOOR_COLOR, { roughness: 0.6 });
-        const hingeT = o.hingeEnd ? t1 : t0;
-        const closedT = o.hingeEnd ? t0 : t1;
-        const toward = Math.sign(closedT - hingeT);
-        /** A leaf standing open square to the wall, hinged on the face at `hT`. */
-        const leaf = (hT: number, width: number, dir: number) =>
-            addMesh(group, panel(at(hT + dir * 2, half), at(hT + dir * 2, half + width), 4, 0, leafTop), leafMaterial);
-        switch (o.style ?? 'swing') {
-            case 'swing':
-                leaf(hingeT, t1 - t0, toward);
-                break;
-            case 'double':
-                leaf(t0, (t1 - t0) / 2, 1);
-                leaf(t1, (t1 - t0) / 2, -1);
-                break;
-            case 'pivot': {
-                const width = t1 - t0;
-                const pivotT = hingeT + toward * width * PIVOT_INSET;
-                addMesh(
-                    group,
-                    panel(at(pivotT, -width * PIVOT_INSET), at(pivotT, width * (1 - PIVOT_INSET)), 4, 0, leafTop),
-                    leafMaterial,
-                );
-                break;
-            }
-            case 'sliding': {
-                // Slid open along the wall face, the way its arrow points on the plan.
-                const shift = (o.hingeEnd ? 1 : -1) * (t1 - t0) * 0.85;
-                const off = half + 3;
-                addMesh(
-                    group,
-                    panel(at(t0 - 5 + shift, off), at(t1 + 5 + shift, off), 3, 0, clip(top + 4)),
-                    leafMaterial,
-                );
-                break;
-            }
-        }
+        buildDoor(o, w, span, top, clip, mats, group);
         return;
     }
 

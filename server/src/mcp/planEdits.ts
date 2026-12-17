@@ -8,6 +8,7 @@ import {
     DEFAULT_STAIR_WIDTH,
     DEFAULT_WALL_THICKNESS,
     DEFAULT_WINDOW_WIDTH,
+    DOOR_DESIGNS,
     DOOR_STYLES,
     dist,
     endpointsAt,
@@ -155,6 +156,10 @@ export const operationSchema = z.discriminatedUnion('op', [
                 .describe("Distance from the wall's first end to the opening's centre; default the middle"),
             width: z.number().min(MIN_OPENING_WIDTH).optional().describe('Default 85 for doors, 120 for windows'),
             style: z.enum(DOOR_STYLES).optional().describe('Doors: how they open'),
+            design: z
+                .enum(DOOR_DESIGNS)
+                .optional()
+                .describe('Doors: what the leaf looks like: flush (smooth, the default), panelled or glazed (glass)'),
             covering: z.enum(WINDOW_COVERINGS).optional().describe('Windows: curtain or blinds'),
             opens_to: side
                 .optional()
@@ -178,6 +183,7 @@ export const operationSchema = z.discriminatedUnion('op', [
             offset: cm.optional(),
             width: z.number().min(MIN_OPENING_WIDTH).optional(),
             style: z.enum(DOOR_STYLES).optional(),
+            design: z.enum(DOOR_DESIGNS).optional(),
             covering: z.enum(WINDOW_COVERINGS).optional(),
             opens_to: side.optional(),
             hinge: z.enum(['first', 'second']).optional(),
@@ -524,6 +530,7 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 hingeEnd: op.hinge === 'second',
             };
             if (op.kind === 'door' && op.style && op.style !== 'swing') opening.style = op.style;
+            if (op.kind === 'door' && op.design && op.design !== 'flush') opening.design = op.design;
             if (op.kind === 'window' && op.covering && op.covering !== 'none') opening.covering = op.covering;
             if (op.kind === 'window' && op.sill !== undefined) opening.sill = op.sill;
             if (op.head !== undefined) opening.head = op.head;
@@ -550,6 +557,10 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             if (op.style && next.kind === 'door') {
                 if (op.style === 'swing') delete next.style;
                 else next.style = op.style;
+            }
+            if (op.design && next.kind === 'door') {
+                if (op.design === 'flush') delete next.design;
+                else next.design = op.design;
             }
             if (op.covering && next.kind === 'window') {
                 if (op.covering === 'none') delete next.covering;

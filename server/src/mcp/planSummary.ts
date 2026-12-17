@@ -93,7 +93,9 @@ export const describePlan = (plan: FloorPlan) => {
                 ...(o.kind === 'window' ? { sill: r(bottom) } : {}),
                 head: r(top),
                 ...(o.sill !== undefined || o.head !== undefined ? { own_heights: true } : {}),
-                ...(o.kind === 'door' ? { style: o.style ?? 'swing', hinge: o.hingeEnd ? 'second' : 'first' } : {}),
+                ...(o.kind === 'door'
+                    ? { style: o.style ?? 'swing', design: o.design ?? 'flush', hinge: o.hingeEnd ? 'second' : 'first' }
+                    : {}),
                 ...(o.kind === 'window' ? { covering: o.covering ?? 'none' } : {}),
                 opens_to: o.flip ? 'right' : 'left',
             };

@@ -31,6 +31,10 @@ export type OpeningKind = 'door' | 'window';
 export const DOOR_STYLES = ['swing', 'double', 'sliding', 'pivot'] as const;
 export type DoorStyle = (typeof DOOR_STYLES)[number];
 
+/** What a door leaf looks like: one smooth slab, raised panels, or glass in a timber frame. */
+export const DOOR_DESIGNS = ['flush', 'panelled', 'glazed'] as const;
+export type DoorDesign = (typeof DOOR_DESIGNS)[number];
+
 /** What hangs in front of a window, on its `flip` side. */
 export const WINDOW_COVERINGS = ['none', 'curtain', 'blinds'] as const;
 export type WindowCovering = (typeof WINDOW_COVERINGS)[number];
@@ -52,6 +56,8 @@ export type Opening = {
     hingeEnd: boolean;
     /** Doors: how they open. Missing means `swing`, as in plans saved before there was a choice. */
     style?: DoorStyle;
+    /** Doors: what the leaf looks like (in 3D). Missing means `flush`. */
+    design?: DoorDesign;
     /** Windows: curtain or blinds. Missing means none. */
     covering?: WindowCovering;
     /** Windows: height of the sill above the floor in cm, instead of the plan's. */
@@ -1154,12 +1160,14 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             )
             .map((o) => {
                 // Keep a door style or window covering only when it is a known one and not the default.
-                const { style, covering, sill, head, ...rest } = o;
+                const { style, design, covering, sill, head, ...rest } = o;
                 const opening: Opening = { ...rest, flip: o.flip === true, hingeEnd: o.hingeEnd === true };
                 if (o.kind === 'window' && isHeight(sill)) opening.sill = sill;
                 if (isHeight(head)) opening.head = head;
                 if (o.kind === 'door' && style !== 'swing' && DOOR_STYLES.includes(style as DoorStyle))
                     opening.style = style as DoorStyle;
+                if (o.kind === 'door' && design !== 'flush' && DOOR_DESIGNS.includes(design as DoorDesign))
+                    opening.design = design as DoorDesign;
                 if (o.kind === 'window' && covering !== 'none' && WINDOW_COVERINGS.includes(covering as WindowCovering))
                     opening.covering = covering as WindowCovering;
                 return opening;

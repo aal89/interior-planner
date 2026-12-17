@@ -1230,11 +1230,11 @@ export function Admin() {
 
     return (
         <div className="space-y-8">
-            <FeedbackSection />
+            <SiteSettingsSection />
 
             <div className="border-t border-border" />
 
-            <SiteSettingsSection />
+            <FeedbackSection />
 
             <div className="border-t border-border" />
 

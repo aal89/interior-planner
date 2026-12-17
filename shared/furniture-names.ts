@@ -14,6 +14,7 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         tvCabinet: 'TV cabinet',
         bookcase: 'Bookcase',
         piano: 'Piano',
+        roomDivider: 'Room divider',
         diningSet4: 'Dining table, 4 chairs',
         diningSet6: 'Dining table, 6 chairs',
         ovalDiningSet8: 'Oval dining table, 8 chairs',
@@ -55,6 +56,8 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         runner: 'Runner',
         plant: 'Plant',
         floorLamp: 'Floor lamp',
+        basket: 'Basket',
+        laundryBasket: 'Laundry basket',
     },
     nl: {
         sofa2: 'Bank, 2-zits',
@@ -66,6 +69,7 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         tvCabinet: 'Tv-meubel',
         bookcase: 'Boekenkast',
         piano: 'Piano',
+        roomDivider: 'Roomdivider',
         diningSet4: 'Eettafel, 4 stoelen',
         diningSet6: 'Eettafel, 6 stoelen',
         ovalDiningSet8: 'Ovale eettafel, 8 stoelen',
@@ -107,5 +111,7 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         runner: 'Loper',
         plant: 'Plant',
         floorLamp: 'Vloerlamp',
+        basket: 'Mand',
+        laundryBasket: 'Wasmand',
     },
 };

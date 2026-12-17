@@ -691,6 +691,8 @@ export const en = {
             plant: 'Plant',
             lamp: 'Floor lamp',
             piano: 'Piano',
+            basket: 'Basket',
+            roomDivider: 'Room divider',
         },
     },
     oauth: {
@@ -1539,6 +1541,8 @@ export const nl: typeof en = {
             plant: 'Plant',
             lamp: 'Staande lamp',
             piano: 'Piano',
+            basket: 'Mand',
+            roomDivider: 'Roomdivider',
         },
     },
     oauth: {

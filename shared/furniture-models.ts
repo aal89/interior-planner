@@ -614,6 +614,51 @@ const piano = (w: number, d: number, h: number): ModelPart[] => [
     part('box', w / 2 - 4, d / 2 - 4, 0, 5, 5, 68, 'body'),
 ];
 
+/** A basket: a woven body with two darker bands, a rim with handles on the sides, and its dark opening. */
+const basket = (w: number, d: number, h: number): ModelPart[] => {
+    const rim = Math.min(3, h * 0.08);
+    const band = Math.min(2, h * 0.05);
+    return [
+        post(0, 0, 0, w * 0.94, d * 0.94, h - rim, 'body'),
+        ...[0.3, 0.62].map((f) => post(0, 0, (h - rim) * f, w * 0.96, d * 0.96, band, 'accent')),
+        post(0, 0, h - rim, w, d, rim, 'accent'),
+        post(0, 0, h - 0.4, w * 0.86, d * 0.86, 0.4, 'dark'),
+        part('box', -w / 2 + 1.5, 0, h - rim - 5, 3, Math.min(12, d * 0.3), 3, 'accent'),
+        part('box', w / 2 - 1.5, 0, h - rim - 5, 3, Math.min(12, d * 0.3), 3, 'accent'),
+    ];
+};
+
+/** A room divider: an upright frame of slats between two posts, standing on two feet across its depth. */
+const roomDivider = (w: number, d: number, h: number): ModelPart[] => {
+    const stile = 5;
+    const rail = 5;
+    const thick = Math.min(4, d);
+    const inner = w - stile * 2;
+    // About one slat every 8 cm, and never more than the part budget allows.
+    const slats = Math.max(2, Math.min(28, Math.floor(inner / 8)));
+    const gap = inner / slats;
+    return [
+        slab(-w / 2, -w / 2 + stile + 2, -d / 2, d / 2, 0, 3, 'dark'),
+        slab(w / 2 - stile - 2, w / 2, -d / 2, d / 2, 0, 3, 'dark'),
+        slab(-w / 2 + 1, -w / 2 + 1 + stile, -thick / 2, thick / 2, 3, h, 'body'),
+        slab(w / 2 - 1 - stile, w / 2 - 1, -thick / 2, thick / 2, 3, h, 'body'),
+        slab(-w / 2 + 1 + stile, w / 2 - 1 - stile, -thick / 2, thick / 2, 8, 8 + rail, 'body'),
+        slab(-w / 2 + 1 + stile, w / 2 - 1 - stile, -thick / 2, thick / 2, h - rail, h, 'body'),
+        ...Array.from({ length: slats }, (_, i) =>
+            part(
+                'box',
+                -inner / 2 + gap * (i + 0.5),
+                0,
+                8 + rail,
+                Math.min(3, gap * 0.5),
+                thick * 0.75,
+                h - 8 - rail * 2,
+                'body',
+            ),
+        ),
+    ];
+};
+
 /** The parts of a catalogue shape at a size: built to that size, so legs stay legs when it is resized. */
 export const shapeModel = (shape: FurnitureShape, w: number, d: number, h: number): ModelPart[] => {
     switch (shape) {
@@ -683,6 +728,10 @@ export const shapeModel = (shape: FurnitureShape, w: number, d: number, h: numbe
             return lamp(w, d, h);
         case 'piano':
             return piano(w, d, h);
+        case 'basket':
+            return basket(w, d, h);
+        case 'roomDivider':
+            return roomDivider(w, d, h);
     }
 };
 
@@ -729,6 +778,8 @@ export const SHAPE_BODY_COLOR: Record<FurnitureShape, string> = {
     plant: '#c9b39a',
     lamp: '#3b3b3b',
     piano: '#2a2522',
+    basket: '#c8a678',
+    roomDivider: TIMBER,
 };
 
 /**

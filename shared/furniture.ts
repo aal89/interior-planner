@@ -63,7 +63,9 @@ export type FurnitureShape =
     | 'island'
     | 'plant'
     | 'lamp'
-    | 'piano';
+    | 'piano'
+    | 'basket'
+    | 'roomDivider';
 
 export type CatalogItem = {
     type: string;
@@ -138,6 +140,8 @@ export const SHAPE_DESCRIPTIONS: Record<FurnitureShape, string> = {
     plant: 'a potted plant',
     lamp: 'a floor lamp',
     piano: 'a piano',
+    basket: 'a round woven or fabric basket: storage, laundry or a plant basket',
+    roomDivider: 'a freestanding room divider or screen: an upright panel of slats on two feet',
 };
 
 /** Every shape, in the order SHAPE_DESCRIPTIONS lists them. */
@@ -179,6 +183,8 @@ export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
     plant: 120,
     lamp: 160,
     piano: 130,
+    basket: 45,
+    roomDivider: 180,
 };
 
 /**
@@ -254,6 +260,9 @@ export const CATALOG: CatalogItem[] = [
 
     item('plant', 'decor', 'plant', 50, 50),
     item('floorLamp', 'decor', 'lamp', 40, 40),
+    item('basket', 'decor', 'basket', 40, 40),
+    item('laundryBasket', 'decor', 'basket', 50, 38),
+    item('roomDivider', 'living', 'roomDivider', 180, 40),
 ];
 
 const BY_TYPE = new Map(CATALOG.map((c) => [c.type, c]));

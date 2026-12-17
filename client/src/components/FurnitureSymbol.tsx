@@ -690,6 +690,48 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, de
                     <Circle r={m * 0.18} />
                 </>
             );
+        case 'basket': {
+            // Seen from above: the rim, the opening inside it, and the weave as rings and spokes.
+            const inner = 0.84;
+            return (
+                <>
+                    <ellipse rx={hw} ry={hd} className={body} />
+                    <ellipse rx={hw * inner} ry={hd * inner} className={line} />
+                    {detail && (
+                        <g className={faint}>
+                            <ellipse rx={hw * 0.55} ry={hd * 0.55} />
+                            <ellipse rx={hw * 0.28} ry={hd * 0.28} />
+                            {[0, 45, 90, 135].map((a) => {
+                                const r = (a * Math.PI) / 180;
+                                const x = Math.cos(r) * hw * inner;
+                                const y = Math.sin(r) * hd * inner;
+                                return <Line key={a} x1={-x} y1={-y} x2={x} y2={y} />;
+                            })}
+                        </g>
+                    )}
+                    <Rect x={-hw - 1} y={-Math.min(6, hd * 0.3)} w={4} h={Math.min(12, d * 0.3)} r={1.5} />
+                    <Rect x={hw - 3} y={-Math.min(6, hd * 0.3)} w={4} h={Math.min(12, d * 0.3)} r={1.5} />
+                </>
+            );
+        }
+        case 'roomDivider': {
+            // Two feet across its depth, and the thin screen of slats between them.
+            const foot = 7;
+            const band = Math.min(6, d);
+            const slats = Math.max(2, Math.min(28, Math.floor((w - 12) / 8)));
+            const gap = (w - 12) / slats;
+            return (
+                <>
+                    <Rect x={-hw} y={-hd} w={foot} h={d} r={2} />
+                    <Rect x={hw - foot} y={-hd} w={foot} h={d} r={2} />
+                    <Rect x={-hw + 1} y={-band / 2} w={w - 2} h={band} r={1} />
+                    {Array.from({ length: slats - 1 }, (_, i) => {
+                        const x = -hw + 6 + gap * (i + 1);
+                        return <Line key={i} x1={x} y1={-band / 2} x2={x} y2={band / 2} />;
+                    })}
+                </>
+            );
+        }
         case 'lamp':
             return (
                 <>

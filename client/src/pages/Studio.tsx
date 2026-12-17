@@ -153,6 +153,8 @@ const SHAPES: FurnitureShape[] = [
     'plant',
     'lamp',
     'piano',
+    'basket',
+    'roomDivider',
 ];
 
 /**

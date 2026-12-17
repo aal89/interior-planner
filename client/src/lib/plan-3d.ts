@@ -46,6 +46,8 @@ import {
 } from '@shared/furniture-models';
 import { isSeamlessSwatch } from '@shared/materials';
 import { drawArtwork } from '@/lib/artwork';
+import { ACCENT, BODY, BODY_ROUGHNESS, buildFurnitureModel, GLASS, LIGHT } from '@/lib/furniture-3d';
+import { Kit, type KitMaterial } from '@/lib/mesh-kit';
 import { buildOutdoor } from '@/lib/outdoor-3d';
 
 export type BuildOptions = {
@@ -878,6 +880,23 @@ const artworkMesh = (item: FurnitureItem, height: number, mats: Materials) => {
     return mesh;
 };
 
+/** The materials of a detailed piece: its body and accent in the item's colour, the rest as named. */
+const detailedMaterial = (item: FurnitureItem, entry: CatalogItem, mats: Materials) => {
+    const color = item.color ?? entry.color ?? SHAPE_BODY_COLOR[entry.shape];
+    const roughness = BODY_ROUGHNESS[entry.shape] ?? 0.8;
+    return (m: KitMaterial): THREE.Material => {
+        if (m.key === BODY.key) return mats.standard(color, { roughness });
+        if (m.key === ACCENT.key) return mats.standard(shade(color, 0.7), { roughness: Math.min(1, roughness + 0.05) });
+        if (m.key === GLASS.key) return mats.fixed('glass');
+        if (m.key === LIGHT.key) return mats.fixed('light');
+        return mats.standard(m.color ?? '#999999', {
+            roughness: m.roughness ?? 0.6,
+            metalness: m.metalness ?? 0,
+            ...(m.doubleSide ? { side: THREE.DoubleSide } : {}),
+        });
+    };
+};
+
 const buildFurniture = (
     plan: FloorPlan,
     entryOf: (type: string) => CatalogItem,
@@ -885,20 +904,43 @@ const buildFurniture = (
     group: THREE.Group,
     swapIn: (url: string, partsGroup: THREE.Group, fit: (t: HqTemplate) => THREE.Group) => void,
 ) => {
+    // Pieces of one kind and size share their detailed geometry (the six chairs of a dining set).
+    const built = new Map<string, THREE.Mesh[] | null>();
     for (const item of plan.furniture) {
         const entry = entryOf(item.type);
         // As furnitureHeight, but with the entry given (a preview's piece is not in the catalogue).
         const height = item.height ?? entry.height ?? entry.model?.height ?? SHAPE_HEIGHT[entry.shape];
-        // A Studio piece's own model stretched to the item's size, else its shape's model built at that size.
-        const parts = entry.model
-            ? scaleModel(entry.model, item.width, item.depth, height)
-            : shapeModel(entry.shape, item.width, item.depth, height);
         const itemGroup = new THREE.Group();
         itemGroup.position.set(item.x, 0, item.y);
         // The plan turns items clockwise on screen; seen from above that is negative about y.
         itemGroup.rotation.y = -(item.angle * Math.PI) / 180;
         const partsGroup = new THREE.Group();
-        for (const p of parts) partsGroup.add(partMesh(p, partMaterial(item, entry, p.material, mats)));
+        // A Studio piece with a model or a finish of its own keeps its parts (a finish needs their
+        // texture mapping); everything else is built in detail at its size, if its shape can be.
+        const key = `${entry.shape}:${item.type}:${item.width}:${item.depth}:${height}`;
+        let detailed = entry.model || entry.swatch ? null : built.get(key);
+        if (detailed === undefined) {
+            const kit = new Kit();
+            detailed = buildFurnitureModel(kit, entry.shape, item.type, item.width, item.depth, height)
+                ? kit.meshes(() => mats.fixed('dark'))
+                : null;
+            built.set(key, detailed);
+        }
+        if (detailed) {
+            const paint = detailedMaterial(item, entry, mats);
+            for (const template of detailed) {
+                const m = new THREE.Mesh(template.geometry, paint(template.userData.kitMaterial as KitMaterial));
+                m.castShadow = true;
+                m.receiveShadow = true;
+                partsGroup.add(m);
+            }
+        } else {
+            // A Studio piece's own model stretched to the item's size, else its shape's model built at that size.
+            const parts = entry.model
+                ? scaleModel(entry.model, item.width, item.depth, height)
+                : shapeModel(entry.shape, item.width, item.depth, height);
+            for (const p of parts) partsGroup.add(partMesh(p, partMaterial(item, entry, p.material, mats)));
+        }
         itemGroup.add(partsGroup);
         if (hangsOnWall(entry.shape)) itemGroup.add(artworkMesh(item, height, mats));
         // Rugs lie on the floor: lift them a hair so they do not flicker with it.

@@ -216,8 +216,8 @@ export const CATALOG: CatalogItem[] = [
     item('sofa3', 'living', 'sofa', 220, 95, true),
     item('cornerSofa', 'living', 'cornerSofa', 270, 200, true),
     item('armchair', 'living', 'armchair', 85, 85),
-    item('coffeeTable', 'living', 'table', 110, 60),
-    item('sideTable', 'living', 'roundTable', 50, 50),
+    { ...item('coffeeTable', 'living', 'table', 110, 60), height: 42 },
+    { ...item('sideTable', 'living', 'roundTable', 50, 50), height: 55 },
     item('tvCabinet', 'living', 'tvCabinet', 180, 45, true),
     item('bookcase', 'living', 'shelf', 100, 35, true),
     item('piano', 'living', 'piano', 150, 60, true),
@@ -229,9 +229,9 @@ export const CATALOG: CatalogItem[] = [
     item('roundDiningTable', 'dining', 'roundTable', 110, 110),
     item('ovalDiningTable', 'dining', 'ovalTable', 240, 100),
     item('chair', 'dining', 'chair', 45, 52),
-    item('stool', 'dining', 'stool', 35, 35),
-    item('barStool', 'dining', 'stool', 40, 40),
-    item('sideboard', 'dining', 'cabinet', 180, 45, true),
+    { ...item('stool', 'dining', 'stool', 35, 35), height: 46 },
+    { ...item('barStool', 'dining', 'stool', 40, 40), height: 75 },
+    { ...item('sideboard', 'dining', 'cabinet', 180, 45, true), height: 80 },
 
     item('baseCabinet', 'kitchen', 'cabinet', 60, 60, true),
     item('wideCabinet', 'kitchen', 'cabinet', 90, 60, true),
@@ -246,8 +246,8 @@ export const CATALOG: CatalogItem[] = [
     item('kingBed', 'bedroom', 'bed', 180, 210, true),
     item('singleBed', 'bedroom', 'bed', 90, 210, true),
     item('wardrobe', 'bedroom', 'wardrobe', 150, 60, true),
-    item('nightstand', 'bedroom', 'cabinet', 45, 40, true),
-    item('dresser', 'bedroom', 'cabinet', 120, 50, true),
+    { ...item('nightstand', 'bedroom', 'cabinet', 45, 40, true), height: 55 },
+    { ...item('dresser', 'bedroom', 'cabinet', 120, 50, true), height: 85 },
 
     item('toilet', 'bathroom', 'toilet', 40, 65, true),
     item('washbasin', 'bathroom', 'basin', 60, 45, true),
@@ -258,7 +258,7 @@ export const CATALOG: CatalogItem[] = [
 
     item('desk', 'office', 'desk', 140, 70, true),
     item('officeChair', 'office', 'officeChair', 60, 60),
-    item('filingCabinet', 'office', 'cabinet', 45, 60, true),
+    { ...item('filingCabinet', 'office', 'cabinet', 45, 60, true), height: 72 },
 
     item('rug', 'rugs', 'rug', 200, 140, false, true),
     item('largeRug', 'rugs', 'rug', 300, 200, false, true),

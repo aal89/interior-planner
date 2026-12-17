@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { add, type FloorPlan, openingSpan, type Point, scale, type Wall, wallFrame } from '@shared/floor-plan';
 import { roomAt } from '@shared/rooms';
 
+import { Kit, type KitMaterial, mat, seeded as seededKit, type V3 } from '@/lib/mesh-kit';
+
 /** How the outdoor build gets its materials and textures, so they are shared and thrown away with the scene. */
 export type OutdoorMaterials = {
     standard: (color: string, extra?: THREE.MeshStandardMaterialParameters) => THREE.Material;
@@ -16,6 +18,186 @@ export type OutdoorMaterials = {
 
 /** How far the lawn reaches past the plan, in cm, before it has faded out. */
 const LAWN_REACH = 2500;
+
+// ---------- trees and bushes ----------
+// Stylised like the rest of the 3D view: a tapering trunk with branches under lumpy clumps of
+// foliage. Built in cm in piece space (mesh-kit), standing on their spot.
+
+const GREENS = ['#4f7a3a', '#5b8742', '#46703a', '#628f48', '#3f6a34'];
+const foliage = (seed: number) => [0, 1, 2].map((i) => mat(`foliage${(seed + i) % 5}`, GREENS[(seed + i) % 5], 0.85));
+const BARK = mat('bark', '#6b5440', 0.95);
+const BIRCH_BARK = mat('birchbark', '#e9e4da', 0.85);
+const BIRCH_MARK = mat('birchmark', '#3a3632', 0.9);
+const BLOSSOM = ['#f2d7e0', '#f5f1e6', '#d9c4e8'].map((c, i) => mat(`blossom${i}`, c, 0.8));
+
+/** A branch from `start`, forking into two thinner ones `depth` more times; its tips go in `tips`. */
+const branch = (
+    k: Kit,
+    rnd: () => number,
+    start: V3,
+    dir: V3,
+    length: number,
+    r: number,
+    depth: number,
+    tips: V3[],
+) => {
+    const end: V3 = [start[0] + dir[0] * length, start[1] + dir[1] * length, start[2] + dir[2] * length];
+    k.rod(BARK, start, end, r, { rEnd: r * 0.7, segs: 8 });
+    if (depth === 0) {
+        tips.push(end);
+        return;
+    }
+    for (const side of [-0.5, 0.5]) {
+        const a = Math.atan2(dir[1], dir[0]) + side * (0.8 + rnd() * 0.6);
+        const up = Math.min(0.95, dir[2] + (rnd() * 0.35 - 0.1));
+        const flat = Math.sqrt(Math.max(0.05, 1 - up * up));
+        branch(
+            k,
+            rnd,
+            end,
+            [Math.cos(a) * flat, Math.sin(a) * flat, up],
+            length * (0.6 + rnd() * 0.15),
+            r * 0.7,
+            depth - 1,
+            tips,
+        );
+    }
+};
+
+/** A broad tree: a trunk forking into branches under a big rounded crown. */
+const roundTree = (k: Kit, seed: number) => {
+    const rnd = seededKit(seed);
+    const leaves = foliage(seed);
+    const trunk = 170 + rnd() * 40;
+    const lean: V3 = [rnd() * 12 - 6, rnd() * 12 - 6, 0];
+    k.path(
+        BARK,
+        [
+            [0, 0, 0],
+            [lean[0] * 0.5, lean[1] * 0.5, trunk * 0.5],
+            [lean[0], lean[1], trunk],
+        ],
+        12,
+        12,
+    );
+    k.cyl(BARK, 0, 0, 0, 25, 18, { rTop: 12, segs: 12 });
+    const tips: V3[] = [];
+    for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + rnd() * 0.8 - 0.4;
+        branch(k, rnd, [lean[0], lean[1], trunk - 5], [Math.cos(a) * 0.7, Math.sin(a) * 0.7, 0.7], 70, 7, 1, tips);
+    }
+    k.blob(leaves[0]!, [lean[0], lean[1], trunk + 90], 140, 140, 110, { seed, rough: 0.22, detail: 4 });
+    tips.forEach((t, i) => {
+        const r = 60 + rnd() * 30;
+        k.blob(leaves[(i + 1) % 3]!, [t[0] * 1.1, t[1] * 1.1, t[2] + 25], r, r, r * 0.85, {
+            seed: seed + i + 1,
+            rough: 0.3,
+        });
+    });
+};
+
+/** A tall narrow tree, like a hornbeam: a straight trunk, stacked oval clumps. */
+const tallTree = (k: Kit, seed: number) => {
+    const rnd = seededKit(seed);
+    const leaves = foliage(seed);
+    const h = 520 + rnd() * 80;
+    k.cyl(BARK, 0, 0, 0, h * 0.45, 11, { rTop: 7, segs: 12 });
+    k.blob(leaves[0]!, [0, 0, h * 0.62], 85, 85, h * 0.3, { seed, rough: 0.2, detail: 4 });
+    for (let i = 0; i < 6; i++) {
+        const a = (i * 2 * Math.PI) / 6 + rnd();
+        const r = 45 + rnd() * 20;
+        k.blob(leaves[(i + 1) % 3]!, [Math.cos(a) * 50, Math.sin(a) * 50, h * (0.42 + 0.5 * rnd())], r, r, r * 1.2, {
+            seed: seed + i + 3,
+            rough: 0.3,
+        });
+    }
+};
+
+/** A light birch with three pale stems and an airy crown of small clumps. */
+const birch = (k: Kit, seed: number) => {
+    const rnd = seededKit(seed);
+    const leaves = foliage(seed + 1);
+    const tips: V3[] = [];
+    for (let s = 0; s < 3; s++) {
+        const a = (s * 2 * Math.PI) / 3 + rnd() * 0.5;
+        const lean = 0.12 + rnd() * 0.1;
+        const foot: V3 = [Math.cos(a) * 6, Math.sin(a) * 6, 0];
+        const top: V3 = [Math.cos(a) * 480 * lean, Math.sin(a) * 480 * lean, 430 + rnd() * 80];
+        k.rod(BIRCH_BARK, foot, top, 7, { rEnd: 3.5, segs: 10 });
+        // The dark marks along the stem.
+        for (let m = 0; m < 7; m++) {
+            const t = 0.1 + m * 0.11;
+            const r = 7 - 3.5 * t + 0.3;
+            k.sphere(
+                BIRCH_MARK,
+                [foot[0] + (top[0] - foot[0]) * t, foot[1] + (top[1] - foot[1]) * t, top[2] * t],
+                r,
+                r,
+                1.5,
+                10,
+                4,
+            );
+        }
+        tips.push(top);
+    }
+    for (let i = 0; i < 14; i++) {
+        const base = tips[i % 3]!;
+        const r = 40 + rnd() * 25;
+        const c: V3 = [base[0] + rnd() * 140 - 70, base[1] + rnd() * 140 - 70, base[2] - (rnd() * 180 - 20)];
+        k.blob(leaves[i % 3]!, c, r, r, r * 0.8, { seed: seed + i, rough: 0.35, detail: 2 });
+    }
+};
+
+/** A clipped ball (like box), a loose spreading mound, or a shrub dotted with blossom. */
+const bush = (k: Kit, seed: number, kind: 'round' | 'mound' | 'flowering') => {
+    const rnd = seededKit(seed);
+    const leaves = foliage(seed);
+    if (kind === 'round') {
+        k.blob(leaves[0]!, [0, 0, 42], 55, 55, 48, { seed, rough: 0.08, detail: 4 });
+        return;
+    }
+    if (kind === 'mound') {
+        for (let i = 0; i < 6; i++) {
+            const a = (i * 2 * Math.PI) / 6 + rnd();
+            const r = 30 + rnd() * 15;
+            k.blob(leaves[i % 3]!, [Math.cos(a) * 32, Math.sin(a) * 26, r * 0.65], r, r, r * 0.85, {
+                seed: seed + i,
+                rough: 0.3,
+            });
+        }
+        k.blob(leaves[0]!, [0, 0, 40], 42, 42, 38, { seed: seed + 9, rough: 0.3 });
+        return;
+    }
+    const blossom: KitMaterial = BLOSSOM[seed % BLOSSOM.length]!;
+    const clumps: [V3, number][] = [];
+    for (let i = 0; i < 4; i++) {
+        const a = (i * 2 * Math.PI) / 4 + rnd();
+        const r = 32 + rnd() * 10;
+        const c: V3 = [Math.cos(a) * 24, Math.sin(a) * 24, r * 0.8];
+        clumps.push([c, r]);
+        k.blob(leaves[i % 3]!, c, r, r, r * 0.9, { seed: seed + i, rough: 0.28 });
+    }
+    for (let i = 0; i < 70; i++) {
+        const [c, r] = clumps[i % clumps.length]!;
+        const u = rnd() * Math.PI * 2;
+        const v = rnd() * 1.2 - 0.2;
+        const out = Math.sqrt(1 - v * v) * r * 1.02;
+        k.sphere(blossom, [c[0] + Math.cos(u) * out, c[1] + Math.sin(u) * out, c[2] + v * r * 0.92], 3, 3, 3, 8, 5);
+    }
+};
+
+type GardenPlant = { width: number; draw: (k: Kit, seed: number) => void };
+const TREES: GardenPlant[] = [
+    { width: 300, draw: roundTree },
+    { width: 300, draw: roundTree },
+    { width: 230, draw: tallTree },
+    { width: 300, draw: birch },
+];
+const BUSHES: GardenPlant[] = [
+    { width: 115, draw: (k, s) => bush(k, s, 'round') },
+    { width: 150, draw: (k, s) => bush(k, s, 'mound') },
+    { width: 125, draw: (k, s) => bush(k, s, 'flowering') },
+];
 /** One tile of the grass texture, in cm. */
 const GRASS_TILE = 250;
 /** Paths: how far they run out from the wall, how wide they are at least, and their stone. */
@@ -233,8 +415,6 @@ export const buildOutdoor = (
 
     // Trees and shrubs on a loose ring around the terrace, clear of the paths.
     const rnd = seeded(Math.round(halfW * 31 + halfD * 17 + plan.walls.length));
-    const trunk = mats.standard('#6b5440', { roughness: 0.95 });
-    const leaves = ['#4f7a3a', '#5b8742', '#46703a', '#628f48'].map((c) => mats.standard(c, { roughness: 0.9 }));
     const placed: { p: Point; r: number }[] = [];
     const spot = (r: number, near: number, far: number): Point | null => {
         for (let attempt = 0; attempt < 30; attempt++) {
@@ -252,34 +432,35 @@ export const buildOutdoor = (
         }
         return null;
     };
-    const ball = (x: number, y: number, z: number, w: number, h: number, material: THREE.Material) => {
-        const m = mesh(new THREE.SphereGeometry(0.5, 18, 12), material);
-        m.scale.set(w, h, w);
-        m.position.set(x, z + h / 2, y);
-        group.add(m);
+    // Built in the garden's own frame and stood on its spot: four kinds of tree, three of bush.
+    const plantAt = (p: Point, size: number, draw: (k: Kit) => void) => {
+        const kit = new Kit();
+        draw(kit);
+        const spot = new THREE.Group();
+        for (const m of kit.meshes((km) => mats.standard(km.color ?? '#55803d', { roughness: km.roughness ?? 0.85 })))
+            spot.add(m);
+        spot.position.set(p.x, 0, p.y);
+        spot.rotation.y = rnd() * Math.PI * 2;
+        spot.scale.setScalar(size);
+        group.add(spot);
     };
 
     const trees = 7;
     for (let i = 0; i < trees; i++) {
-        const crown = 170 + rnd() * 120;
-        const p = spot(crown / 2, 500, 1400);
+        const kind = TREES[Math.floor(rnd() * TREES.length)]!;
+        const size = 0.8 + rnd() * 0.35;
+        const p = spot((kind.width * size) / 2, 500, 1400);
         if (!p) continue;
-        const height = 150 + rnd() * 90;
-        const t = mesh(new THREE.CylinderGeometry(9, 13, height, 10), trunk);
-        t.position.set(p.x, height / 2, p.y);
-        group.add(t);
-        const leaf = leaves[i % leaves.length]!;
-        ball(p.x, p.y, height - crown * 0.25, crown, crown * 0.95, leaf);
-        ball(p.x + crown * 0.18, p.y - crown * 0.12, height + crown * 0.25, crown * 0.7, crown * 0.7, leaf);
-        ball(p.x - crown * 0.2, p.y + crown * 0.1, height + crown * 0.1, crown * 0.65, crown * 0.6, leaf);
+        const seed = Math.floor(rnd() * 1000);
+        plantAt(p, size, (k) => kind.draw(k, seed));
     }
     const shrubs = 14;
     for (let i = 0; i < shrubs; i++) {
-        const size = 60 + rnd() * 60;
-        const p = spot(size / 2, 40, 600);
+        const kind = BUSHES[Math.floor(rnd() * BUSHES.length)]!;
+        const size = 0.7 + rnd() * 0.5;
+        const p = spot((kind.width * size) / 2, 40, 600);
         if (!p) continue;
-        const leaf = leaves[(i + 1) % leaves.length]!;
-        ball(p.x, p.y, -size * 0.12, size, size * 0.8, leaf);
-        if (rnd() > 0.5) ball(p.x + size * 0.4, p.y + size * 0.1, -size * 0.1, size * 0.7, size * 0.6, leaf);
+        const seed = Math.floor(rnd() * 1000);
+        plantAt(p, size, (k) => kind.draw(k, seed));
     }
 };

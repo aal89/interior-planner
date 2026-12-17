@@ -401,14 +401,6 @@ const doorLeaf = (w: number, h: number, full: number, design: DoorDesign, mats: 
     return leaf;
 };
 
-/** Stands a leaf with its hinge edge at `origin`, running across the plan in direction `u` (a unit vector). */
-const placeLeaf = (group: THREE.Group, leaf: THREE.Group, origin: Point, u: Point) => {
-    leaf.position.set(origin.x, 0, origin.y);
-    // The leaf's x becomes (u.x, 0, u.y): plan y is three's z.
-    leaf.rotation.y = Math.atan2(-u.y, u.x);
-    group.add(leaf);
-};
-
 /**
  * A door: a lining and architraves around the hole, and its leaf (or leaves) standing open the way
  * the plan symbol shows: square to the wall when hinged or pivoting, slid aside along the wall face
@@ -454,7 +446,12 @@ const buildDoor = (
     const toward = o.hingeEnd ? -1 : 1;
     /** A leaf standing open square to the wall, hinged just inside the lining at `hT`. */
     const open = (hT: number, width: number, dir: number) =>
-        placeLeaf(group, doorLeaf(width, leafCut, leafTop, design, mats), at(hT + dir * (JAMB + LEAF / 2), half), into);
+        placeAlong(
+            group,
+            doorLeaf(width, leafCut, leafTop, design, mats),
+            at(hT + dir * (JAMB + LEAF / 2), half),
+            into,
+        );
 
     switch (o.style ?? 'swing') {
         case 'swing':
@@ -467,7 +464,7 @@ const buildDoor = (
         case 'pivot': {
             const pivotT = hingeT + toward * (t1 - t0) * PIVOT_INSET;
             const width = t1 - t0 - JAMB * 2;
-            placeLeaf(group, doorLeaf(width, leafCut, leafTop, design, mats), at(pivotT, -width * PIVOT_INSET), into);
+            placeAlong(group, doorLeaf(width, leafCut, leafTop, design, mats), at(pivotT, -width * PIVOT_INSET), into);
             break;
         }
         case 'sliding': {
@@ -479,7 +476,7 @@ const buildDoor = (
             const slideTop = top + 4;
             // The handle goes on the edge left in the opening, where you take hold of it to close it.
             const [start, dir] = o.hingeEnd ? [from + width, scale(d, -1)] : [from, d];
-            placeLeaf(group, doorLeaf(width, clip(slideTop), slideTop, design, mats), at(start, off), dir);
+            placeAlong(group, doorLeaf(width, clip(slideTop), slideTop, design, mats), at(start, off), dir);
             const lo = Math.max(0, Math.min(t0, from) - 5);
             const hi = Math.min(len, Math.max(t1, from + width) + 5);
             if (clip(slideTop + 5) > slideTop)
@@ -495,6 +492,10 @@ type CutawayWall = { full: THREE.Group; low: THREE.Group; mid: Point; n: Point; 
 /** Curtains stack this far past each side of a window and hang this far out from the wall face. */
 const CURTAIN_STACK = 15;
 const CURTAIN_GAP = 9;
+/** Curtains fold every this many cm, this far to either side; blinds are painted this colour. */
+const CURTAIN_FOLD = 9;
+const CURTAIN_FOLD_DEPTH = 3;
+const BLIND_COLOR = '#f4f2ee';
 const PIVOT_INSET = 0.18;
 
 const buildOpening = (
@@ -536,20 +537,84 @@ const buildOpening = (
     }
 
     if (o.covering === 'curtain') {
-        // Two drawn-back curtains from a little above the window to just off the floor.
-        const curtain = mats.standard(CURTAIN_COLOR, { roughness: 1 });
-        const hang = clip(Math.min(top + 15, wallHeight(w, heights)));
+        // Two drawn-back curtains in soft folds, from a rod a little above the window to just off the floor.
+        const fabric = mats.get(
+            'curtain',
+            () => new THREE.MeshStandardMaterial({ color: CURTAIN_COLOR, roughness: 1, side: THREE.DoubleSide }),
+        );
+        const rodHeight = Math.min(top + 15, wallHeight(w, heights) - 4);
         const off = half + CURTAIN_GAP;
         const from = Math.max(0, t0 - CURTAIN_STACK);
         const to = Math.min(len, t1 + CURTAIN_STACK);
-        addMesh(group, panel(at(from, off), at(t0 + CURTAIN_STACK, off), 8, 2, hang), curtain);
-        addMesh(group, panel(at(t1 - CURTAIN_STACK, off), at(to, off), 8, 2, hang), curtain);
+        const hem = 2;
+        const drop = clip(rodHeight - 3) - hem;
+        if (drop > 1) {
+            for (const [a, b] of [
+                [from, t0 + CURTAIN_STACK],
+                [t1 - CURTAIN_STACK, to],
+            ] as const) {
+                const sheet = curtainSheet(b - a, drop, fabric);
+                sheet.position.y = hem;
+                placeAlong(group, sheet, at(a, off), d);
+            }
+        }
+        // The rod, with a round finial at each end.
+        if (cut === null || rodHeight < cut) {
+            const metal = mats.fixed('metal');
+            const rod = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, to - from + 10, 12), metal);
+            rod.rotation.z = Math.PI / 2;
+            rod.position.set((to - from) / 2, rodHeight, 0);
+            const rodGroup = new THREE.Group();
+            rodGroup.add(rod);
+            for (const x of [-5, to - from + 5]) {
+                const finial = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 8), metal);
+                finial.position.set(x, rodHeight, 0);
+                rodGroup.add(finial);
+            }
+            placeAlong(group, rodGroup, at(from, off), d);
+        }
     } else if (o.covering === 'blinds') {
-        // Blinds pulled a quarter of the way down.
-        const blind = mats.standard(CURTAIN_COLOR, { roughness: 0.9 });
+        // A venetian blind let down a quarter of the window: a head rail, slats and a bottom rail.
+        const paint = mats.standard(BLIND_COLOR, { roughness: 0.6 });
+        const off = half + 4;
         const drop = (top - bottom) * 0.25;
-        addMesh(group, panel(at(t0, half + 4), at(t1, half + 4), 3, clip(top - drop), clip(top + 3)), blind);
+        const rail = (z0: number, z1: number, depth: number) => {
+            if (cut !== null && z0 >= cut) return;
+            addMesh(group, panel(at(t0, off), at(t1, off), depth, z0, clip(z1)), paint);
+        };
+        rail(top, top + 5, 6);
+        for (let z = top - 3; z > top - drop; z -= 3) rail(z - 0.3, z, 5);
+        rail(top - drop - 1.5, top - drop, 5.5);
     }
+};
+
+/**
+ * A curtain in wave folds, `width` cm along its rod and `drop` cm tall: a sheet in its own frame, x
+ * along the rod from 0, y up from its hem, folding to and fro along z.
+ */
+const curtainSheet = (width: number, drop: number, material: THREE.Material) => {
+    const folds = Math.max(2, Math.round(width / CURTAIN_FOLD));
+    const segments = folds * 8;
+    const geometry = new THREE.PlaneGeometry(width, drop, segments, 1);
+    geometry.translate(width / 2, drop / 2, 0);
+    const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i);
+        position.setZ(i, Math.sin((x / width) * folds * Math.PI * 2) * CURTAIN_FOLD_DEPTH);
+    }
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+};
+
+/** Stands `object` (built along its own x from 0) at `origin`, running in plan direction `u`. */
+const placeAlong = (group: THREE.Group, object: THREE.Object3D, origin: Point, u: Point) => {
+    object.position.x += origin.x;
+    object.position.z += origin.y;
+    object.rotation.y = Math.atan2(-u.y, u.x);
+    group.add(object);
 };
 
 // ---------- stairs ----------

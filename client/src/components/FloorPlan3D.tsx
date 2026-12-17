@@ -430,7 +430,18 @@ const ViewButton = ({
  * The plan in 3D, to look around in and to show a customer: walls with their doors and windows,
  * floors, stairs and furniture, lit by the sun. Drag to turn, right-drag to move, scroll to zoom.
  */
-export const FloorPlan3D = ({ plan, rotation, sun }: { plan: FloorPlan; rotation: number; sun: SunStyle }) => {
+export const FloorPlan3D = ({
+    plan,
+    rotation,
+    sun,
+    garden = true,
+}: {
+    plan: FloorPlan;
+    rotation: number;
+    sun: SunStyle;
+    /** Stand the house in a garden: a lawn, paths out of the doors, trees and shrubs. */
+    garden?: boolean;
+}) => {
     const { t } = useLanguage();
     const container = useRef<HTMLDivElement>(null);
     const [supported] = useState(webglAvailable);
@@ -485,7 +496,7 @@ export const FloorPlan3D = ({ plan, rotation, sun }: { plan: FloorPlan; rotation
                     sun={sun}
                     rotation={rotation}
                     walking={walk}
-                    outdoor
+                    outdoor={garden}
                 />
                 {walk ? (
                     <Walker

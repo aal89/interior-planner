@@ -20,6 +20,8 @@ export type EditorSettings = {
     marker: MarkerStyle;
     detail: boolean;
     rotation: number;
+    /** The 3D view stands the house in a garden (lawn, paths, trees). */
+    garden: boolean;
 };
 
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
     marker: DEFAULT_MARKER,
     detail: true,
     rotation: 0,
+    garden: true,
 };
 
 /** Settings as stored, each part read defensively: anything missing or odd falls back to its default. */
@@ -43,6 +46,7 @@ export const parseSettings = (raw: unknown): EditorSettings => {
         marker: parseMarker(data.marker),
         detail: data.detail !== false,
         rotation: parseRotation(data.rotation),
+        garden: data.garden !== false,
     };
 };
 

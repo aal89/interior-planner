@@ -821,6 +821,7 @@ export const en = {
         fullscreen: 'Full screen, to present',
         exitFullscreen: 'Leave full screen',
         heights: 'Heights',
+        garden: 'Garden',
         heightsHint:
             'For the whole plan. Walls, doors, windows and furniture can have their own height in the 2D view.',
         wallHeight: 'Walls',
@@ -1673,6 +1674,7 @@ export const nl: typeof en = {
         fullscreen: 'Volledig scherm, om te presenteren',
         exitFullscreen: 'Volledig scherm sluiten',
         heights: 'Hoogtes',
+        garden: 'Tuin',
         heightsHint:
             'Voor de hele plattegrond. Wanden, deuren, ramen en meubels kunnen in de 2D-weergave een eigen hoogte krijgen.',
         wallHeight: 'Wanden',

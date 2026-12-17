@@ -15,6 +15,7 @@ import {
     Menu01Icon,
     Redo02Icon,
     StairsIcon,
+    Tree06Icon,
     ArmchairIcon,
     PaintBucketIcon,
     RulerDimensionLineIcon,
@@ -213,6 +214,7 @@ export const FloorPlanEditor = ({
     const { style: sun, update: updateSun, reset: resetSun } = useSunStyle(slot('sun'));
     const { style: marker, update: updateMarker, reset: resetMarker } = useMarkerStyle(slot('marker'));
     const { detail, setDetail } = useFurnitureDetail(slot('detail'));
+    const [garden, setGarden] = slot('garden');
     /** What the fill tool paints with; a null colour erases. */
     const [paint, setPaint] = useState<Paint>(DEFAULT_PAINT);
 
@@ -560,6 +562,16 @@ export const FloorPlanEditor = ({
                 {view === '3d' ? (
                     <>
                         <PlanHeightsButton heights={heights} onChange={setPlanHeights} />
+                        <Toggle
+                            variant="outline"
+                            size="sm"
+                            pressed={garden}
+                            onPressedChange={(on) => setGarden(() => on)}
+                            className="shrink-0 aria-pressed:bg-brand/15 aria-pressed:text-foreground"
+                        >
+                            <HugeiconsIcon icon={Tree06Icon} />
+                            {t.view3d.garden}
+                        </Toggle>
                         <Separator orientation="vertical" className="my-3" />
                         <ToolbarButton label={t.editor.undo} shortcut="⌘Z" onClick={undo} disabled={!canUndo}>
                             <HugeiconsIcon icon={Undo02Icon} />
@@ -755,7 +767,7 @@ export const FloorPlanEditor = ({
                                 </div>
                             }
                         >
-                            <FloorPlan3D plan={plan} rotation={rotation} sun={sun} />
+                            <FloorPlan3D plan={plan} rotation={rotation} sun={sun} garden={garden} />
                         </Suspense>
                     </ViewErrorBoundary>
                 </div>

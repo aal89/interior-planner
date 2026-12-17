@@ -65,7 +65,8 @@ export type FurnitureShape =
     | 'lamp'
     | 'piano'
     | 'basket'
-    | 'roomDivider';
+    | 'roomDivider'
+    | 'painting';
 
 export type CatalogItem = {
     type: string;
@@ -142,6 +143,7 @@ export const SHAPE_DESCRIPTIONS: Record<FurnitureShape, string> = {
     piano: 'a piano',
     basket: 'a round woven or fabric basket: storage, laundry or a plant basket',
     roomDivider: 'a freestanding room divider or screen: an upright panel of slats on two feet',
+    painting: "a framed painting, print or artwork hung on a wall (its height is the artwork's own height)",
 };
 
 /** Every shape, in the order SHAPE_DESCRIPTIONS lists them. */
@@ -185,6 +187,7 @@ export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
     piano: 130,
     basket: 45,
     roomDivider: 180,
+    painting: 60,
 };
 
 /**
@@ -196,6 +199,12 @@ export const furnitureHeight = (item: { type: string; height?: number | undefine
     const entry = catalogItem(item.type);
     return entry.height ?? entry.model?.height ?? SHAPE_HEIGHT[entry.shape];
 };
+
+/**
+ * Things hung on a wall instead of standing on the floor (paintings): their height is their own, they
+ * hang at eye level, and they throw no shadow on the plan and stand in nobody's way.
+ */
+export const hangsOnWall = (shape: FurnitureShape) => shape === 'painting';
 
 /** Storage that can be marked as built in, drawn the way designers draw fitted cupboards: a cross per unit. */
 const BUILT_IN_SHAPES: FurnitureShape[] = ['cabinet', 'tallCabinet', 'wardrobe', 'shelf', 'tvCabinet'];
@@ -263,6 +272,10 @@ export const CATALOG: CatalogItem[] = [
     item('basket', 'decor', 'basket', 40, 40),
     item('laundryBasket', 'decor', 'basket', 50, 38),
     item('roomDivider', 'living', 'roomDivider', 180, 40),
+    { ...item('painting', 'decor', 'painting', 80, 4, true), height: 60 },
+    { ...item('portraitPainting', 'decor', 'painting', 50, 4, true), height: 70 },
+    { ...item('largeArtwork', 'decor', 'painting', 160, 5, true), height: 100 },
+    { ...item('artPrint', 'decor', 'painting', 40, 3, true), height: 50 },
 ];
 
 const BY_TYPE = new Map(CATALOG.map((c) => [c.type, c]));

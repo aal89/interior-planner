@@ -659,6 +659,36 @@ const roomDivider = (w: number, d: number, h: number): ModelPart[] => {
     ];
 };
 
+/** Where a painting hangs: its centre at eye level, and never lower than this off the floor. */
+const PAINTING_CENTRE = 150;
+const PAINTING_LOWEST = 60;
+
+/** Where a painting `h` tall starts above the floor. */
+export const paintingBottom = (h: number) => Math.max(PAINTING_LOWEST, PAINTING_CENTRE - h / 2);
+
+/**
+ * How a painting is framed: the frame's width, and the white mount inside it (small pieces only).
+ * The 3D view puts the artwork itself on the front, inside both.
+ */
+export const paintingFrame = (w: number, h: number) => {
+    const frame = Math.min(4, Math.max(1.5, Math.min(w, h) * 0.05));
+    const mount = Math.max(w, h) <= 100 ? Math.min(w, h) * 0.1 : 0;
+    return { frame, mount };
+};
+
+/** A painting: a frame around a mount (or the canvas itself), hung at eye level. */
+const painting = (w: number, d: number, h: number): ModelPart[] => {
+    const z = paintingBottom(h);
+    const { frame } = paintingFrame(w, h);
+    return [
+        slab(-w / 2 + frame, w / 2 - frame, -d / 2, d / 2 - 0.6, z + frame, z + h - frame, 'linen'),
+        slab(-w / 2, w / 2, -d / 2, d / 2, z, z + frame, 'body'),
+        slab(-w / 2, w / 2, -d / 2, d / 2, z + h - frame, z + h, 'body'),
+        slab(-w / 2, -w / 2 + frame, -d / 2, d / 2, z + frame, z + h - frame, 'body'),
+        slab(w / 2 - frame, w / 2, -d / 2, d / 2, z + frame, z + h - frame, 'body'),
+    ];
+};
+
 /** The parts of a catalogue shape at a size: built to that size, so legs stay legs when it is resized. */
 export const shapeModel = (shape: FurnitureShape, w: number, d: number, h: number): ModelPart[] => {
     switch (shape) {
@@ -732,6 +762,8 @@ export const shapeModel = (shape: FurnitureShape, w: number, d: number, h: numbe
             return basket(w, d, h);
         case 'roomDivider':
             return roomDivider(w, d, h);
+        case 'painting':
+            return painting(w, d, h);
     }
 };
 
@@ -780,6 +812,7 @@ export const SHAPE_BODY_COLOR: Record<FurnitureShape, string> = {
     piano: '#2a2522',
     basket: '#c8a678',
     roomDivider: TIMBER,
+    painting: '#2b2926',
 };
 
 /**

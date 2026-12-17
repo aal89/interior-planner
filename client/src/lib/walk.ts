@@ -12,7 +12,7 @@ import {
     wallPieces,
     wallPolygons,
 } from '@shared/floor-plan';
-import { type CatalogItem, catalogItem } from '@shared/furniture';
+import { type CatalogItem, catalogItem, hangsOnWall } from '@shared/furniture';
 import { allRooms } from '@shared/rooms';
 
 /** Eye height of the walker (cm). */
@@ -65,7 +65,8 @@ export const walkColliders = (plan: FloorPlan, entryOf: (type: string) => Catalo
         }
     }
     for (const item of plan.furniture) {
-        if (entryOf(item.type).flat) continue;
+        const entry = entryOf(item.type);
+        if (entry.flat || hangsOnWall(entry.shape)) continue;
         if (item.width > 0 && item.depth > 0) out.push(collider(itemCorners(item)));
     }
     for (const stair of plan.stairs) for (const step of stairSteps(stair)) out.push(collider(step));

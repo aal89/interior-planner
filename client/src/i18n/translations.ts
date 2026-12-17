@@ -698,6 +698,7 @@ export const en = {
             piano: 'Piano',
             basket: 'Basket',
             roomDivider: 'Room divider',
+            painting: 'Painting',
         },
     },
     oauth: {
@@ -1554,6 +1555,7 @@ export const nl: typeof en = {
             piano: 'Piano',
             basket: 'Mand',
             roomDivider: 'Roomdivider',
+            painting: 'Schilderij',
         },
     },
     oauth: {

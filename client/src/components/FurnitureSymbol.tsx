@@ -714,6 +714,21 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, de
                 </>
             );
         }
+        case 'painting':
+            // Seen from above, a painting is a thin frame on the wall: drawn with a line along its face.
+            return (
+                <>
+                    <Rect x={-hw} y={-hd} w={w} h={d} r={0.5} />
+                    <Line x1={-hw + Math.min(6, w * 0.1)} y1={hd} x2={hw - Math.min(6, w * 0.1)} y2={hd} />
+                    {detail && (
+                        <>
+                            <Line x1={-hw} y1={hd + 3} x2={-hw} y2={hd + 7} />
+                            <Line x1={hw} y1={hd + 3} x2={hw} y2={hd + 7} />
+                            <Line x1={-hw} y1={hd + 5} x2={hw} y2={hd + 5} />
+                        </>
+                    )}
+                </>
+            );
         case 'roomDivider': {
             // Two feet across its depth, and the thin screen of slats between them.
             const foot = 7;

@@ -33,16 +33,19 @@ import {
     wallPieces,
     wallPolygons,
 } from '@shared/floor-plan';
-import { type CatalogItem, catalogItem, SHAPE_HEIGHT } from '@shared/furniture';
+import { type CatalogItem, catalogItem, hangsOnWall, SHAPE_HEIGHT } from '@shared/furniture';
 import {
     type ModelPart,
     PART_MATERIAL_COLORS,
     type PartMaterial,
+    paintingBottom,
+    paintingFrame,
     SHAPE_BODY_COLOR,
     scaleModel,
     shapeModel,
 } from '@shared/furniture-models';
 import { isSeamlessSwatch } from '@shared/materials';
+import { drawArtwork } from '@/lib/artwork';
 import { buildOutdoor } from '@/lib/outdoor-3d';
 
 export type BuildOptions = {
@@ -787,6 +790,29 @@ const fitHqModel = ({ scene, box }: HqTemplate, width: number, depth: number, he
     return fitted;
 };
 
+/** A painting's artwork: a picture drawn for it, on its front inside the frame and mount. */
+const artworkMesh = (item: FurnitureItem, height: number, mats: Materials) => {
+    const { frame, mount } = paintingFrame(item.width, height);
+    const inset = frame + mount;
+    const w = Math.max(1, item.width - inset * 2);
+    const h = Math.max(1, height - inset * 2);
+    const key = `art:${item.id}:${Math.round(w)}:${Math.round(h)}`;
+    const material = mats.get(key, () => {
+        const texture = mats.texture(key, () => {
+            const t = new THREE.CanvasTexture(drawArtwork(item.id, w, h));
+            t.colorSpace = THREE.SRGBColorSpace;
+            t.anisotropy = 4;
+            return t;
+        });
+        return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.75 });
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+    // Facing the item's front (+y on the plan, +z here), just in front of the mount, behind the frame's face.
+    mesh.position.set(0, paintingBottom(height) + height / 2, item.depth / 2 - 0.5);
+    mesh.receiveShadow = true;
+    return mesh;
+};
+
 const buildFurniture = (
     plan: FloorPlan,
     entryOf: (type: string) => CatalogItem,
@@ -809,6 +835,7 @@ const buildFurniture = (
         const partsGroup = new THREE.Group();
         for (const p of parts) partsGroup.add(partMesh(p, partMaterial(item, entry, p.material, mats)));
         itemGroup.add(partsGroup);
+        if (hangsOnWall(entry.shape)) itemGroup.add(artworkMesh(item, height, mats));
         // Rugs lie on the floor: lift them a hair so they do not flicker with it.
         if (entry.flat) itemGroup.position.y = 0.3;
         group.add(itemGroup);

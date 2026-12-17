@@ -58,6 +58,10 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         floorLamp: 'Floor lamp',
         basket: 'Basket',
         laundryBasket: 'Laundry basket',
+        painting: 'Painting',
+        portraitPainting: 'Portrait painting',
+        largeArtwork: 'Large canvas',
+        artPrint: 'Framed print',
     },
     nl: {
         sofa2: 'Bank, 2-zits',
@@ -113,5 +117,9 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         floorLamp: 'Vloerlamp',
         basket: 'Mand',
         laundryBasket: 'Wasmand',
+        painting: 'Schilderij',
+        portraitPainting: 'Staand schilderij',
+        largeArtwork: 'Groot doek',
+        artPrint: 'Ingelijste print',
     },
 };

@@ -15,8 +15,19 @@ export const ROOM_COLOR = '#f6f3ee';
 const MAX_PX = 4096;
 const MAX_PX_PER_CM = 2;
 
-/** The floor picture covering `min`…`max` (world cm), drawn into a canvas. */
-export const drawFloor = async (plan: FloorPlan, min: Point, max: Point): Promise<HTMLCanvasElement> => {
+/** The terrace around the house in the 3D view's garden: pale stone slabs this size (cm), with joints. */
+const TERRACE_SLAB = 60;
+
+/**
+ * The floor picture covering `min`…`max` (world cm), drawn into a canvas. With `terrace`, what is
+ * outside the rooms is paved, for a house standing in its garden.
+ */
+export const drawFloor = async (
+    plan: FloorPlan,
+    min: Point,
+    max: Point,
+    { terrace = false }: { terrace?: boolean } = {},
+): Promise<HTMLCanvasElement> => {
     const w = max.x - min.x;
     const h = max.y - min.y;
     const pxPerCm = Math.min(MAX_PX_PER_CM, MAX_PX / Math.max(w, h));
@@ -39,6 +50,12 @@ export const drawFloor = async (plan: FloorPlan, min: Point, max: Point): Promis
             preserveAspectRatio="none"
         >
             <defs>
+                {terrace && (
+                    <pattern id="terrace" patternUnits="userSpaceOnUse" width={TERRACE_SLAB} height={TERRACE_SLAB}>
+                        <rect width={TERRACE_SLAB} height={TERRACE_SLAB} fill="#bdb6ab" />
+                        <rect x={0.6} y={0.6} width={TERRACE_SLAB - 1.2} height={TERRACE_SLAB - 1.2} fill="#d8d2c8" />
+                    </pattern>
+                )}
                 {fills.map(({ f }) => (
                     <FloorPatternDef
                         key={f.id}
@@ -49,7 +66,7 @@ export const drawFloor = async (plan: FloorPlan, min: Point, max: Point): Promis
                     />
                 ))}
             </defs>
-            <rect x={min.x} y={min.y} width={w} height={h} fill={GROUND_COLOR} />
+            <rect x={min.x} y={min.y} width={w} height={h} fill={terrace ? 'url(#terrace)' : GROUND_COLOR} />
             {rooms.map((r, i) => (
                 <path key={`room${i}`} d={r.path} fill={ROOM_COLOR} fillRule="evenodd" />
             ))}

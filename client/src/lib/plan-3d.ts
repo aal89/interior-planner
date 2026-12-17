@@ -40,6 +40,7 @@ import {
     shapeModel,
 } from '@shared/furniture-models';
 import { isSeamlessSwatch } from '@shared/materials';
+import { buildOutdoor } from '@/lib/outdoor-3d';
 
 export type BuildOptions = {
     /** Cut walls (and what hangs on them) off at this height, to look into the rooms; null for full height. */
@@ -48,6 +49,8 @@ export type BuildOptions = {
     onTextureLoad: () => void;
     /** Where furniture types are looked up; the catalogue by default (a preview passes its own piece). */
     entryOf?: (type: string) => CatalogItem;
+    /** Build a garden around the plan: a lawn, paths out of the doors, trees and shrubs. */
+    outdoor?: boolean;
 };
 
 /** Paint for walls without a finish, and their cut tops (dark, like walls on a plan). */
@@ -126,6 +129,16 @@ class Materials {
             }
             return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.85 });
         });
+    }
+
+    /** A texture made once per build (a drawn one, say), thrown away with the rest. */
+    texture(key: string, make: () => THREE.Texture) {
+        let t = this.textures.get(key);
+        if (!t) {
+            t = make();
+            this.textures.set(key, t);
+        }
+        return t;
     }
 
     dispose() {
@@ -695,6 +708,7 @@ export const buildPlanScene = (
     }
     const centre = { x: (bounds.min.x + bounds.max.x) / 2, y: (bounds.min.y + bounds.max.y) / 2 };
     buildStairs(plan, heights, mats, group);
+    if (options.outdoor) buildOutdoor(plan, bounds, FLOOR_MARGIN, mats, group);
     let disposed = false;
     buildFurniture(plan, options.entryOf ?? catalogItem, mats, group, (url, partsGroup, fit) => {
         loadHqModel(url).then(

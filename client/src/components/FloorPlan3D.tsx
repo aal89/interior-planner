@@ -64,6 +64,7 @@ const PlanModel = ({
     rotation,
     entryOf,
     walking = false,
+    outdoor = false,
 }: {
     plan: FloorPlan;
     bounds: Bounds;
@@ -73,12 +74,20 @@ const PlanModel = ({
     entryOf?: (type: string) => CatalogItem;
     /** Walking through the rooms: every wall stands full height. */
     walking?: boolean;
+    /** Stand the plan in a garden (not for a single piece of furniture). */
+    outdoor?: boolean;
 }) => {
     const invalidate = useThree((s) => s.invalidate);
     const gl = useThree((s) => s.gl);
     const scene = useMemo(
-        () => buildPlanScene(plan, bounds, { cut, onTextureLoad: () => invalidate(), ...(entryOf ? { entryOf } : {}) }),
-        [plan, bounds, cut, invalidate, entryOf],
+        () =>
+            buildPlanScene(plan, bounds, {
+                cut,
+                outdoor,
+                onTextureLoad: () => invalidate(),
+                ...(entryOf ? { entryOf } : {}),
+            }),
+        [plan, bounds, cut, invalidate, entryOf, outdoor],
     );
     useEffect(() => () => scene.dispose(), [scene]);
     // Walls between the camera and the rooms go low, as the view turns (not when walking among them).
@@ -91,7 +100,7 @@ const PlanModel = ({
         let cancelled = false;
         const min = { x: bounds.min.x - FLOOR_MARGIN, y: bounds.min.y - FLOOR_MARGIN };
         const max = { x: bounds.max.x + FLOOR_MARGIN, y: bounds.max.y + FLOOR_MARGIN };
-        drawFloor(plan, min, max)
+        drawFloor(plan, min, max, { terrace: outdoor })
             .then((canvas) => {
                 if (cancelled) return;
                 const texture = new THREE.CanvasTexture(canvas);
@@ -110,7 +119,7 @@ const PlanModel = ({
         return () => {
             cancelled = true;
         };
-    }, [plan, bounds, scene, gl, invalidate]);
+    }, [plan, bounds, scene, gl, invalidate, outdoor]);
 
     // The sun comes from the same side as the plan's sunlight, at its height (or a pleasant 50°).
     const centre = { x: (bounds.min.x + bounds.max.x) / 200, z: (bounds.min.y + bounds.max.y) / 200 };
@@ -476,6 +485,7 @@ export const FloorPlan3D = ({ plan, rotation, sun }: { plan: FloorPlan; rotation
                     sun={sun}
                     rotation={rotation}
                     walking={walk}
+                    outdoor
                 />
                 {walk ? (
                     <Walker

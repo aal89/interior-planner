@@ -4,6 +4,7 @@ import { authMiddleware, adminMiddleware, type AuthUser } from '../middlewares/a
 import { getAllUsersWithLang, updateUserRole, updateUserName, deleteUser, banUser, unbanUser } from '../db/data/users';
 import { getUserSettings, patchUserSettings } from '../db/data/userSettings';
 import { getAllSiteSettings, setSiteSetting } from '../db/data/siteSettings';
+import { deleteFeedback, listFeedback, setFeedbackResolved } from '../db/data/feedback';
 import {
     createBackup,
     deleteBackup,
@@ -124,6 +125,32 @@ adminRouter.post('/admin/users/:id/unban', authMiddleware, adminMiddleware, (req
 
     const updated = unbanUser(req.params.id);
     return updated ? res.json({ ok: true }) : res.status(404).json({ message: 'Not found' });
+});
+
+// ─── Feedback ─────────────────────────────────────────────────────────────────
+// Sent by AI assistants through the MCP tool send_feedback.
+
+adminRouter.get('/admin/feedback', authMiddleware, adminMiddleware, (_req, res) => {
+    return res.json(listFeedback());
+});
+
+adminRouter.patch('/admin/feedback/:id', authMiddleware, adminMiddleware, (req, res) => {
+    ok(req.params.id && typeof req.params.id === 'string');
+
+    const { resolved } = req.body ?? {};
+    if (typeof resolved !== 'boolean') {
+        return res.status(400).json({ message: 'resolved must be a boolean' });
+    }
+
+    return setFeedbackResolved(req.params.id, resolved)
+        ? res.json({ ok: true })
+        : res.status(404).json({ message: 'Not found' });
+});
+
+adminRouter.delete('/admin/feedback/:id', authMiddleware, adminMiddleware, (req, res) => {
+    ok(req.params.id && typeof req.params.id === 'string');
+
+    return deleteFeedback(req.params.id) ? res.status(204).send() : res.status(404).json({ message: 'Not found' });
 });
 
 // ─── Database ─────────────────────────────────────────────────────────────────

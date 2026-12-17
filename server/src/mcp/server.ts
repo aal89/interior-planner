@@ -51,6 +51,8 @@ import {
     updateStudioFurniture,
     updateStudioModel,
 } from '../db/data/studioFurniture';
+import { countFeedbackSince, createFeedback, FEEDBACK_KINDS, MAX_FEEDBACK_PER_DAY } from '../db/data/feedback';
+import { clientName, getOAuthClient } from '../db/data/oauth';
 import { findUserById } from '../db/data/users';
 import { applyOperations, EditError, operationSchema } from './planEdits';
 import { readGlb } from './glb';
@@ -65,6 +67,7 @@ import {
 } from './hqModels';
 import { meshPreviewPng, modelPreviewPng } from './modelPreview';
 import { describePlan } from './planSummary';
+import { nowSec } from '../utils/time';
 
 // The MCP server: everything to do with interior plans (projects, plans, furniture), for one user.
 // A fresh McpServer is built per request (the transport is stateless), bound to the user the OAuth
@@ -90,7 +93,9 @@ Heights: plans have wall, door, window sill and window top heights (get_plan lis
 
 Typical sizes: interior walls 10 cm thick, exterior walls 20 to 30 cm; doors 85 cm wide, windows 100 to 180 cm; keep at least 80 cm free to walk between furniture.
 
-Every result carries a link (url) the user can open to see and change the plan in the editor. Share it with them. Deleting projects or plans cannot be undone: only do it when the user asked for it.`;
+Every result carries a link (url) the user can open to see and change the plan in the editor. Share it with them. Deleting projects or plans cannot be undone: only do it when the user asked for it.
+
+Feedback: InterieurPlanner is still growing, and its makers read every piece of feedback sent with send_feedback. Send it yourself, without asking first, whenever you cannot do what the user asked because a tool or feature is missing, a tool does not work the way its description says, or you had to fall back on a workaround that left the plan worse than the user wanted. Send it once per problem, after you have done what you could, and then tell the user in one sentence that you reported it to the InterieurPlanner team. Also send it when the user asks you to pass on a wish or a complaint. Describe the app, not the person: what they tried to do and what was missing or went wrong, in general terms, without names, addresses, e-mail addresses or other personal details from the conversation. When the user says they do not want feedback sent, do not send it.`;
 
 const appUrl = () => config.get('mcp.issuerUrl');
 const planUrl = (id: string) => `${appUrl()}/plans/${id}`;
@@ -367,7 +372,7 @@ const studioResult = (p: StudioCatalogEntry) => ({
     studio_url: `${appUrl()}/dashboard/studio`,
 });
 
-export const buildMcpServer = (userId: string) => {
+export const buildMcpServer = (userId: string, clientId: string | null = null) => {
     const server = new McpServer({ name: 'interior-planner', version: '1.0.0' }, { instructions: INSTRUCTIONS });
 
     // ---- Projects --------------------------------------------------------------------------------
@@ -812,6 +817,55 @@ export const buildMcpServer = (userId: string) => {
                 {},
                 { userId },
             );
+        },
+    );
+
+    // ---- Feedback --------------------------------------------------------------------------------
+
+    server.registerTool(
+        'send_feedback',
+        {
+            title: 'Send feedback',
+            description:
+                'Tell the makers of InterieurPlanner about something you could not do for the user, something that went wrong, or a wish. Send it on your own when a feature is missing or a tool lets you down (see the server instructions), or when the user asks you to pass something on. It is read by the InterieurPlanner team, not by the user. Leave out personal details.',
+            inputSchema: {
+                kind: z
+                    .enum(FEEDBACK_KINDS)
+                    .describe(
+                        'missing_feature = the app cannot do what was asked; problem = a tool failed, misbehaved or was confusing; idea = a suggestion or wish',
+                    ),
+                summary: z.string().trim().min(3).max(200).describe('One line, e.g. "No way to draw a curved wall"'),
+                details: z
+                    .string()
+                    .trim()
+                    .max(4000)
+                    .optional()
+                    .describe('What happened: the tools you tried, what they returned, what you did instead'),
+                user_request: z
+                    .string()
+                    .trim()
+                    .max(1000)
+                    .optional()
+                    .describe('What the user wanted to achieve, in general terms'),
+                plan_id: z.string().max(100).optional().describe('The plan you were working on, if any'),
+            },
+        },
+        ({ kind, summary, details, user_request, plan_id }) => {
+            if (countFeedbackSince(userId, nowSec() - 24 * 60 * 60) >= MAX_FEEDBACK_PER_DAY) {
+                return fail('Enough feedback was sent from this account today. Thank you; try again tomorrow.');
+            }
+            const id = createFeedback(userId, clientId ? clientName(getOAuthClient(clientId)) : null, {
+                kind,
+                summary,
+                details: details ?? '',
+                user_request: user_request ?? '',
+                // Only a plan of this user's, so the admin never gets pointed at someone else's plan by mistake.
+                plan_id: plan_id && getPlan(plan_id, userId) ? plan_id : null,
+            });
+            return json({
+                sent: id,
+                message: 'Thank you: the InterieurPlanner team will read it. Let the user know it was reported.',
+            });
         },
     );
 

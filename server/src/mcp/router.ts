@@ -56,7 +56,7 @@ export const createMcpRouter = () => {
                 .json({ jsonrpc: '2.0', error: { code: -32001, message: 'This account cannot be used' }, id: null });
         }
         try {
-            const server = buildMcpServer(user.id);
+            const server = buildMcpServer(user.id, req.auth?.clientId ?? null);
             const transport = new StreamableHTTPServerTransport({});
             res.on('close', () => {
                 void transport.close();

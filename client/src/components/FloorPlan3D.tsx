@@ -22,7 +22,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { DEFAULT_SUN, type SunStyle } from '@/hooks/use-sun-style';
 import { drawFloor } from '@/lib/floor-texture';
 import { buildPlanScene, FLOOR_MARGIN, LOW_WALL_HEIGHT } from '@/lib/plan-3d';
-import { EYE_HEIGHT, moveWalker, walkColliders, walkStart } from '@/lib/walk';
+import { EYE_HEIGHT, walkColliders, walkStart } from '@/lib/walk';
 import { EMPTY_PLAN, type FloorPlan, type Point, planBounds, planHeights } from '@shared/floor-plan';
 import { type CatalogItem, SHAPE_HEIGHT } from '@shared/furniture';
 
@@ -219,11 +219,21 @@ const Controls = ({ spin }: { spin: boolean }) => {
 };
 
 /** Walking speed and running speed (cm/s), turning speed with the arrow keys (rad/s). */
-const WALK_SPEED = 140;
-const RUN_SPEED = 320;
-const TURN_SPEED = 1.8;
-/** A wider lens when walking, closer to how a room looks standing in it. */
-const WALK_FOV = 70;
+const WALK_SPEED = 320;
+const RUN_SPEED = 750;
+const TURN_SPEED = 2.2;
+/**
+ * The lens when walking, as its field across the view (degrees): wide, like an interior photographer's,
+ * whatever the shape of the view (three's own fov is the vertical one, which a narrow view would crop).
+ */
+const WALK_FOV_ACROSS = 95;
+/** The vertical field stays within this (degrees), for very tall or very wide views. */
+const WALK_FOV_MIN = 50;
+const WALK_FOV_MAX = 85;
+/** How far up or down one can look (rad); with the lens shifted, not the camera tilted. */
+const MAX_PITCH = (40 * Math.PI) / 180;
+/** Radians turned per pixel of mouse movement. */
+const MOUSE_SPEED = 0.0022;
 
 const isTyping = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
@@ -231,8 +241,12 @@ const isTyping = (target: EventTarget | null) =>
 
 /**
  * First-person walking at eye height: click to look around with the mouse (Esc lets go), W A S D
- * or the arrow keys to walk, Shift to run. Walls, window sills, furniture and stairs stop the walker;
- * it slides along them. Esc when the mouse is free stops walking.
+ * or the arrow keys to walk, Shift to run. Nothing stops the walker: it goes through walls and
+ * furniture, so it never gets stuck. Esc when the mouse is free stops walking.
+ *
+ * To make rooms feel as spacious as they are, it looks the way interior photographs do: a wide lens,
+ * and walls kept upright. Looking up or down shifts the lens (as a tilt-shift lens does) instead of
+ * tilting the camera, so walls never lean in and close the room.
  */
 const Walker = ({
     plan,
@@ -245,31 +259,33 @@ const Walker = ({
 }) => {
     const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
     const domElement = useThree((s) => s.gl.domElement);
-    const colliders = useMemo(() => walkColliders(plan), [plan]);
     const position = useRef<Point>({ x: 0, y: 0 });
+    const look = useRef({ yaw: 0, pitch: 0 });
     const keys = useRef(new Set<string>());
+    // Only for taking and letting go of the mouse: turning is done here, to keep the camera level.
     const controls = useMemo(() => new PointerLockControls(camera, domElement), [camera, domElement]);
     // The latest plan and callbacks, for effects that run once.
-    const latest = useRef({ plan, colliders, onLockChange, onExit });
-    latest.current = { plan, colliders, onLockChange, onExit };
+    const latest = useRef({ plan, onLockChange, onExit });
+    latest.current = { plan, onLockChange, onExit };
 
-    // Into the plan's largest room, looking across it, with a wider lens; the old lens back on leaving.
+    // Into the plan's largest room (on a free spot), looking across it; the old lens back on leaving.
     useEffect(() => {
-        const { position: start, facing } = walkStart(latest.current.plan, latest.current.colliders);
+        const { position: start, facing } = walkStart(latest.current.plan, walkColliders(latest.current.plan));
         position.current = start;
-        const eye = EYE_HEIGHT / 100;
-        camera.position.set(start.x / 100, eye, start.y / 100);
-        camera.lookAt((start.x + facing.x * 100) / 100, eye, (start.y + facing.y * 100) / 100);
+        // Yaw 0 looks along −z (north on the plan); turning left (positive yaw) goes towards −x.
+        look.current = { yaw: Math.atan2(-facing.x, -facing.y), pitch: 0 };
         const fov = camera.fov;
-        camera.fov = WALK_FOV;
-        camera.updateProjectionMatrix();
         return () => {
             camera.fov = fov;
+            camera.rotation.set(0, 0, 0);
             camera.updateProjectionMatrix();
         };
     }, [camera]);
 
     useEffect(() => {
+        // (Re)connect: cleaning up disconnects it, and React may run this effect twice on the same controls.
+        controls.connect(domElement);
+        controls.pointerSpeed = 0;
         const onLock = () => latest.current.onLockChange(true);
         const onUnlock = () => {
             keys.current.clear();
@@ -278,10 +294,18 @@ const Walker = ({
         const onClick = () => {
             if (!controls.isLocked) controls.lock();
         };
+        const onMouseMove = (e: MouseEvent) => {
+            if (domElement.ownerDocument.pointerLockElement !== domElement) return;
+            const l = look.current;
+            l.yaw -= e.movementX * MOUSE_SPEED;
+            l.pitch = Math.min(Math.max(l.pitch - e.movementY * MOUSE_SPEED, -MAX_PITCH), MAX_PITCH);
+        };
         controls.addEventListener('lock', onLock);
         controls.addEventListener('unlock', onUnlock);
         domElement.addEventListener('click', onClick);
+        domElement.ownerDocument.addEventListener('mousemove', onMouseMove);
         return () => {
+            domElement.ownerDocument.removeEventListener('mousemove', onMouseMove);
             domElement.removeEventListener('click', onClick);
             controls.removeEventListener('lock', onLock);
             controls.removeEventListener('unlock', onUnlock);
@@ -315,31 +339,36 @@ const Walker = ({
         };
     }, [controls]);
 
-    const euler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
-    const direction = useMemo(() => new THREE.Vector3(), []);
     useFrame((_, delta) => {
         const dt = Math.min(delta, 0.1);
         const k = keys.current;
-        const turn = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
-        if (turn) {
-            euler.setFromQuaternion(camera.quaternion);
-            euler.y += turn * TURN_SPEED * dt;
-            camera.quaternion.setFromEuler(euler);
-        }
+        const l = look.current;
+        l.yaw += ((k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0)) * TURN_SPEED * dt;
         const forward = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
         const strafe = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
         if (forward || strafe) {
-            // Along the floor, whichever way the head is tilted.
-            camera.getWorldDirection(direction);
-            const len = Math.hypot(direction.x, direction.z) || 1;
-            const fx = direction.x / len;
-            const fz = direction.z / len;
+            // Along the floor, the way the walker faces.
+            const fx = -Math.sin(l.yaw);
+            const fz = -Math.cos(l.yaw);
             const run = k.has('ShiftLeft') || k.has('ShiftRight');
             const step = ((run ? RUN_SPEED : WALK_SPEED) * dt) / Math.hypot(forward, strafe);
-            const move = { x: (fx * forward - fz * strafe) * step, y: (fz * forward + fx * strafe) * step };
-            position.current = moveWalker(position.current, move, latest.current.colliders);
+            position.current = {
+                x: position.current.x + (fx * forward - fz * strafe) * step,
+                y: position.current.y + (fz * forward + fx * strafe) * step,
+            };
         }
         camera.position.set(position.current.x / 100, EYE_HEIGHT / 100, position.current.y / 100);
+        // Level, only turned around: walls stay upright.
+        camera.rotation.set(0, l.yaw, 0, 'YXZ');
+        // The same width of view in any shape of view, then the lens shifted up or down to look there:
+        // a direction `pitch` above the horizon lands in the middle of the view.
+        const across = Math.tan((WALK_FOV_ACROSS * Math.PI) / 360);
+        const fov = (2 * Math.atan(across / camera.aspect) * 180) / Math.PI;
+        camera.fov = Math.min(Math.max(fov, WALK_FOV_MIN), WALK_FOV_MAX);
+        camera.updateProjectionMatrix();
+        const e = camera.projectionMatrix.elements;
+        e[9] = (e[5] as number) * Math.tan(l.pitch);
+        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     });
     return null;
 };

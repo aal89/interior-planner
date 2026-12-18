@@ -477,7 +477,7 @@ export const en = {
         ctaDemo: 'See the demo',
         ctaProjects: 'Go to my projects',
         previewAlt: 'A furnished floor plan with coloured floors, drawn in the editor',
-        preview3dAlt: 'The same flat in 3D, with the walls lowered to look into the rooms',
+        preview3dAlt: 'The same home in 3D, in its garden, with the walls lowered to look into the rooms',
         preview3dLabel: '3D',
         aiTitle: 'Design straight from your chat',
         aiBody: 'InterieurPlanner is built to work with AI assistants. Connect it to Claude or ChatGPT once, then just say what you want. Everything your assistant does appears in your project, ready to fine-tune by hand.',
@@ -491,10 +491,10 @@ export const en = {
             'Add InterieurPlanner as a connector in your assistant, log in, and start talking. Included with a free account.',
         aiChatLabel: 'An example conversation with an AI assistant',
         aiChatUser:
-            'Furnish the living room for a family of four. Light oak, a sage green sofa, and room to eat with eight.',
-        aiChatTool: 'InterieurPlanner · 9 pieces placed in Living room',
+            'Furnish the living room for a family of four. Light oak, a cream sofa, and a table to eat with six.',
+        aiChatTool: 'InterieurPlanner · 7 pieces placed in Living room',
         aiChatAssistant:
-            "Done. The three-seat sofa sits against the long wall facing the windows, with an armchair and a low oak table on a soft rug. By the window there's an oval oak table with eight chairs. Want to see it in 3D?",
+            "Done. The three-seat sofa sits against the long wall with a floor lamp at each end, an armchair beside it and a low oak table on an oval rug. Next to the kitchen there's an oak dining table with six chairs. Want to see it in 3D?",
         view3dEyebrow: '3D view',
         view3dTitle: 'Walk your client through it in 3D',
         view3dBody:
@@ -1328,7 +1328,7 @@ export const nl: typeof en = {
         ctaDemo: 'Bekijk de demo',
         ctaProjects: 'Naar mijn projecten',
         previewAlt: 'Een ingerichte plattegrond met gekleurde vloeren, getekend in de editor',
-        preview3dAlt: 'Dezelfde woning in 3D, met lage muren om in de kamers te kijken',
+        preview3dAlt: 'Dezelfde woning in 3D, in de tuin, met lage muren om in de kamers te kijken',
         preview3dLabel: '3D',
         aiTitle: 'Ontwerp direct vanuit je chat',
         aiBody: 'InterieurPlanner is gemaakt om samen te werken met AI-assistenten. Koppel het één keer aan Claude of ChatGPT en zeg dan gewoon wat je wilt. Alles wat je assistent doet verschijnt in je project, klaar om met de hand bij te werken.',
@@ -1342,10 +1342,10 @@ export const nl: typeof en = {
             'Voeg InterieurPlanner als connector toe in je assistent, log in en begin te praten. Inbegrepen bij een gratis account.',
         aiChatLabel: 'Een voorbeeldgesprek met een AI-assistent',
         aiChatUser:
-            'Richt de woonkamer in voor een gezin van vier. Licht eiken, een saliegroene bank en plek om met acht te eten.',
-        aiChatTool: 'InterieurPlanner · 9 meubels geplaatst in Woonkamer',
+            'Richt de woonkamer in voor een gezin van vier. Licht eiken, een crèmekleurige bank en een tafel om met zes te eten.',
+        aiChatTool: 'InterieurPlanner · 7 meubels geplaatst in Woonkamer',
         aiChatAssistant:
-            'Klaar. De driezitsbank staat tegen de lange muur, met zicht op de ramen, met een fauteuil en een lage eiken tafel op een zacht vloerkleed. Bij het raam staat een ovale eiken tafel met acht stoelen. Zal ik hem in 3D laten zien?',
+            'Klaar. De driezitsbank staat tegen de lange muur, met aan elke kant een staande lamp, een fauteuil ernaast en een lage eiken salontafel op een ovaal vloerkleed. Naast de keuken staat een eiken eettafel met zes stoelen. Zal ik hem in 3D laten zien?',
         view3dEyebrow: '3D-weergave',
         view3dTitle: 'Neem je klant mee in 3D',
         view3dBody:

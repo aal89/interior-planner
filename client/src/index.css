@@ -150,6 +150,8 @@
     }
     html {
         @apply font-sans;
+        /* No rubber-band past the ends of the page: on phones it drags the sticky header away with it. */
+        overscroll-behavior-y: none;
     }
 }
 

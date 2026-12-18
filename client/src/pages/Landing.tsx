@@ -127,7 +127,7 @@ const ChatExample = () => {
                 src="/landing/plan.jpg"
                 alt={t.landing.previewAlt}
                 width={980}
-                height={660}
+                height={448}
                 loading="lazy"
                 className="w-3/4 rounded-md border border-border bg-white"
             />
@@ -193,7 +193,7 @@ export const Landing = () => {
                             src="/landing/editor.jpg"
                             alt={t.landing.previewAlt}
                             width={2000}
-                            height={1194}
+                            height={1180}
                             className="w-full"
                         />
                     </Shot>
@@ -211,7 +211,7 @@ export const Landing = () => {
                             src="/landing/plan.jpg"
                             alt={t.landing.previewAlt}
                             width={980}
-                            height={660}
+                            height={448}
                             loading="lazy"
                             className="w-full bg-white"
                         />
@@ -236,7 +236,7 @@ export const Landing = () => {
                             src="/landing/room-3d.jpg"
                             alt={t.landing.preview3dAlt}
                             width={1600}
-                            height={1114}
+                            height={1074}
                             loading="lazy"
                             className="w-full"
                         />
@@ -375,7 +375,8 @@ export const Landing = () => {
                         </ul>
                     </div>
                 </div>
-                <div className="mx-auto max-w-6xl border-t border-border px-4 py-6 text-xs text-muted-foreground md:px-6">
+                {/* On phones the browser's bottom bar lies over the end of the page: room to scroll it clear. */}
+                <div className="mx-auto max-w-6xl border-t border-border px-4 pt-6 pb-24 text-xs text-muted-foreground md:px-6 md:pb-6">
                     © {new Date().getFullYear()} {APP_NAME}
                 </div>
             </footer>

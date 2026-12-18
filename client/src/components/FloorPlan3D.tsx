@@ -22,6 +22,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { DEFAULT_SUN, type SunStyle } from '@/hooks/use-sun-style';
 import { drawFloor } from '@/lib/floor-texture';
 import { buildPlanScene, FLOOR_MARGIN, LOW_WALL_HEIGHT } from '@/lib/plan-3d';
+import { createPaniniLens } from '@/lib/panini';
 import { EYE_HEIGHT, walkColliders, walkStart } from '@/lib/walk';
 import { EMPTY_PLAN, type FloorPlan, type Point, planBounds, planHeights } from '@shared/floor-plan';
 import { type CatalogItem, SHAPE_HEIGHT } from '@shared/furniture';
@@ -227,6 +228,11 @@ const TURN_SPEED = 2.2;
  * whatever the shape of the view (three's own fov is the vertical one, which a narrow view would crop).
  */
 const WALK_FOV_ACROSS = 95;
+/**
+ * How much the lens squeezes the sides back (Panini's d: 0 a flat lens, whose sides stretch; 1 full
+ * Panini): moderate, so the sides keep their shape while lines high and low bow only a little.
+ */
+const WALK_LENS_STRENGTH = 0.5;
 /** The vertical field stays within this (degrees), for very tall or very wide views. */
 const WALK_FOV_MIN = 50;
 const WALK_FOV_MAX = 85;
@@ -246,7 +252,8 @@ const isTyping = (target: EventTarget | null) =>
  *
  * To make rooms feel as spacious as they are, it looks the way interior photographs do: a wide lens,
  * and walls kept upright. Looking up or down shifts the lens (as a tilt-shift lens does) instead of
- * tilting the camera, so walls never lean in and close the room.
+ * tilting the camera, so walls never lean in and close the room. The lens is a Panini one (see
+ * panini.ts), so what is near the sides of the view is not stretched as a flat wide lens would.
  */
 const Walker = ({
     plan,
@@ -259,6 +266,8 @@ const Walker = ({
 }) => {
     const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
     const domElement = useThree((s) => s.gl.domElement);
+    const lens = useMemo(() => createPaniniLens(WALK_LENS_STRENGTH), []);
+    useEffect(() => () => lens.dispose(), [lens]);
     const position = useRef<Point>({ x: 0, y: 0 });
     const look = useRef({ yaw: 0, pitch: 0 });
     const keys = useRef(new Set<string>());
@@ -339,7 +348,8 @@ const Walker = ({
         };
     }, [controls]);
 
-    useFrame((_, delta) => {
+    // After everything else this frame (priority 1), drawing the view itself through the lens.
+    useFrame(({ gl, scene }, delta) => {
         const dt = Math.min(delta, 0.1);
         const k = keys.current;
         const l = look.current;
@@ -362,14 +372,15 @@ const Walker = ({
         camera.rotation.set(0, l.yaw, 0, 'YXZ');
         // The same width of view in any shape of view, then the lens shifted up or down to look there:
         // a direction `pitch` above the horizon lands in the middle of the view.
-        const across = Math.tan((WALK_FOV_ACROSS * Math.PI) / 360);
-        const fov = (2 * Math.atan(across / camera.aspect) * 180) / Math.PI;
-        camera.fov = Math.min(Math.max(fov, WALK_FOV_MIN), WALK_FOV_MAX);
-        camera.updateProjectionMatrix();
-        const e = camera.projectionMatrix.elements;
-        e[9] = (e[5] as number) * Math.tan(l.pitch);
-        camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-    });
+        const half = (degrees: number) => Math.tan((degrees * Math.PI) / 360);
+        lens.render(gl, scene, camera, {
+            halfAngle: (WALK_FOV_ACROSS * Math.PI) / 360,
+            minHalfHeight: half(WALK_FOV_MIN),
+            maxHalfHeight: half(WALK_FOV_MAX),
+            shift: Math.tan(l.pitch),
+            maxShift: Math.tan(MAX_PITCH),
+        });
+    }, 1);
     return null;
 };
 

@@ -263,6 +263,7 @@ export const FloorPlanCanvas = ({
     onSelect,
     underlay,
     fitRequest,
+    centerRequest = 0,
     rotation,
     placing,
     onPlaced,
@@ -292,6 +293,8 @@ export const FloorPlanCanvas = ({
     underlay: Underlay | null;
     /** Bump to fit the view to the plan, e.g. after an import. */
     fitRequest: number;
+    /** Bump to move the plan to the middle of the view, at the zoom it has. */
+    centerRequest?: number;
     /** How far the view is turned, in quarter turns clockwise. Only the view turns, not the plan. */
     rotation: number;
     /** Catalogue type being placed (furniture tool, or dragged in from the library), or null. */
@@ -391,6 +394,16 @@ export const FloorPlanCanvas = ({
         [plan, rotation],
     );
 
+    /** `view` moved so the plan sits in the middle of a w × h box, as big as it was. */
+    const centerView = useCallback(
+        (view: View, w: number, h: number): View => {
+            const fit = fitPlan(plan, rotation, w, h);
+            if (!fit) return view;
+            return { s: view.s, tx: w / 2 - fit.cx * view.s, ty: h / 2 - fit.cy * view.s };
+        },
+        [plan, rotation],
+    );
+
     // Track the container size; the first measurement also sets the initial view.
     useEffect(() => {
         const el = containerRef.current;
@@ -405,8 +418,9 @@ export const FloorPlanCanvas = ({
 
     if (view === null && size.w > 0) setView(fitView(size.w, size.h));
     // When the canvas resizes (the library opens, the window changes), keep what was in the middle there.
+    // Hidden (behind the 3D view) it measures 0 × 0: that is no size to keep the middle of.
     const [prevSize, setPrevSize] = useState(size);
-    if (size.w !== prevSize.w || size.h !== prevSize.h) {
+    if (size.w > 0 && size.h > 0 && (size.w !== prevSize.w || size.h !== prevSize.h)) {
         setPrevSize(size);
         if (view && prevSize.w > 0)
             setView({ ...view, tx: view.tx + (size.w - prevSize.w) / 2, ty: view.ty + (size.h - prevSize.h) / 2 });
@@ -415,6 +429,12 @@ export const FloorPlanCanvas = ({
     if (fitRequest !== prevFitRequest) {
         setPrevFitRequest(fitRequest);
         if (size.w > 0) setView(fitView(size.w, size.h));
+    }
+    // Waits while hidden, so a request made then is met once the canvas is back on screen.
+    const [prevCenterRequest, setPrevCenterRequest] = useState(centerRequest);
+    if (centerRequest !== prevCenterRequest && size.w > 0 && size.h > 0) {
+        setPrevCenterRequest(centerRequest);
+        if (view) setView(centerView(view, size.w, size.h));
     }
     // Turning the view keeps whatever is at the centre of the screen in place.
     const [prevRotation, setPrevRotation] = useState(rotation);

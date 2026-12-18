@@ -1,4 +1,5 @@
 import {
+    AlignBoxMiddleCenterIcon,
     ArrowDown01Icon,
     BrickWallIcon,
     Cursor01Icon,
@@ -196,6 +197,7 @@ export const FloorPlanEditor = ({
     } = useUnderlay(source.underlay);
     const [importOpen, setImportOpen] = useState(false);
     const [fitRequest, setFitRequest] = useState(0);
+    const [centerRequest, setCenterRequest] = useState(0);
     const [listOpen, setListOpen] = useState(false);
     const [sheetOpen, setSheetOpen] = useState(false);
     /** Length (cm) of the distance just measured with the rescale tool, while asking for its real length. */
@@ -255,6 +257,8 @@ export const FloorPlanEditor = ({
     const switchView = (next: '2d' | '3d') => {
         setView(next);
         if (next === '3d') setSelection(null);
+        // Back from 3D, the drawing is found where it always is: in the middle.
+        else if (view === '3d') setCenterRequest((n) => n + 1);
     };
 
     const deleteSelected = () => {
@@ -663,6 +667,13 @@ export const FloorPlanEditor = ({
                         <ToolbarButton label={t.editor.turnViewRight} onClick={() => setRotation(rotation + 1)}>
                             <HugeiconsIcon icon={RotateRight01Icon} />
                         </ToolbarButton>
+                        <ToolbarButton
+                            label={t.editor.center}
+                            onClick={() => setCenterRequest((n) => n + 1)}
+                            disabled={isEmpty}
+                        >
+                            <HugeiconsIcon icon={AlignBoxMiddleCenterIcon} />
+                        </ToolbarButton>
 
                         <Separator orientation="vertical" className="my-3" />
 
@@ -767,7 +778,18 @@ export const FloorPlanEditor = ({
                                 </div>
                             }
                         >
-                            <FloorPlan3D plan={plan} rotation={rotation} sun={sun} garden={garden} />
+                            <FloorPlan3D
+                                plan={plan}
+                                rotation={rotation}
+                                sun={sun}
+                                garden={garden}
+                                onUseView={(camera3d) => {
+                                    updateSheet({ camera3d, view3d: true });
+                                    toast.success(t.view3d.viewUsed, {
+                                        action: { label: t.sheet.button, onClick: () => setSheetOpen(true) },
+                                    });
+                                }}
+                            />
                         </Suspense>
                     </ViewErrorBoundary>
                 </div>
@@ -816,6 +838,7 @@ export const FloorPlanEditor = ({
                         onSelect={setSelection}
                         underlay={underlay && underlayVisible ? underlay : null}
                         fitRequest={fitRequest}
+                        centerRequest={centerRequest}
                         rotation={rotation}
                         placing={placing}
                         onPlaced={placedFurniture}
@@ -901,7 +924,7 @@ export const FloorPlanEditor = ({
                 open={sheetOpen}
                 onOpenChange={setSheetOpen}
                 plan={plan}
-                look={{ sketch, shadow, sun, marker, detail, rotation }}
+                look={{ sketch, shadow, sun, marker, detail, rotation, garden }}
                 settings={sheet}
                 onSettingsChange={updateSheet}
             />

@@ -1,6 +1,6 @@
 import { Delete02Icon, ImageUpload01Icon, PrinterIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { DEFAULT_PAINT } from '@/components/FillPalette';
@@ -21,6 +21,9 @@ import type { SketchStyle } from '@/hooks/use-sketch-style';
 import type { SunStyle } from '@/hooks/use-sun-style';
 import { type FloorPlan, PAPER_SCALES } from '@shared/floor-plan';
 import { itemList } from '@/lib/item-list';
+
+// three.js only loads when a sheet has a 3D page.
+const Snapshot3D = lazy(() => import('@/components/FloorPlan3D').then((m) => ({ default: m.Snapshot3D })));
 
 /** A3 landscape, in mm and in CSS px (96 per inch). */
 const PAGE_MM = { w: 420, h: 297 };
@@ -75,6 +78,8 @@ export type SheetLook = {
     marker: MarkerStyle;
     detail: boolean;
     rotation: number;
+    /** The 3D page stands the house in its garden. */
+    garden: boolean;
 };
 
 const noop = () => {};
@@ -186,8 +191,26 @@ const Page = ({
     );
 };
 
-/** The sheet's pages: the plan, and the item list if asked for. */
-const SheetPages = ({ plan, look, settings }: { plan: FloorPlan; look: SheetLook; settings: SheetSettings }) => {
+/** The 3D page's picture is drawn this many times the size of its box, sharp enough to print. */
+const PICTURE_SCALE = 1.5;
+
+/** How many pages the sheet has: the plan, and the 3D view and item list when asked for. */
+const pageCount = (plan: FloorPlan, settings: SheetSettings) =>
+    1 + (settings.view3d ? 1 : 0) + (settings.itemList && plan.furniture.length > 0 ? 1 : 0);
+
+/** The sheet's pages: the plan, then the 3D view and the item list if asked for. */
+const SheetPages = ({
+    plan,
+    look,
+    settings,
+    picture,
+}: {
+    plan: FloorPlan;
+    look: SheetLook;
+    settings: SheetSettings;
+    /** The 3D page's picture, once drawn. */
+    picture: string | null;
+}) => {
     const { t, lang: language } = useLanguage();
     const date = settings.date.trim() || new Date().toLocaleDateString(language, { dateStyle: 'long' });
     const rows = itemList(plan, (type) => furnitureName(t, type));
@@ -198,6 +221,17 @@ const SheetPages = ({ plan, look, settings }: { plan: FloorPlan; look: SheetLook
                 <PlanPicture plan={plan} look={look} dimensions={settings.dimensions} scale={scale} />
                 <ScaleBar denominator={scale} />
             </Page>
+            {settings.view3d && (
+                <Page settings={settings} date={date} subtitle={t.sheet.view3dSubtitle}>
+                    {picture ? (
+                        <img src={picture} alt="" className="absolute inset-0 size-full object-cover" />
+                    ) : (
+                        <div className="flex h-full items-center justify-center text-[10pt] text-neutral-500">
+                            {t.sheet.view3dRendering}
+                        </div>
+                    )}
+                </Page>
+            )}
             {settings.itemList && rows.length > 0 && (
                 <Page settings={settings} date={date} subtitle={t.list.title}>
                     <div className="h-full overflow-hidden" style={{ padding: '8mm' }}>
@@ -276,8 +310,15 @@ export const PresentationDialog = ({
     const fileRef = useRef<HTMLInputElement>(null);
     const pageW = PAGE_MM.w * PX_PER_MM;
     const pageH = PAGE_MM.h * PX_PER_MM;
-    const pages = settings.itemList && plan.furniture.length > 0 ? 2 : 1;
+    const pages = pageCount(plan, settings);
     const scale = planScale(plan, look);
+    const [picture, setPicture] = useState<string | null>(null);
+    // A new view is drawn afresh: the old picture would show the wrong one meanwhile.
+    const [prevCamera, setPrevCamera] = useState(settings.camera3d);
+    if (prevCamera !== settings.camera3d) {
+        setPrevCamera(settings.camera3d);
+        setPicture(null);
+    }
 
     const uploadLogo = async (file: File | undefined) => {
         if (!file) return;
@@ -384,6 +425,30 @@ export const PresentationDialog = ({
                             />
                         </label>
                         <label className="flex items-center justify-between gap-2 text-sm">
+                            {t.sheet.view3d}
+                            <Switch
+                                checked={settings.view3d}
+                                onCheckedChange={(view3d) => onSettingsChange({ view3d })}
+                            />
+                        </label>
+                        {settings.view3d && (
+                            <p className="text-[11px] text-muted-foreground">
+                                {settings.camera3d ? t.sheet.view3dChosen : t.sheet.view3dDefault}
+                                {settings.camera3d && (
+                                    <>
+                                        {' '}
+                                        <button
+                                            type="button"
+                                            className="font-medium text-foreground underline underline-offset-2"
+                                            onClick={() => onSettingsChange({ camera3d: null })}
+                                        >
+                                            {t.sheet.view3dReset}
+                                        </button>
+                                    </>
+                                )}
+                            </p>
+                        )}
+                        <label className="flex items-center justify-between gap-2 text-sm">
                             {t.sheet.itemList}
                             <Switch
                                 checked={settings.itemList}
@@ -411,7 +476,7 @@ export const PresentationDialog = ({
                         </p>
                         <Fit width={pageW} height={pageH * pages + 16 * (pages - 1)}>
                             <div className="flex flex-col gap-4 [&_.sheet-page]:shadow-md">
-                                <SheetPages plan={plan} look={look} settings={settings} />
+                                <SheetPages plan={plan} look={look} settings={settings} picture={picture} />
                             </div>
                         </Fit>
                     </div>
@@ -419,9 +484,23 @@ export const PresentationDialog = ({
                 {open && (
                     <PrintArea width={`${PAGE_MM.w}mm`}>
                         <div className="[&_.sheet-page]:break-after-page [&_.sheet-page:last-child]:break-after-auto">
-                            <SheetPages plan={plan} look={look} settings={settings} />
+                            <SheetPages plan={plan} look={look} settings={settings} picture={picture} />
                         </div>
                     </PrintArea>
+                )}
+                {open && settings.view3d && (
+                    <Suspense fallback={null}>
+                        <Snapshot3D
+                            plan={plan}
+                            rotation={look.rotation}
+                            sun={look.sun}
+                            garden={look.garden}
+                            camera={settings.camera3d}
+                            width={Math.round(PLAN_BOX_PX.w * PICTURE_SCALE)}
+                            height={Math.round(PLAN_BOX_PX.h * PICTURE_SCALE)}
+                            onPicture={setPicture}
+                        />
+                    </Suspense>
                 )}
             </DialogContent>
         </Dialog>

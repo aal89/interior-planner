@@ -1,5 +1,6 @@
 import {
     BrickWallIcon,
+    Camera01Icon,
     CenterFocusIcon,
     FullScreenIcon,
     MinimizeScreenIcon,
@@ -9,7 +10,7 @@ import {
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
@@ -19,10 +20,11 @@ import { Toggle } from '@/components/ui/toggle';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
+import type { SheetCamera } from '@/hooks/use-sheet-settings';
 import { DEFAULT_SUN, type SunStyle } from '@/hooks/use-sun-style';
 import { drawFloor } from '@/lib/floor-texture';
 import { buildPlanScene, FLOOR_MARGIN, LOW_WALL_HEIGHT } from '@/lib/plan-3d';
-import { createPaniniLens } from '@/lib/panini';
+import { createPaniniLens, type PaniniLens } from '@/lib/panini';
 import { EYE_HEIGHT, walkColliders, walkStart } from '@/lib/walk';
 import { EMPTY_PLAN, type FloorPlan, type Point, planBounds, planHeights } from '@shared/floor-plan';
 import { type CatalogItem, SHAPE_HEIGHT } from '@shared/furniture';
@@ -241,6 +243,33 @@ const MAX_PITCH = (40 * Math.PI) / 180;
 /** Radians turned per pixel of mouse movement. */
 const MOUSE_SPEED = 0.0022;
 
+/**
+ * Draws the walker's view at `at` (plan cm), facing `yaw` and looking `pitch` up: level, at eye
+ * height, through the wide lens. The same width of view in any shape of view, then the lens shifted
+ * up or down to look there: a direction `pitch` above the horizon lands in the middle of the view.
+ */
+const renderWalkView = (
+    lens: PaniniLens,
+    gl: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    at: Point,
+    yaw: number,
+    pitch: number,
+) => {
+    camera.position.set(at.x / 100, EYE_HEIGHT / 100, at.y / 100);
+    // Level, only turned around: walls stay upright.
+    camera.rotation.set(0, yaw, 0, 'YXZ');
+    const half = (degrees: number) => Math.tan((degrees * Math.PI) / 360);
+    lens.render(gl, scene, camera, {
+        halfAngle: (WALK_FOV_ACROSS * Math.PI) / 360,
+        minHalfHeight: half(WALK_FOV_MIN),
+        maxHalfHeight: half(WALK_FOV_MAX),
+        shift: Math.tan(pitch),
+        maxShift: Math.tan(MAX_PITCH),
+    });
+};
+
 const isTyping = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
@@ -259,10 +288,13 @@ const Walker = ({
     plan,
     onLockChange,
     onExit,
+    poseRef,
 }: {
     plan: FloorPlan;
     onLockChange: (locked: boolean) => void;
     onExit: () => void;
+    /** Kept up to date with where the walker stands and looks, for the presentation's 3D page. */
+    poseRef?: RefObject<SheetCamera | null>;
 }) => {
     const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
     const domElement = useThree((s) => s.gl.domElement);
@@ -367,21 +399,35 @@ const Walker = ({
                 y: position.current.y + (fz * forward + fx * strafe) * step,
             };
         }
-        camera.position.set(position.current.x / 100, EYE_HEIGHT / 100, position.current.y / 100);
-        // Level, only turned around: walls stay upright.
-        camera.rotation.set(0, l.yaw, 0, 'YXZ');
-        // The same width of view in any shape of view, then the lens shifted up or down to look there:
-        // a direction `pitch` above the horizon lands in the middle of the view.
-        const half = (degrees: number) => Math.tan((degrees * Math.PI) / 360);
-        lens.render(gl, scene, camera, {
-            halfAngle: (WALK_FOV_ACROSS * Math.PI) / 360,
-            minHalfHeight: half(WALK_FOV_MIN),
-            maxHalfHeight: half(WALK_FOV_MAX),
-            shift: Math.tan(l.pitch),
-            maxShift: Math.tan(MAX_PITCH),
-        });
+        if (poseRef) poseRef.current = { kind: 'walk', ...position.current, yaw: l.yaw, pitch: l.pitch };
+        renderWalkView(lens, gl, scene, camera, position.current, l.yaw, l.pitch);
     }, 1);
     return null;
+};
+
+/**
+ * Where the camera stands for `view` (in metres), and the point it looks at: the whole plan from
+ * the front of the 2D view, or from above. `minSize` and `lookAt` as for CameraRig.
+ */
+const viewCamera = (view: View, rotation: number, minSize: number, lookAt: number) => {
+    const { min, max } = view.bounds;
+    const cx = (min.x + max.x) / 200;
+    const cz = (min.y + max.y) / 200;
+    const radius = Math.hypot(Math.max(max.x - min.x, max.y - min.y, minSize) / 2, view.height) / 100;
+    const distance = (radius / Math.sin(((FOV / 2) * Math.PI) / 180)) * 1.05;
+    // Down the screen in the 2D view: the camera stands on that side (and a little to the right
+    // for the overview), so the plan reads the same way round as in 2D.
+    const front = unturn(view.kind === 'top' ? { x: 0, y: 1 } : { x: 0.45, y: 1 }, rotation);
+    const len = Math.hypot(front.x, front.y);
+    const fx = front.x / len;
+    const fz = front.y / len;
+    const tilt = (50 * Math.PI) / 180;
+    const position: [number, number, number] =
+        view.kind === 'top'
+            ? [cx + fx * 0.001, distance, cz + fz * 0.001]
+            : [cx + fx * distance * Math.cos(tilt), distance * Math.sin(tilt), cz + fz * distance * Math.cos(tilt)];
+    position[1] += lookAt / 100;
+    return { position, target: [cx, lookAt / 100, cz] as [number, number, number] };
 };
 
 /** Puts the camera where `view` asks: looking at the whole plan from the front of the 2D view, or from above. */
@@ -404,32 +450,28 @@ const CameraRig = ({
     // Only a new request moves the camera: editing heights leaves it where the user put it.
     useEffect(() => {
         if (!controls) return;
-        const { min, max } = view.bounds;
-        const cx = (min.x + max.x) / 200;
-        const cz = (min.y + max.y) / 200;
-        const radius = Math.hypot(Math.max(max.x - min.x, max.y - min.y, minSize) / 2, view.height) / 100;
-        const distance = (radius / Math.sin(((FOV / 2) * Math.PI) / 180)) * 1.05;
-        // Down the screen in the 2D view: the camera stands on that side (and a little to the right
-        // for the overview), so the plan reads the same way round as in 2D.
-        const front = unturn(view.kind === 'top' ? { x: 0, y: 1 } : { x: 0.45, y: 1 }, rotation);
-        const len = Math.hypot(front.x, front.y);
-        const fx = front.x / len;
-        const fz = front.y / len;
-        if (view.kind === 'top') {
-            camera.position.set(cx + fx * 0.001, distance, cz + fz * 0.001);
-        } else {
-            const tilt = (50 * Math.PI) / 180;
-            camera.position.set(
-                cx + fx * distance * Math.cos(tilt),
-                distance * Math.sin(tilt),
-                cz + fz * distance * Math.cos(tilt),
-            );
-        }
-        camera.position.y += lookAt / 100;
-        controls.target.set(cx, lookAt / 100, cz);
+        const { position, target } = viewCamera(view, rotation, minSize, lookAt);
+        camera.position.set(...position);
+        controls.target.set(...target);
         controls.update();
         invalidate();
     }, [view, controls, camera, rotation, invalidate, minSize, lookAt]);
+    return null;
+};
+
+type Vec3 = [number, number, number];
+
+/** Hands out a way to read where the orbiting camera is and what it looks at (in metres). */
+const OrbitPose = ({ readRef }: { readRef: RefObject<(() => { position: Vec3; target: Vec3 } | null) | null> }) => {
+    const camera = useThree((s) => s.camera);
+    const controls = useThree((s) => s.controls) as OrbitControls | null;
+    useEffect(() => {
+        readRef.current = () =>
+            controls ? { position: camera.position.toArray(), target: controls.target.toArray() } : null;
+        return () => {
+            readRef.current = null;
+        };
+    }, [readRef, camera, controls]);
     return null;
 };
 
@@ -475,15 +517,21 @@ export const FloorPlan3D = ({
     rotation,
     sun,
     garden = true,
+    onUseView,
 }: {
     plan: FloorPlan;
     rotation: number;
     sun: SunStyle;
     /** Stand the house in a garden: a lawn, paths out of the doors, trees and shrubs. */
     garden?: boolean;
+    /** Offers to put the view as it is on the presentation's 3D page, and hands it over. */
+    onUseView?: (camera: SheetCamera) => void;
 }) => {
     const { t } = useLanguage();
     const container = useRef<HTMLDivElement>(null);
+    // Where the camera is, for the presentation: read from inside the scene, or kept by the walker.
+    const orbitPose = useRef<(() => { position: Vec3; target: Vec3 } | null) | null>(null);
+    const walkPose = useRef<SheetCamera | null>(null);
     const [supported] = useState(webglAvailable);
     const [lowWalls, setLowWalls] = useState(false);
     const [spin, setSpin] = useState(false);
@@ -541,6 +589,7 @@ export const FloorPlan3D = ({
                 {walk ? (
                     <Walker
                         plan={plan}
+                        poseRef={walkPose}
                         onLockChange={setLocked}
                         onExit={() => {
                             setLocked(false);
@@ -551,6 +600,7 @@ export const FloorPlan3D = ({
                     <>
                         <Controls spin={spin} />
                         <CameraRig rotation={rotation} view={view} />
+                        <OrbitPose readRef={orbitPose} />
                     </>
                 )}
             </Canvas>
@@ -627,6 +677,20 @@ export const FloorPlan3D = ({
                         />
                     </>
                 )}
+                {onUseView && (
+                    <ViewButton
+                        label={t.view3d.useForSheet}
+                        icon={Camera01Icon}
+                        onClick={() => {
+                            if (walk) {
+                                if (walkPose.current) onUseView(walkPose.current);
+                                return;
+                            }
+                            const pose = orbitPose.current?.();
+                            if (pose) onUseView({ kind: 'orbit', ...pose, lowWalls });
+                        }}
+                    />
+                )}
                 <ViewButton
                     label={fullscreen ? t.view3d.exitFullscreen : t.view3d.fullscreen}
                     icon={fullscreen ? MinimizeScreenIcon : FullScreenIcon}
@@ -681,6 +745,114 @@ export const FurniturePreview3D = ({ entry, className }: { entry: CatalogItem; c
                     minSize={Math.max(piece.width, piece.depth, height) * 1.25}
                     lookAt={height / 2}
                 />
+            </Canvas>
+        </div>
+    );
+};
+
+/** Puts the camera for a snapshot where `pose` says: looking around, or walking. */
+const SnapshotCamera = ({ pose }: { pose: SheetCamera }) =>
+    pose.kind === 'walk' ? <WalkSnapshotCamera pose={pose} /> : <OrbitSnapshotCamera pose={pose} />;
+
+const OrbitSnapshotCamera = ({ pose }: { pose: Extract<SheetCamera, { kind: 'orbit' }> }) => {
+    const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+    const invalidate = useThree((s) => s.invalidate);
+    useEffect(() => {
+        camera.position.set(...pose.position);
+        camera.lookAt(...pose.target);
+        camera.updateProjectionMatrix();
+        invalidate();
+    }, [pose, camera, invalidate]);
+    return null;
+};
+
+/** Through the walker's lens; drawing the view this way takes over drawing (priority 1). */
+const WalkSnapshotCamera = ({ pose }: { pose: Extract<SheetCamera, { kind: 'walk' }> }) => {
+    const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+    const invalidate = useThree((s) => s.invalidate);
+    const lens = useMemo(() => createPaniniLens(WALK_LENS_STRENGTH), []);
+    useEffect(() => () => lens.dispose(), [lens]);
+    useEffect(() => invalidate(), [pose, invalidate]);
+    useFrame(({ gl, scene }) => renderWalkView(lens, gl, scene, camera, pose, pose.yaw, pose.pitch), 1);
+    return null;
+};
+
+/** Hands out the picture each time the scene has settled (textures and models arrive later). */
+const SnapshotCapture = ({ onPicture }: { onPicture: (url: string) => void }) => {
+    const gl = useThree((s) => s.gl);
+    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const latest = useRef(onPicture);
+    latest.current = onPicture;
+    useEffect(() => {
+        // No see-through background on paper: the 3D view's own backdrop colour.
+        gl.setClearColor('#f3f1ed', 1);
+        return () => clearTimeout(timer.current);
+    }, [gl]);
+    useFrame(() => {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => latest.current(gl.domElement.toDataURL('image/jpeg', 0.9)), 400);
+    });
+    return null;
+};
+
+/**
+ * The plan in 3D as a picture, for the presentation's 3D page: drawn off screen at `width` ×
+ * `height` px from `camera` (or the 3D view's opening overview), handed out as a JPEG data URL, again
+ * whenever late textures or models change it.
+ */
+export const Snapshot3D = ({
+    plan,
+    rotation,
+    sun,
+    garden,
+    camera,
+    width,
+    height,
+    onPicture,
+}: {
+    plan: FloorPlan;
+    rotation: number;
+    sun: SunStyle;
+    garden: boolean;
+    camera: SheetCamera | null;
+    width: number;
+    height: number;
+    onPicture: (url: string) => void;
+}) => {
+    const [supported] = useState(webglAvailable);
+    const bounds = useMemo(() => planBounds({ ...plan, notes: [] }) ?? EMPTY_BOUNDS, [plan]);
+    const height3d = Math.max(planHeights(plan).wall, ...plan.walls.map((w) => w.height ?? 0));
+    const overview = useMemo<View>(() => ({ kind: 'overview', bounds, height: height3d }), [bounds, height3d]);
+    // The overview turned as the 2D view is, like the 3D view opens.
+    const pose = useMemo<SheetCamera>(() => {
+        if (camera) return camera;
+        const { position, target } = viewCamera(overview, rotation, 200, 0);
+        return { kind: 'orbit', position, target, lowWalls: false };
+    }, [camera, overview, rotation]);
+    if (!supported) return null;
+    const walking = pose.kind === 'walk';
+    const low = pose.kind === 'orbit' && pose.lowWalls;
+    return (
+        <div aria-hidden style={{ position: 'fixed', left: -100000, top: 0, width, height, pointerEvents: 'none' }}>
+            <Canvas
+                shadows="percentage"
+                dpr={1}
+                frameloop="demand"
+                camera={{ fov: FOV, near: 0.05, far: 1000, position: [8, 8, 8] }}
+                gl={{ antialias: true, preserveDrawingBuffer: true }}
+            >
+                <Environment />
+                <PlanModel
+                    plan={plan}
+                    bounds={bounds}
+                    cut={low ? LOW_WALL_HEIGHT : null}
+                    sun={sun}
+                    rotation={rotation}
+                    walking={walking}
+                    outdoor={garden}
+                />
+                <SnapshotCamera pose={pose} />
+                <SnapshotCapture onPicture={onPicture} />
             </Canvas>
         </div>
     );

@@ -132,7 +132,7 @@ export function DashboardPage({ actions }: DashboardPageProps) {
                 </SidebarFooter>
             </Sidebar>
 
-            <SidebarInset className="h-screen overflow-hidden">
+            <SidebarInset className="h-dvh overflow-hidden">
                 {/* Header */}
                 <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-border bg-background px-4 md:px-6">
                     <div className="flex items-center gap-3">

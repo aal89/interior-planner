@@ -53,7 +53,7 @@ export const OAuthConsent = () => {
 
     const app = info?.client_name ?? '';
     return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
+        <div className="flex min-h-dvh flex-col items-center justify-center bg-background px-4">
             <AppLogo className="mb-8" size="lg" />
             <div className="w-full max-w-md rounded-xl border border-border bg-card p-8 shadow-sm">
                 {error ? (

@@ -375,8 +375,7 @@ export const Landing = () => {
                         </ul>
                     </div>
                 </div>
-                {/* On phones the browser's bottom bar lies over the end of the page: room to scroll it clear. */}
-                <div className="mx-auto max-w-6xl border-t border-border px-4 pt-6 pb-24 text-xs text-muted-foreground md:px-6 md:pb-6">
+                <div className="mx-auto max-w-6xl border-t border-border px-4 py-6 text-xs text-muted-foreground md:px-6">
                     © {new Date().getFullYear()} {APP_NAME}
                 </div>
             </footer>

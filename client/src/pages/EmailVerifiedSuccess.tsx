@@ -9,7 +9,7 @@ export function EmailVerifiedSuccess() {
     const ev = t.emailVerified;
 
     return (
-        <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <div className="flex min-h-dvh items-center justify-center bg-background px-4">
             <div className="flex max-w-sm flex-col items-center gap-4 text-center">
                 <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-12 text-emerald-500" />
                 <h1 className="text-lg font-semibold text-foreground">{ev.successTitle}</h1>

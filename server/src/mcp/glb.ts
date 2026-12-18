@@ -3,7 +3,15 @@
 // for a preview picture. The 3D view itself loads the file with three.js's GLTFLoader.
 
 /** A triangle in the piece's frame, in cm: x across (right +), y back to front (front +), z up. */
-export type Triangle = { a: Vec; b: Vec; c: Vec; color: [number, number, number]; alpha: number };
+export type Triangle = {
+    a: Vec;
+    b: Vec;
+    c: Vec;
+    color: [number, number, number];
+    alpha: number;
+    /** Its colour comes from an image texture, which the preview cannot show. */
+    textured: boolean;
+};
 type Vec = [number, number, number];
 
 export type GlbSummary = {
@@ -20,6 +28,8 @@ export type GlbSummary = {
      * colour came from procedural nodes (noise, wave, …), which glTF cannot hold.
      */
     plainWhite: string[];
+    /** Materials whose base colour is an image texture. */
+    textured: string[];
     /** Each embedded image's size in pixels (null when its format could not be read). */
     images: ({ width: number; height: number } | null)[];
 };
@@ -262,7 +272,11 @@ export const readGlb = (file: Uint8Array): GlbSummary => {
                 const order =
                     prim.indices === undefined ? points.map((_, i) => i) : accessor(prim.indices).map((r) => r[0]!);
                 const material = prim.material === undefined ? undefined : gltf.materials?.[prim.material];
-                const [r = 0.8, g = 0.8, b = 0.8, a = 1] = material?.pbrMetallicRoughness?.baseColorFactor ?? [];
+                const textured = !!material?.pbrMetallicRoughness?.baseColorTexture;
+                // A texture's colour is multiplied by the factor, which then is usually left at white.
+                const fallback = textured ? 1 : 0.8;
+                const [r = fallback, g = fallback, b = fallback, a = 1] =
+                    material?.pbrMetallicRoughness?.baseColorFactor ?? [];
                 const color: [number, number, number] = [r, g, b].map((v) => Math.round(255 * linearToSrgb(v))) as [
                     number,
                     number,
@@ -272,7 +286,7 @@ export const readGlb = (file: Uint8Array): GlbSummary => {
                 for (let i = 0; i + 2 < order.length; i += 3) {
                     const [pa, pb, pc] = [points[order[i]!], points[order[i + 1]!], points[order[i + 2]!]];
                     if (!pa || !pb || !pc) throw new GlbError('A mesh refers to vertices it does not have.');
-                    triangles.push({ a: pa, b: pb, c: pc, color, alpha });
+                    triangles.push({ a: pa, b: pb, c: pc, color, alpha, textured });
                 }
                 triangleCount += Math.floor(order.length / 3);
             }
@@ -299,8 +313,13 @@ export const readGlb = (file: Uint8Array): GlbSummary => {
         })
         .map((m, i) => m.name ?? `material ${i + 1}`);
 
+    const textured = (gltf.materials ?? [])
+        .map((m, i) => (m.pbrMetallicRoughness?.baseColorTexture ? (m.name ?? `material ${i + 1}`) : null))
+        .filter((name): name is string => name !== null);
+
     return {
         plainWhite,
+        textured,
         images,
         min,
         max,

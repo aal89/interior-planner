@@ -66,6 +66,8 @@ import {
     sizeWarnings,
 } from './hqModels';
 import { meshPreviewPng, modelPreviewPng } from './modelPreview';
+import { planChecks } from './planChecks';
+import { planPicture } from './planPicture';
 import { describePlan } from './planSummary';
 import { nowSec } from '../utils/time';
 
@@ -79,7 +81,7 @@ Projects are folders (one per client or home) holding floor plans. Each plan is 
 
 Coordinates are in centimetres, seen from above with north up: x grows to the east (right), y grows to the south (down). Directions are given as north, east, south and west. Furniture "facing south" has its front towards the bottom of the plan.
 
-To work on a plan: call get_plan first. It lists the rooms the walls enclose, every wall with its id and the room on each of its sides, and every item with its id. Then make changes with edit_plan: a list of operations applied together, or not at all. Pass the revision get_plan gave you as base_revision, so you never overwrite edits the user made in the editor meanwhile; when that fails, call get_plan again. The edit result says what changed, with the ids of new elements and warnings (overlapping furniture, items outside rooms) worth checking.
+To work on a plan: call get_plan first. It lists the rooms the walls enclose, every wall with its id and the room on each of its sides, and every item with its id. Then make changes with edit_plan: a list of operations applied together, or not at all. Pass the revision get_plan gave you as base_revision, so you never overwrite edits the user made in the editor meanwhile; when that fails, call get_plan again. The edit result says what changed, with the ids of new elements and warnings (overlapping furniture, items outside rooms) worth checking, and checks of the whole plan (windows with furniture in front of them below their sill, doors that would hit furniture as they open). To see your work, call get_plan_picture: the plan drawn from above, with door swings and numbered furniture. Look at it after drawing or furnishing a plan, before telling the user it is done.
 
 Furniture: find a type with search_furniture (the built-in catalogue plus the Studio, furniture people made, shared by everyone). Only when nothing comes close, make a new piece with create_furniture; it joins the shared Studio library.
 
@@ -252,7 +254,8 @@ const hqConventions = (p: { width: number; depth: number }, height: number) => [
     'Start from an empty scene (bpy.ops.wm.read_factory_settings(use_empty=True)), so no default cube, camera or light ends up in the file. Only the piece itself: no floor, walls, cameras or lights.',
     "Z up. Its front (the side you sit on, open, or look at) faces -Y, as Blender's Front view shows it. Pieces against a wall have their back towards +Y.",
     'Centred on the origin in X and Y, its lowest point at Z = 0 (standing on the floor). Apply transforms and modifiers before exporting.',
-    'Materials: Principled BSDF with base colour, roughness and metallic set directly. Procedural textures (noise, wave, voronoi, …) are not exported to GLB: give each part its own plain-coloured material, or bake textures to images (at most 2048 px; 1024 px is usually plenty).',
+    "Materials: Principled BSDF with base colour, roughness and metallic set directly. Procedural textures (noise, wave, voronoi, …) and colour attributes are not exported to GLB: give each part its own plain-coloured material, or bake textures to images and connect each through an Image Texture node (UV-mapped) to the Principled BSDF's Base Color (at most 2048 px; 1024 px is usually plenty). Parts coloured by an image are hatched in get_furniture's flat picture; the 3D view shows the image.",
+    `Keep the file small, as every plan with the piece downloads it: a few MB at most (the limit is ${MAX_HQ_MODEL_BYTES / 1024 / 1024} MB). Images take most of the space: save colour textures as JPEG (export_image_format="JPEG" when exporting) unless they need transparency.`,
     'Detailed but light: bevel edges a little (they catch the light), round what is round with enough segments, cushions soft; aim for 20 000 to 100 000 triangles in total (at most 300 000), no hidden insides.',
     `Before uploading, render it from the front and a corner (Eevee or Workbench) and look at it. The file may be at most ${MAX_HQ_MODEL_BYTES / 1024 / 1024} MB, with textures at most ${MAX_TEXTURE_PX} px on a side.`,
 ];
@@ -285,6 +288,7 @@ const hqUpload = (p: StudioCatalogEntry, userId: string) => {
         conventions: hqConventions(p, pieceHeight(p)),
         upload_url: url,
         method: 'PUT, the GLB file as the body',
+        max_file_mb: MAX_HQ_MODEL_BYTES / 1024 / 1024,
         expires_in_minutes: expiresInMinutes,
         blender_python: uploadScript(url),
         if_the_upload_cannot_reach_the_server:
@@ -317,7 +321,11 @@ const pieceResult = (
     const hqPng = hqPicture(p);
     const pictures = [
         ...(p.model ? ['the model of parts'] : []),
-        ...(hqPng ? ['the 3D HQ model (fitted to the dashed size box, flat shaded in its base colours)'] : []),
+        ...(hqPng
+            ? [
+                  'the 3D HQ model (fitted to the dashed size box, flat shaded in its base colours; parts coloured by an image texture are hatched, the 3D view shows the texture)',
+              ]
+            : []),
     ];
     const result = json({
         ...studioResult(p),
@@ -496,14 +504,44 @@ export const buildMcpServer = (userId: string, clientId: string | null = null) =
             if (!plan) return fail('Plan not found');
             loadStudio();
             const project = getProject(plan.project_id, userId);
+            const parsed = parsePlan(plan.data);
+            const checks = planChecks(parsed);
             return json({
                 id: plan.id,
                 name: plan.name,
                 project: project && { id: project.id, name: project.name },
                 revision: plan.revision,
                 url: planUrl(plan.id),
-                ...describePlan(parsePlan(plan.data)),
+                ...describePlan(parsed),
+                ...(checks.length > 0 ? { checks } : {}),
             });
+        },
+    );
+
+    server.registerTool(
+        'get_plan_picture',
+        {
+            title: 'Picture of a plan',
+            description:
+                'The plan drawn from above as a PNG, to check your work as the user will see it: floors, walls, windows (blue), doors with their leaf and dashed swing, stairs, and furniture in its colour, each piece with its front edge drawn thick. North is up, on a 1 m grid. Labels (furniture numbers, D for doors, W for windows, S for stairs) are explained in the legend, with ids for edit_plan.',
+            inputSchema: { plan_id: z.string() },
+            annotations: { readOnlyHint: true },
+        },
+        ({ plan_id }) => {
+            const plan = getPlan(plan_id, userId);
+            if (!plan) return fail('Plan not found');
+            loadStudio();
+            const parsed = parsePlan(plan.data);
+            const picture = planPicture(parsed);
+            if (!picture) return fail('The plan is empty: there is nothing to draw yet.');
+            const checks = planChecks(parsed);
+            const result = json({
+                id: plan.id,
+                revision: plan.revision,
+                legend: picture.legend,
+                ...(checks.length > 0 ? { checks } : {}),
+            });
+            return { content: [...result.content, image(picture.png, 'image/png')] };
         },
     );
 
@@ -547,11 +585,13 @@ export const buildMcpServer = (userId: string, clientId: string | null = null) =
             });
             if (!saved) return fail('Plan not found');
             if ('conflict' in saved) return fail('The plan changed while editing it. Call get_plan and try again.');
+            const checks = planChecks(result.plan);
             return json({
                 revision: saved.revision,
                 url: planUrl(plan_id),
                 results: result.results,
                 ...(result.warnings.length > 0 ? { warnings: result.warnings } : {}),
+                ...(checks.length > 0 ? { checks } : {}),
             });
         },
     );

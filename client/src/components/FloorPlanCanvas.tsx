@@ -72,7 +72,7 @@ import {
 } from '@shared/floor-plan';
 import { catalogItem, placeFurniture } from '@shared/furniture';
 import { type Region, roomAt } from '@shared/rooms';
-import { coveringSymbol, doorSymbol } from '@/lib/openings';
+import { coveringSymbol, doorSymbol } from '@shared/openings';
 import { sunlight } from '@/lib/sunlight';
 import { finishBands } from '@/lib/wall-finish';
 import { anchorAt, notePoints, noteText as calloutText } from '@/lib/callouts';

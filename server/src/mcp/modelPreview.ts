@@ -12,20 +12,20 @@ import {
 // dashed grey box is the piece's size. Drawn in plain code into a PNG, so the server needs no image
 // library (it compiles to a single binary).
 
-type RGB = [number, number, number];
-type Pt = [number, number];
+export type RGB = [number, number, number];
+export type Pt = [number, number];
 
 const PANEL = 300;
 const MARGIN = 24;
 const GAP = 12;
 
-const rgb = (hex: string): RGB => {
+export const rgb = (hex: string): RGB => {
     const n = Number.parseInt(hex.slice(1), 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
-const darken = ([r, g, b]: RGB, f: number): RGB => [r * f, g * f, b * f];
+export const darken = ([r, g, b]: RGB, f: number): RGB => [r * f, g * f, b * f];
 
-class Raster {
+export class Raster {
     readonly data: Uint8Array;
     constructor(
         readonly width: number,
@@ -34,7 +34,7 @@ class Raster {
         this.data = new Uint8Array(width * height * 3).fill(255);
     }
 
-    private blend(x: number, y: number, [r, g, b]: RGB, alpha: number) {
+    blend(x: number, y: number, [r, g, b]: RGB, alpha: number) {
         if (x < 0 || y < 0 || x >= this.width || y >= this.height) return;
         const i = (y * this.width + x) * 3;
         const d = this.data;
@@ -43,8 +43,11 @@ class Raster {
         d[i + 2] = Math.round(d[i + 2]! * (1 - alpha) + b * alpha);
     }
 
-    /** Fills a polygon (even-odd), sampling each row through its pixel centres. */
-    fill(points: Pt[], color: RGB, alpha = 1) {
+    /**
+     * Fills a polygon (even-odd), sampling each row through its pixel centres. `hatch` draws diagonal
+     * lines in that colour over it.
+     */
+    fill(points: Pt[], color: RGB, alpha = 1, hatch?: RGB) {
         const ys = points.map((p) => p[1]);
         const y0 = Math.max(0, Math.floor(Math.min(...ys)));
         const y1 = Math.min(this.height - 1, Math.ceil(Math.max(...ys)));
@@ -59,7 +62,7 @@ class Raster {
             xs.sort((a, b) => a - b);
             for (let k = 0; k + 1 < xs.length; k += 2) {
                 for (let x = Math.max(0, Math.round(xs[k]!)); x < Math.min(this.width, Math.round(xs[k + 1]!)); x++)
-                    this.blend(x, y, color, alpha);
+                    this.blend(x, y, hatch && (x + y) % 6 < 2 ? hatch : color, alpha);
             }
         }
     }
@@ -275,11 +278,15 @@ const MESH_VIEWS: MeshView[] = [
 
 /**
  * A high-quality model (its triangles, from readGlb) drawn as the 3D view draws it: fitted to the
- * piece's size, from the front, its right side and above, flat shaded. Textures are left out: each
- * triangle has its material's base colour.
+ * piece's size, from the front, its right side and above, flat shaded. Textures cannot be shown here:
+ * a triangle has its material's base colour, hatched when an image texture colours it in the 3D view.
  */
 export const meshPreviewPng = (
-    mesh: { min: Vec3; max: Vec3; triangles: { a: Vec3; b: Vec3; c: Vec3; color: RGB; alpha: number }[] },
+    mesh: {
+        min: Vec3;
+        max: Vec3;
+        triangles: { a: Vec3; b: Vec3; c: Vec3; color: RGB; alpha: number; textured: boolean }[];
+    },
     size: { width: number; depth: number; height: number },
 ): Buffer => {
     const raster = new Raster(PANEL * 3 + GAP * 2, PANEL);
@@ -345,7 +352,7 @@ export const meshPreviewPng = (
                 (shape[0]![1] + shape[1]![1] + shape[2]![1]) / 3,
             ];
             const grown = shape.map(([x, y]): Pt => [x + Math.sign(x - cx) * 0.35, y + Math.sign(y - cy) * 0.35]);
-            raster.fill(grown, darken(t.color, lit), t.alpha);
+            raster.fill(grown, darken(t.color, lit), t.alpha, t.textured ? darken(t.color, lit * 0.6) : undefined);
         }
     });
     return raster.png();

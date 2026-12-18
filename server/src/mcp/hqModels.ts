@@ -135,6 +135,11 @@ export const storeHqModel = (pieceId: string, userId: string, file: Uint8Array):
     if (info.triangles > 100_000) {
         warnings.push(`${info.triangles} triangles is heavy for a plan full of furniture: aim for under 100 000.`);
     }
+    if (summary.textured.length) {
+        warnings.push(
+            `${summary.textured.join(', ')} take their colour from an image texture. The 3D view shows it; get_furniture's flat picture cannot, and draws them hatched. Nothing to fix for that.`,
+        );
+    }
     if (summary.plainWhite.length) {
         warnings.push(
             `${summary.plainWhite.join(', ')} came out plain white. Procedural textures (noise, wave, …) are not exported to GLB: set the base colour directly, or bake the texture to an image. Ignore this if it really is white.`,

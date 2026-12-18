@@ -48,6 +48,12 @@ export const getDb = (): Database => {
         // behind. It cannot be changed inside a transaction, so it is set the moment the file opens.
         db.exec('PRAGMA foreign_keys = ON');
         db.exec('PRAGMA journal_mode = WAL');
+        // SQLite folds the WAL back into the database every 1000 pages (4 MB) by default, and then
+        // reuses the file from the start rather than shrinking it, so a small database carries a
+        // 4 MB WAL for good. Fold it back every 200 pages (800 KB) instead, which costs nothing at
+        // this size, and cut the file back to 1 MB after each time.
+        db.exec('PRAGMA wal_autocheckpoint = 200');
+        db.exec('PRAGMA journal_size_limit = 1048576');
     }
 
     return db;

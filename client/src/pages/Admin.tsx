@@ -967,10 +967,10 @@ function DatabaseSection() {
                     <h3 className="text-sm font-semibold text-foreground">Database</h3>
                     <p className="mt-1 text-sm text-muted-foreground">
                         Size of the site's SQLite database and its backups.
-                        {overview && <span className="ml-1 font-mono text-xs">{overview.database.path}</span>}
+                        {overview && <span className="ml-1 font-mono text-xs break-all">{overview.database.path}</span>}
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <Button size="sm" variant="outline" onClick={fetchOverview} disabled={loading || backingUp}>
                         <HugeiconsIcon icon={RefreshIcon} size={14} strokeWidth={2} />
                         Refresh

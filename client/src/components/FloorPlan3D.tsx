@@ -230,9 +230,9 @@ const TURN_SPEED = 2.2;
 const WALK_FOV_ACROSS = 95;
 /**
  * How much the lens squeezes the sides back (Panini's d: 0 a flat lens, whose sides stretch; 1 full
- * Panini): moderate, so the sides keep their shape while lines high and low bow only a little.
+ * Panini): light, so the sides stretch less while lines high and low stay nearly straight.
  */
-const WALK_LENS_STRENGTH = 0.5;
+const WALK_LENS_STRENGTH = 0.3;
 /** The vertical field stays within this (degrees), for very tall or very wide views. */
 const WALK_FOV_MIN = 50;
 const WALK_FOV_MAX = 85;

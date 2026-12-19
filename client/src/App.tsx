@@ -23,6 +23,7 @@ import { Admin } from '@/pages/Admin';
 import { EmailVerifiedFail } from '@/pages/EmailVerifiedFail';
 import { EmailVerifiedSuccess } from '@/pages/EmailVerifiedSuccess';
 import { Settings } from '@/pages/Settings';
+import { SharedPlan } from '@/pages/SharedPlan';
 
 // Every route pattern here must also be listed in ROUTE_PATTERNS in lib/telemetry.ts and
 // ALLOWED_ROUTES in server/src/routers/telemetry.ts, or its page views are not reported.
@@ -76,6 +77,8 @@ function App() {
                                         </ProtectedRoute>
                                     }
                                 />
+                                {/* No login: the token in the link is the permission. */}
+                                <Route path="/view/:token" element={<SharedPlan />} />
                                 <Route path="*" element={<Navigate to="/" replace />} />
                             </Routes>
                         </AuthProvider>

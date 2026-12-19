@@ -8,13 +8,15 @@ import { AppMark } from '@/components/AppLogo';
 import { FloorPlanEditor } from '@/components/FloorPlanEditor';
 import { useStudioFurniture } from '@/hooks/use-studio-furniture';
 import { LanguageSelector } from '@/components/LanguageSelector';
+import { PlanViewer } from '@/components/PlanViewer';
 import { NameDialog } from '@/components/ProjectDialogs';
-import { SmallScreenNotice } from '@/components/SmallScreenNotice';
+import { ShareDialog } from '@/components/ShareDialog';
 import { ThemeSelector } from '@/components/ThemeSelector';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/context/LanguageContext';
 import { type EditorSettings, parseSettings } from '@/hooks/use-editor-settings';
+import type { PlanSource } from '@/hooks/use-floor-plan';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { Underlay } from '@/hooks/use-underlay';
 import { type FloorPlan, parsePlan } from '@shared/floor-plan';
@@ -177,6 +179,13 @@ const SaveStatusLabel = ({ status }: { status: SaveStatus }) => {
     );
 };
 
+/** The plan on a phone: to look at, following changes made elsewhere (an AI assistant, a computer). */
+const PhonePlan = ({ source, settings }: { source: PlanSource; settings: EditorSettings }) => {
+    const [plan, setPlan] = useState(source.initial);
+    useEffect(() => source.subscribe?.(setPlan), [source]);
+    return <PlanViewer plan={plan} settings={settings} />;
+};
+
 /** A plan saved in one of the user's projects, full screen in the editor. */
 export const PlanEditor = () => {
     const { id = '' } = useParams();
@@ -185,6 +194,8 @@ export const PlanEditor = () => {
     const [notFound, setNotFound] = useState(false);
     const [name, setName] = useState('');
     const [renaming, setRenaming] = useState(false);
+    const [sharing, setSharing] = useState(false);
+    const [shareToken, setShareToken] = useState<string | null>(null);
     const { status, schedule, subscribe, track } = usePlanSync(id);
 
     useEffect(() => {
@@ -193,6 +204,7 @@ export const PlanEditor = () => {
                 track(res.data.plan.revision);
                 setLoaded(res.data);
                 setName(res.data.plan.name);
+                setShareToken(res.data.plan.share_token ?? null);
             } else if (res.status === 404 || res.status === 400) {
                 setNotFound(true);
             } else {
@@ -296,18 +308,29 @@ export const PlanEditor = () => {
                 {notFound ? (
                     <p className="p-6 text-sm text-muted-foreground">{t.plans.notFound}</p>
                 ) : isMobile ? (
-                    <SmallScreenNotice
-                        to={loaded ? `/dashboard/projects/${loaded.project.id}` : '/dashboard'}
-                        label={t.smallScreen.back}
-                    />
+                    // No room to draw on a phone: the plan to look at, as a view-only link shows it.
+                    source &&
+                    studio.ready && <PhonePlan key={id} source={source.plan} settings={source.settings.initial} />
                 ) : (
                     source &&
                     studio.ready && (
-                        <FloorPlanEditor key={id} source={source} status={<SaveStatusLabel status={status} />} />
+                        <FloorPlanEditor
+                            key={id}
+                            source={source}
+                            status={<SaveStatusLabel status={status} />}
+                            onShare={() => setSharing(true)}
+                        />
                     )
                 )}
             </main>
 
+            <ShareDialog
+                open={sharing}
+                onOpenChange={setSharing}
+                planId={id}
+                token={shareToken}
+                onTokenChange={setShareToken}
+            />
             <NameDialog
                 open={renaming}
                 onOpenChange={setRenaming}

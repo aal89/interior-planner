@@ -35,6 +35,7 @@ const ROUTE_PATTERNS = [
     '/dashboard/settings',
     '/dashboard/admin',
     '/plans/:id',
+    '/view/:token',
     '/oauth/consent',
 ];
 

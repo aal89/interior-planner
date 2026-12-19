@@ -157,6 +157,8 @@ const turn = (p: Point, quarters: number): Point => {
 
 type Drag =
     | { kind: 'pan'; startScreen: Point; startView: View }
+    /** Two fingers on a touch screen with the pan tool: they move and zoom the view together. */
+    | { kind: 'pinch'; startMid: Point; startDist: number; startView: View }
     | { kind: 'endpoint'; ends: { id: string; end: WallEnd }[]; anchor: Point; original: FloorPlan }
     | { kind: 'wall'; ends: { id: string; end: WallEnd }[]; startWorld: Point; original: FloorPlan }
     | { kind: 'opening'; id: string; original: FloorPlan }
@@ -337,6 +339,8 @@ export const FloorPlanCanvas = ({
     const containerRef = useRef<HTMLDivElement>(null);
     const svgRef = useRef<SVGSVGElement>(null);
     const dragRef = useRef<Drag | null>(null);
+    /** Where each finger or pen is on screen while down, for pinching with the pan tool. */
+    const pointersRef = useRef(new Map<number, Point>());
 
     const [size, setSize] = useState({ w: 0, h: 0 });
     const [view, setView] = useState<View | null>(null);
@@ -674,6 +678,24 @@ export const FloorPlanCanvas = ({
             capture();
         };
 
+        if (tool === 'pan' && e.pointerType === 'touch') {
+            const pointers = pointersRef.current;
+            pointers.set(e.pointerId, screen);
+            if (pointers.size === 2) {
+                const [p, q] = [...pointers.values()] as [Point, Point];
+                dragRef.current = {
+                    kind: 'pinch',
+                    startMid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 },
+                    startDist: Math.max(dist(p, q), 1),
+                    startView: v,
+                };
+                setPanning(true);
+                capture();
+                return;
+            }
+            if (pointers.size > 2) return;
+        }
+
         if (e.button === 1 || spaceHeld || tool === 'pan') {
             e.preventDefault();
             startPan();
@@ -836,7 +858,22 @@ export const FloorPlanCanvas = ({
         const world = toWorld(screen);
         const drag = dragRef.current;
 
+        if (pointersRef.current.has(e.pointerId)) pointersRef.current.set(e.pointerId, screen);
         switch (drag?.kind) {
+            case 'pinch': {
+                const [p, q] = [...pointersRef.current.values()];
+                if (!p || !q) return;
+                const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+                const s = clampScale((drag.startView.s * dist(p, q)) / drag.startDist);
+                const k = s / drag.startView.s;
+                // The plan point under the fingers' first midpoint stays under their midpoint now.
+                setView({
+                    s,
+                    tx: mid.x - (drag.startMid.x - drag.startView.tx) * k,
+                    ty: mid.y - (drag.startMid.y - drag.startView.ty) * k,
+                });
+                return;
+            }
             case 'pan':
                 setView({
                     ...drag.startView,
@@ -958,8 +995,16 @@ export const FloorPlanCanvas = ({
 
     const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
         const drag = dragRef.current;
-        dragRef.current = null;
+        const pointers = pointersRef.current;
+        pointers.delete(e.pointerId);
         if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+        // One finger of a pinch lifted: the other carries on moving the view from where it is.
+        const [rest] = [...pointers.entries()];
+        if (drag?.kind === 'pinch' && rest) {
+            dragRef.current = { kind: 'pan', startScreen: rest[1], startView: v };
+            return;
+        }
+        dragRef.current = null;
         setPanning(false);
 
         if (drag?.kind === 'newNote') {

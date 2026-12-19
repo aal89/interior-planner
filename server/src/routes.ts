@@ -6,6 +6,7 @@ import { oauthRouter } from './routers/oauth';
 import { projectsRouter } from './routers/projects';
 import { publicRouter } from './routers/public';
 import { settingsRouter } from './routers/settings';
+import { sharingRouter } from './routers/sharing';
 import { studioRouter } from './routers/studio';
 import { telemetryRouter } from './routers/telemetry';
 
@@ -19,6 +20,7 @@ export const routes = [
     cronRouter,
     settingsRouter,
     projectsRouter,
+    sharingRouter,
     studioRouter,
     oauthRouter,
     publicRouter,

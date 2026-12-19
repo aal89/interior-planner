@@ -7,7 +7,15 @@ export type Project = { id: string; name: string; created_at: number; updated_at
 
 export type ProjectSummary = Project & { plan_count: number };
 
-export type PlanSummary = { id: string; project_id: string; name: string; created_at: number; updated_at: number };
+export type PlanSummary = {
+    id: string;
+    project_id: string;
+    name: string;
+    created_at: number;
+    updated_at: number;
+    /** The plan's view-only link token (only in the owner's lists); null while it is not shared. */
+    share_token?: string | null;
+};
 
 /** `data` is passed through parsePlan before use: the server stores it without checking each element. */
 export type SavedPlan = PlanSummary & {

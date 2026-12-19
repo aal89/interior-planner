@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { nowSec } from '../../utils/time';
 import { getDb } from '../sqlite';
@@ -22,7 +23,12 @@ export type PlanSummary = {
     updated_at: number;
 };
 
+/** A plan in its project's list, with its view-only link token (null while not shared). */
+export type PlanListing = PlanSummary & { share_token: string | null };
+
 export type Plan = PlanSummary & {
+    /** The plan's view-only link token, or null while it is not shared. */
+    share_token: string | null;
     /** FloorPlan JSON text. */
     data: string;
     /** Goes up by one with every change to `data`. */
@@ -66,20 +72,21 @@ export const renameProject = (id: string, userId: string, name: string): boolean
 export const deleteProject = (id: string, userId: string): boolean =>
     getDb().prepare('DELETE FROM projects WHERE id = ? AND user_id = ?').run(id, userId).changes > 0;
 
-export const listPlans = (projectId: string, userId: string): PlanSummary[] =>
+export const listPlans = (projectId: string, userId: string): PlanListing[] =>
     getDb()
         .prepare(
-            `SELECT pl.id, pl.project_id, pl.name, pl.created_at, pl.updated_at
+            `SELECT pl.id, pl.project_id, pl.name, pl.share_token, pl.created_at, pl.updated_at
              FROM plans pl JOIN projects p ON p.id = pl.project_id
              WHERE pl.project_id = ? AND p.user_id = ?
              ORDER BY pl.updated_at DESC`,
         )
-        .all(projectId, userId) as PlanSummary[];
+        .all(projectId, userId) as PlanListing[];
 
 export const getPlan = (id: string, userId: string): Plan | null =>
     getDb()
         .prepare(
-            `SELECT pl.id, pl.project_id, pl.name, pl.data, pl.revision, pl.underlay, pl.settings, pl.created_at, pl.updated_at
+            `SELECT pl.id, pl.project_id, pl.name, pl.data, pl.revision, pl.underlay, pl.settings, pl.share_token,
+                    pl.created_at, pl.updated_at
              FROM plans pl JOIN projects p ON p.id = pl.project_id
              WHERE pl.id = ? AND p.user_id = ?`,
         )
@@ -183,3 +190,48 @@ export const deletePlan = (id: string, userId: string): boolean => {
     getDb().prepare('DELETE FROM plans WHERE id = ?').run(id);
     return true;
 };
+
+// ---- View-only links ----
+// A shared plan is read by its token alone, without an owner: the token is the permission. It is
+// random (192 bits) and kept as is, so the owner can copy the link again.
+
+/** The plan's view-only link token, made now if it has none; null when the plan is not the user's. */
+export const sharePlan = (id: string, userId: string): string | null => {
+    const plan = getPlan(id, userId);
+    if (!plan) return null;
+    if (plan.share_token) return plan.share_token;
+    const token = randomBytes(24).toString('base64url');
+    getDb().prepare('UPDATE plans SET share_token = ? WHERE id = ?').run(token, id);
+    return token;
+};
+
+/** Turns the plan's view-only link off: the old link stops working. False when the plan is not the user's. */
+export const unsharePlan = (id: string, userId: string): boolean => {
+    if (!getPlan(id, userId)) return false;
+    getDb().prepare('UPDATE plans SET share_token = NULL WHERE id = ?').run(id);
+    return true;
+};
+
+export type SharedPlan = {
+    name: string;
+    project_name: string;
+    data: string;
+    revision: number;
+    settings: string | null;
+    updated_at: number;
+};
+
+/** A plan by its view-only link token, or null when no plan is shared with that token. */
+export const getSharedPlan = (token: string): SharedPlan | null =>
+    getDb()
+        .prepare(
+            `SELECT pl.name, p.name AS project_name, pl.data, pl.revision, pl.settings, pl.updated_at
+             FROM plans pl JOIN projects p ON p.id = pl.project_id
+             WHERE pl.share_token = ?`,
+        )
+        .get(token) as SharedPlan | null;
+
+/** The revision of a shared plan, or null: what an open view-only page polls. */
+export const getSharedPlanRevision = (token: string): number | null =>
+    (getDb().prepare('SELECT revision FROM plans WHERE share_token = ?').get(token) as { revision: number } | null)
+        ?.revision ?? null;

@@ -6,11 +6,13 @@ import {
     MoreVerticalIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { ConfirmDeleteDialog, formatDate, NameDialog } from '@/components/ProjectDialogs';
+import { ShareDialog } from '@/components/ShareDialog';
+import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -40,6 +42,7 @@ export const Project = () => {
     const [deletingProject, setDeletingProject] = useState(false);
     const [renaming, setRenaming] = useState<PlanSummary | null>(null);
     const [deleting, setDeleting] = useState<PlanSummary | null>(null);
+    const [sharing, setSharing] = useState<PlanSummary | null>(null);
     // Someone who changed the demo in this browser can keep their version in a project.
     const [localPlan] = useState(demoChanged);
 
@@ -97,6 +100,16 @@ export const Project = () => {
         if (res.ok) setPlans((list) => list?.filter((p) => p.id !== plan.id) ?? null);
         else toast.error(t.plans.deleteError);
     };
+
+    /** A plan's link turned on or off: kept in the list, so the badge and the dialog agree. */
+    const setShareToken = useCallback(
+        (token: string | null) => {
+            if (!sharing) return;
+            setSharing((p) => (p ? { ...p, share_token: token } : p));
+            setPlans((list) => list?.map((p) => (p.id === sharing.id ? { ...p, share_token: token } : p)) ?? null);
+        },
+        [sharing],
+    );
 
     if (notFound) {
         return (
@@ -191,7 +204,8 @@ export const Project = () => {
                                 >
                                     {plan.name}
                                 </Link>
-                                <p className="text-xs text-muted-foreground">
+                                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                    {plan.share_token && <Badge variant="secondary">{t.share.shared}</Badge>}
                                     {t.projects.changed.replace('{date}', formatDate(plan.updated_at, lang))}
                                 </p>
                             </div>
@@ -212,6 +226,7 @@ export const Project = () => {
                                     <DropdownMenuItem onClick={() => setRenaming(plan)}>
                                         {t.plans.rename}
                                     </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => setSharing(plan)}>{t.share.menu}</DropdownMenuItem>
                                     <DropdownMenuItem variant="destructive" onClick={() => setDeleting(plan)}>
                                         {t.plans.delete}
                                     </DropdownMenuItem>
@@ -244,6 +259,13 @@ export const Project = () => {
                 initial={renaming?.name}
                 submitLabel={t.projects.save}
                 onSubmit={renamePlan}
+            />
+            <ShareDialog
+                open={sharing !== null}
+                onOpenChange={(open) => !open && setSharing(null)}
+                planId={sharing?.id ?? ''}
+                token={sharing?.share_token ?? null}
+                onTokenChange={setShareToken}
             />
             <ConfirmDeleteDialog
                 open={deleting !== null}

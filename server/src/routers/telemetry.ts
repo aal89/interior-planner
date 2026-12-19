@@ -35,6 +35,7 @@ const ALLOWED_ROUTES = new Set([
     '/dashboard/settings',
     '/dashboard/admin',
     '/plans/:id',
+    '/view/:token',
     '/oauth/consent',
 ]);
 

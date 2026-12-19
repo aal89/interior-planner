@@ -12,6 +12,7 @@ import {
     ImageUpload01Icon,
     Presentation01Icon,
     ShoppingCart01Icon,
+    Share08Icon,
     MagnetIcon,
     Menu01Icon,
     Redo02Icon,
@@ -176,9 +177,12 @@ const ToolbarButton = ({
 export const FloorPlanEditor = ({
     source,
     status,
+    onShare,
 }: {
     source: { plan: PlanSource; underlay: UnderlaySource; settings: SettingsSource };
     status: React.ReactNode;
+    /** Offers the plan's view-only link in the More menu (only for a plan saved in a project). */
+    onShare?: () => void;
 }) => {
     const { t } = useLanguage();
     const { plan, commit, undo, redo, clear, canUndo, canRedo } = useFloorPlan(source.plan);
@@ -721,6 +725,12 @@ export const FloorPlanEditor = ({
                                     <HugeiconsIcon icon={Presentation01Icon} />
                                     {t.sheet.button}
                                 </DropdownMenuItem>
+                                {onShare && (
+                                    <DropdownMenuItem onClick={onShare}>
+                                        <HugeiconsIcon icon={Share08Icon} />
+                                        {t.share.menu}
+                                    </DropdownMenuItem>
+                                )}
                                 <DropdownMenuItem onClick={() => setImportOpen(true)}>
                                     <HugeiconsIcon icon={ImageUpload01Icon} />
                                     {t.importer.open}

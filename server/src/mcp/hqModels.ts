@@ -140,6 +140,11 @@ export const storeHqModel = (pieceId: string, userId: string, file: Uint8Array):
             `${summary.textured.join(', ')} take their colour from an image texture. The 3D view shows it; get_furniture's flat picture cannot, and draws them hatched. Nothing to fix for that.`,
         );
     }
+    if (summary.detailMaps.length) {
+        warnings.push(
+            `Detail maps: ${summary.detailMaps.map((d) => `${d.material} (${d.maps.join(', ')})`).join('; ')}. The 3D view shows them; get_furniture's flat picture cannot. Nothing to fix for that.`,
+        );
+    }
     if (summary.plainWhite.length) {
         warnings.push(
             `${summary.plainWhite.join(', ')} came out plain white. Procedural textures (noise, wave, …) are not exported to GLB: set the base colour directly, or bake the texture to an image. Ignore this if it really is white.`,

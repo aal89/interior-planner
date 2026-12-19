@@ -30,6 +30,8 @@ export type GlbSummary = {
     plainWhite: string[];
     /** Materials whose base colour is an image texture. */
     textured: string[];
+    /** Materials with baked detail maps (normal, roughness/metallic, occlusion), each with the maps it has. */
+    detailMaps: { material: string; maps: string[] }[];
     /** Each embedded image's size in pixels (null when its format could not be read). */
     images: ({ width: number; height: number } | null)[];
 };
@@ -119,7 +121,13 @@ type Gltf = {
     buffers?: { byteLength: number; uri?: string }[];
     materials?: {
         name?: string;
-        pbrMetallicRoughness?: { baseColorFactor?: number[]; baseColorTexture?: unknown };
+        pbrMetallicRoughness?: {
+            baseColorFactor?: number[];
+            baseColorTexture?: unknown;
+            metallicRoughnessTexture?: unknown;
+        };
+        normalTexture?: unknown;
+        occlusionTexture?: unknown;
         alphaMode?: string;
     }[];
     textures?: unknown[];
@@ -317,9 +325,19 @@ export const readGlb = (file: Uint8Array): GlbSummary => {
         .map((m, i) => (m.pbrMetallicRoughness?.baseColorTexture ? (m.name ?? `material ${i + 1}`) : null))
         .filter((name): name is string => name !== null);
 
+    const detailMaps = (gltf.materials ?? []).flatMap((m, i) => {
+        const maps = [
+            m.normalTexture ? 'normal' : null,
+            m.pbrMetallicRoughness?.metallicRoughnessTexture ? 'roughness/metallic' : null,
+            m.occlusionTexture ? 'occlusion' : null,
+        ].filter((map): map is string => map !== null);
+        return maps.length ? [{ material: m.name ?? `material ${i + 1}`, maps }] : [];
+    });
+
     return {
         plainWhite,
         textured,
+        detailMaps,
         images,
         min,
         max,

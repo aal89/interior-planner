@@ -51,7 +51,7 @@ import {
     type Wall,
     wallLength,
 } from '@shared/floor-plan';
-import { canBeBuiltIn, catalogItem, furnitureHeight } from '@shared/furniture';
+import { canBeBuiltIn, catalogItem, furnitureHeight, furnitureSpan } from '@shared/furniture';
 import { cn } from '@/lib/utils';
 
 /** A numeric input that commits on blur or Enter and reverts on Escape or invalid input. */
@@ -727,6 +727,15 @@ export const FurnitureInspector = ({
                 min={0}
                 resetLabel={t.view3d.usualHeight}
                 onChange={(height) => onChange({ height })}
+            />
+            <HeightField
+                id="furniture-elevation"
+                label={t.view3d.elevation}
+                value={item.elevation}
+                fallback={furnitureSpan({ type: item.type, height: item.height }).bottom}
+                min={0}
+                resetLabel={t.view3d.usualElevation}
+                onChange={(elevation) => onChange({ elevation })}
             />
             <ActionButton
                 icon={RotateClockwiseIcon}

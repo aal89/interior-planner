@@ -1,6 +1,6 @@
 // Furniture catalogue and placement rules. Pure: no React, no DOM.
 
-import type { FurnitureModel } from './furniture-models';
+import { type FurnitureModel, paintingBottom } from './furniture-models';
 
 import {
     add,
@@ -205,6 +205,16 @@ export const furnitureHeight = (item: { type: string; height?: number | undefine
  * hang at eye level, and they throw no shadow on the plan and stand in nobody's way.
  */
 export const hangsOnWall = (shape: FurnitureShape) => shape === 'painting';
+
+/**
+ * How far below and above the floor a placed item reaches, in cm: from its elevation (on the floor
+ * when it has none, a painting at eye level) up by its height.
+ */
+export const furnitureSpan = (item: { type: string; height?: number | undefined; elevation?: number | undefined }) => {
+    const height = furnitureHeight(item);
+    const bottom = item.elevation ?? (hangsOnWall(catalogItem(item.type).shape) ? paintingBottom(height) : 0);
+    return { bottom, top: bottom + height };
+};
 
 /** Storage that can be marked as built in, drawn the way designers draw fitted cupboards: a cross per unit. */
 const BUILT_IN_SHAPES: FurnitureShape[] = ['cabinet', 'tallCabinet', 'wardrobe', 'shelf', 'tvCabinet'];

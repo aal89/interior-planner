@@ -12,7 +12,7 @@ import {
     wallLength,
     wallMeasurements,
 } from '../../../shared/floor-plan';
-import { catalogItem, furnitureHeight } from '../../../shared/furniture';
+import { catalogItem, furnitureHeight, furnitureSpan } from '../../../shared/furniture';
 import { FURNITURE_NAMES } from '../../../shared/furniture-names';
 import { allRooms } from '../../../shared/rooms';
 import { compassOf, facingOf, sideNormal } from './planEdits';
@@ -112,6 +112,7 @@ export const describePlan = (plan: FloorPlan) => {
                 depth: r(f.depth),
                 angle: r(f.angle),
                 height: r(furnitureHeight(f)),
+                ...(furnitureSpan(f).bottom > 0 ? { elevation: r(furnitureSpan(f).bottom) } : {}),
                 facing: facingOf(f.angle),
                 room: roomOf({ x: f.x, y: f.y }),
                 ...(entry.flat ? { lies_flat: true } : {}),

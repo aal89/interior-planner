@@ -44,7 +44,15 @@ import {
     WINDOW_COVERINGS,
     withoutOrphans,
 } from '../../../shared/floor-plan';
-import { CATALOG, canBeBuiltIn, catalogItem, isKnownType, placeFurniture } from '../../../shared/furniture';
+import {
+    CATALOG,
+    canBeBuiltIn,
+    catalogItem,
+    furnitureSpan,
+    hangsOnWall,
+    isKnownType,
+    placeFurniture,
+} from '../../../shared/furniture';
 import { roomAt } from '../../../shared/rooms';
 
 // Edits an MCP client makes to a plan, as a list of operations applied in order. They work in the
@@ -221,6 +229,17 @@ export const operationSchema = z.discriminatedUnion('op', [
             color: hex.optional().describe('Paint for its body; default its natural look'),
             built_in: z.boolean().optional().describe('Cabinets, wardrobes and shelves: draw as fitted storage'),
             spec: spec.optional(),
+            elevation: height
+                .optional()
+                .describe(
+                    'How high its bottom is above the floor, cm: standing on something, or where the lower edge of a painting hangs. Default: on the floor; paintings at eye level',
+                ),
+            on_top_of: z
+                .string()
+                .optional()
+                .describe(
+                    "The id of furniture it stands on (a vase on a sideboard): its elevation becomes that piece's top, and without x and y it goes in its middle. Stacked things do not count as overlapping",
+                ),
             snap: z
                 .boolean()
                 .optional()
@@ -244,6 +263,14 @@ export const operationSchema = z.discriminatedUnion('op', [
             built_in: z.boolean().optional(),
             spec: spec.nullable().optional().describe('null removes it'),
             height: height.nullable().optional().describe('Its height in cm, for the 3D view; null: the usual height'),
+            elevation: height
+                .nullable()
+                .optional()
+                .describe('How high its bottom is above the floor, cm; null: on the floor (paintings: at eye level)'),
+            on_top_of: z
+                .string()
+                .optional()
+                .describe('The id of furniture it stands on: its elevation becomes its top'),
         })
         .describe('Moves, turns, resizes or restyles a piece of furniture. Exact: no snapping to walls.'),
     z
@@ -345,6 +372,12 @@ const wallById = (plan: FloorPlan, id: string): Wall => {
     return wall;
 };
 
+const furnitureById = (plan: FloorPlan, id: string): FurnitureItem => {
+    const item = plan.furniture.find((f) => f.id === id);
+    if (!item) throw new EditError(`There is no furniture ${id}. get_plan lists the furniture.`);
+    return item;
+};
+
 /** The unit normal pointing out of a wall's side. */
 export const sideNormal = (wall: Wall, s: 'left' | 'right'): Point => {
     const { n } = wallFrame(wall);
@@ -408,24 +441,43 @@ const checkType = (type: string) => {
 /** Warnings worth telling the model about a placed item: overlaps, standing outside every room. */
 const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
     const warnings: string[] = [];
-    if (!catalogItem(item.type).flat) {
-        const hit = plan.furniture.filter((o) => o.id !== item.id && !catalogItem(o.type).flat && overlaps(o, item));
+    const entry = catalogItem(item.type);
+    const hangs = hangsOnWall(entry.shape);
+    if (!entry.flat) {
+        // Only things that also meet in height: a vase on a sideboard or a painting above it is fine.
+        const span = furnitureSpan(item);
+        const meet = (o: FurnitureItem) => {
+            const s = furnitureSpan(o);
+            return Math.min(s.top, span.top) - Math.max(s.bottom, span.bottom) > 1;
+        };
+        const hit = plan.furniture.filter(
+            (o) => o.id !== item.id && !catalogItem(o.type).flat && meet(o) && overlaps(o, item),
+        );
         if (hit.length > 0) warnings.push(`${item.id} overlaps ${hit.map((o) => o.id).join(', ')}`);
     }
     if (plan.walls.length > 0) {
         const region = roomAt(plan.walls, { x: item.x, y: item.y }, false);
         if (region === null) warnings.push(`${item.id} has its centre inside a wall`);
         else if (region === 'open') warnings.push(`${item.id} is not inside a closed room`);
-        else if (!catalogItem(item.type).flat) {
-            // Corners pulled in a little, so standing flush against a wall is not counted.
+        else if (!entry.flat) {
+            // Corners pulled in a little, so standing flush against a wall is not counted. A painting
+            // hangs with its back on the wall: only its front counts, and it should be against one.
             const centre = { x: item.x, y: item.y };
-            const corners = furnitureCorners(item).map((c) => {
+            const all = furnitureCorners(item);
+            const corners = (hangs ? all.slice(2) : all).map((c) => {
                 const v = sub(centre, c);
                 const len = Math.hypot(v.x, v.y) || 1;
                 return add(c, scale(v, 3 / len));
             });
             if (!corners.every((c) => region.contains(c)))
                 warnings.push(`${item.id} sticks out of its room, through a wall`);
+            else if (hangs) {
+                // A little behind the middle of its back should be in the wall.
+                const behind = scale(sub(all[0]!, all[3]!), 1 / item.depth);
+                const back = add(scale(add(all[0]!, all[1]!), 0.5), scale(behind, 3));
+                if (region.contains(back))
+                    warnings.push(`${item.id} hangs on no wall: put its back against one (against_wall)`);
+            }
         }
     }
     return warnings;
@@ -596,7 +648,11 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             const entry = catalogItem(op.type);
             const width = op.width ?? entry.width;
             const depth = op.depth ?? entry.depth;
-            const base = { id: newId(), type: op.type, width, depth };
+            const base: Omit<FurnitureItem, 'x' | 'y' | 'angle'> = { id: newId(), type: op.type, width, depth };
+            const under = op.on_top_of !== undefined ? furnitureById(plan, op.on_top_of) : undefined;
+            if (under && op.elevation !== undefined) throw new EditError('give elevation or on_top_of, not both');
+            const elevation = under ? furnitureSpan(under).top : op.elevation;
+            if (elevation) base.elevation = elevation;
             let item: FurnitureItem;
             if (op.against_wall) {
                 const wall = wallById(plan, op.against_wall.wall_id);
@@ -609,6 +665,8 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 );
                 const centre = add(add(wall.a, scale(d, along)), scale(out, half + depth / 2));
                 item = { ...base, ...roundPoint(centre), angle: angleFacing(out) };
+            } else if (under && op.x === undefined && op.y === undefined) {
+                item = { ...base, x: under.x, y: under.y, angle: angleFrom(op) ?? under.angle };
             } else {
                 if (op.x === undefined || op.y === undefined) throw new EditError('give x and y, or against_wall');
                 const given = angleFrom(op);
@@ -627,7 +685,14 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             if (op.spec) item.spec = cleanSpec(op.spec);
             return {
                 plan: { ...plan, furniture: [...plan.furniture, item] },
-                result: { furniture: item.id, x: item.x, y: item.y, angle: item.angle, facing: facingOf(item.angle) },
+                result: {
+                    furniture: item.id,
+                    x: item.x,
+                    y: item.y,
+                    angle: item.angle,
+                    facing: facingOf(item.angle),
+                    ...(item.elevation ? { elevation: item.elevation } : {}),
+                },
                 warnings: placementWarnings(plan, item),
             };
         }
@@ -656,10 +721,17 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             else if (op.spec) next.spec = cleanSpec(op.spec);
             if (op.height === null) delete next.height;
             else if (op.height !== undefined) next.height = op.height;
+            if (op.on_top_of !== undefined) {
+                if (op.elevation !== undefined) throw new EditError('give elevation or on_top_of, not both');
+                if (op.on_top_of === next.id) throw new EditError('it cannot stand on itself');
+                next.elevation = furnitureSpan(furnitureById(plan, op.on_top_of)).top;
+            } else if (op.elevation === null) delete next.elevation;
+            else if (op.elevation !== undefined) next.elevation = op.elevation;
+            if (next.elevation === 0) delete next.elevation;
             const others = plan.furniture.map((f) => (f.id === next.id ? next : f));
             return {
                 plan: { ...plan, furniture: others },
-                result: { furniture: next.id },
+                result: { furniture: next.id, ...(next.elevation ? { elevation: next.elevation } : {}) },
                 warnings: placementWarnings({ ...plan, furniture: others }, next),
             };
         }

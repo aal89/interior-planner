@@ -115,6 +115,11 @@ export type FurnitureItem = {
     spec?: FurnitureSpec;
     /** Its height in cm, instead of the usual height of its kind (see furnitureHeight). */
     height?: number;
+    /**
+     * How high its bottom is above the floor, in cm: standing on something (a vase on a platform),
+     * or for a painting where its lower edge hangs. Undefined: on the floor, a painting at eye level.
+     */
+    elevation?: number;
 };
 
 /** Product details of a piece of furniture. Every field is optional; empty ones are left out. */
@@ -1213,9 +1218,10 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             )
             .map((f) => {
                 // Drop a colour that is not a plain hex colour, and a built-in mark that is not `true`.
-                const { color, builtIn, spec, height, ...rest } = f;
+                const { color, builtIn, spec, height, elevation, ...rest } = f;
                 const item: FurnitureItem = builtIn === true ? { ...rest, builtIn } : rest;
                 if (isHeight(height)) item.height = height;
+                if (isHeight(elevation)) item.elevation = elevation;
                 // Keep only the known spec fields that hold text.
                 if (isObject(spec)) {
                     const kept: FurnitureSpec = {};

@@ -943,8 +943,11 @@ const buildFurniture = (
         }
         itemGroup.add(partsGroup);
         if (hangsOnWall(entry.shape)) itemGroup.add(artworkMesh(item, height, mats));
-        // Rugs lie on the floor: lift them a hair so they do not flicker with it.
-        if (entry.flat) itemGroup.position.y = 0.3;
+        // Rugs lie on the floor: lift them a hair so they do not flicker with it. Things standing on
+        // something go up by their elevation; a painting's model hangs at eye level, so it moves from there.
+        if (item.elevation !== undefined)
+            itemGroup.position.y = item.elevation - (hangsOnWall(entry.shape) ? paintingBottom(height) : 0);
+        else if (entry.flat) itemGroup.position.y = 0.3;
         group.add(itemGroup);
         // Its high-quality model replaces the parts once it has loaded (the parts show meanwhile).
         if (entry.hqModel) swapIn(entry.hqModel, partsGroup, (t) => fitHqModel(t, item.width, item.depth, height));

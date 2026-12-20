@@ -12,7 +12,7 @@ import {
     type Wall,
     wallFrame,
 } from '../../../shared/floor-plan';
-import { catalogItem, furnitureHeight, hangsOnWall } from '../../../shared/furniture';
+import { catalogItem, furnitureSpan, hangsOnWall } from '../../../shared/furniture';
 import { furnitureLabel } from './planSummary';
 
 // Things a plan drawn from above hides, worth telling the AI assistant that drew it: a window whose
@@ -43,15 +43,18 @@ const windowChecks = (plan: FloorPlan, items: FurnitureItem[]): string[] => {
         const wall = plan.walls.find((w) => w.id === o.wallId);
         const span = wall && openingSpan(o, wall);
         if (!wall || !span) continue;
-        const { bottom } = openingHeights(o, wall, heights);
+        const { bottom, top: head } = openingHeights(o, wall, heights);
         const half = wall.thickness / 2;
         // Just off either face of the wall, along the window.
         const samples: Point[] = [];
         for (let t = span.t0 + 2; t <= span.t1 - 2; t += 5)
             for (const side of [1, -1]) samples.push(pointOn(wall, t, side * (half + 3)));
-        const hit = items.filter((f) => furnitureHeight(f) > bottom + 2 && samples.some((p) => onFurniture(p, f, 1)));
+        const hit = items.filter((f) => {
+            const span = furnitureSpan(f);
+            return span.top > bottom + 2 && span.bottom < head && samples.some((p) => onFurniture(p, f, 1));
+        });
         if (hit.length === 0) continue;
-        const top = Math.round(Math.max(...hit.map(furnitureHeight)));
+        const top = Math.round(Math.max(...hit.map((f) => furnitureSpan(f).top)));
         const these = hit.length === 1 ? 'it' : 'them';
         out.push(
             `Window ${o.id} in wall ${wall.id} has its sill at ${Math.round(bottom)} cm, but ${hit.map(name).join(', ')} ${hit.length === 1 ? 'stands' : 'stand'} in front of it, up to ${top} cm high. Raise the sill to at least ${top} cm (update_opening with sill), or move the window or ${these}.`,

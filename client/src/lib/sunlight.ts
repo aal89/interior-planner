@@ -15,7 +15,7 @@ import {
     scale,
     wallFrame,
 } from '@shared/floor-plan';
-import { catalogItem, furnitureHeight, hangsOnWall } from '@shared/furniture';
+import { catalogItem, furnitureSpan, hangsOnWall } from '@shared/furniture';
 import { roomAt } from '@shared/rooms';
 
 /** How far past a wall face to look for the room (or the outside) on that side, in cm. */
@@ -88,10 +88,10 @@ export const sunlight = (plan: FloorPlan, direction: Point, elevation: number): 
     const shadows: Point[][] = [];
     if (patches.length > 0) {
         for (const item of plan.furniture) {
-            const height = furnitureHeight(item);
-            if (!height || hangsOnWall(catalogItem(item.type).shape)) continue;
+            const { top } = furnitureSpan(item);
+            if (!top || hangsOnWall(catalogItem(item.type).shape)) continue;
             const foot = furnitureCorners(item);
-            const t = throwOf(height);
+            const t = throwOf(top);
             shadows.push(hull([...foot, ...foot.map((p) => add(p, t))]));
         }
     }

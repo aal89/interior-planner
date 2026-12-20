@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 
 import { FloorPlanEditor } from '@/components/FloorPlanEditor';
 import { PublicNav } from '@/components/PublicNav';
-import { SmallScreenNotice } from '@/components/SmallScreenNotice';
+import { PlanViewer } from '@/components/PlanViewer';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -33,15 +33,20 @@ import {
     saveDemoUnderlay,
 } from '@/lib/demo';
 
-/** Says what the demo is not: saved to an account, or reachable by AI assistants. */
-const DemoBanner = () => {
+/**
+ * Says what the demo is not: saved to an account, or reachable by AI assistants. On a phone, where the
+ * demo is view-only, that a bigger screen lets you try the editing.
+ */
+const DemoBanner = ({ viewOnly }: { viewOnly: boolean }) => {
     const { t } = useLanguage();
     const { state } = useAuth();
     const loggedIn = state === 'loggedin';
     return (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm">
             <HugeiconsIcon icon={InformationCircleIcon} size={16} className="shrink-0 text-amber-600" />
-            <p className="min-w-0 flex-1 text-foreground">{loggedIn ? t.demo.bannerLoggedIn : t.demo.banner}</p>
+            <p className={`min-w-0 flex-1 text-foreground ${viewOnly ? 'text-xs' : ''}`}>
+                {viewOnly ? t.demo.bannerMobile : loggedIn ? t.demo.bannerLoggedIn : t.demo.banner}
+            </p>
             <Link
                 to={loggedIn ? '/dashboard' : '/signup'}
                 className={buttonVariants({ size: 'sm', className: 'shrink-0' })}
@@ -54,13 +59,13 @@ const DemoBanner = () => {
 
 /**
  * The demo at /editor: a finished plan to look around in and change, without an account. Changes are
- * kept in this browser only, and the reset button brings back the original.
+ * kept in this browser only, and the reset button brings back the original. On a phone, where the
+ * editor does not fit, the plan is shown view-only.
  */
 export const Editor = () => {
     const { t } = useLanguage();
     const studio = useStudioFurniture();
     const isMobile = useIsMobile();
-    const { state } = useAuth();
     const [demo, setDemo] = useState<DemoState | null>(null);
     const [failed, setFailed] = useState(false);
     const [changed, setChanged] = useState(demoChanged);
@@ -123,17 +128,16 @@ export const Editor = () => {
     return (
         <div className="flex h-dvh flex-col bg-background">
             <PublicNav fluid />
-            {!isMobile && <DemoBanner />}
+            <DemoBanner viewOnly={isMobile} />
             <main className="min-h-0 flex-1">
-                {isMobile ? (
-                    <SmallScreenNotice
-                        to={state === 'loggedin' ? '/dashboard' : '/'}
-                        label={state === 'loggedin' ? t.smallScreen.back : t.smallScreen.home}
-                    />
-                ) : failed ? (
+                {failed ? (
                     <p className="p-6 text-sm text-muted-foreground">{t.demo.loadError}</p>
-                ) : source && studio.ready ? (
-                    <FloorPlanEditor key={generation} source={source} status={status} />
+                ) : demo && source && studio.ready ? (
+                    isMobile ? (
+                        <PlanViewer key={generation} plan={demo.plan} settings={demo.settings} />
+                    ) : (
+                        <FloorPlanEditor key={generation} source={source} status={status} />
+                    )
                 ) : (
                     <div className="flex h-full items-center justify-center">
                         <Spinner />

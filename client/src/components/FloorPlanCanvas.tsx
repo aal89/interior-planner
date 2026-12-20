@@ -217,8 +217,9 @@ const fitPlan = (plan: FloorPlan, rotation: number, w: number, h: number, paddin
     const b = turn(bounds.max, rotation);
     const bw = Math.abs(b.x - a.x);
     const bh = Math.abs(b.y - a.y);
-    // Note text runs past its line's end by a screen-sized amount: leave room for it.
-    const pad = plan.notes.length > 0 ? FIT_PADDING_NOTES_PX : FIT_PADDING_PX;
+    // Note text runs past its line's end by a screen-sized amount: leave room for it, but never more
+    // than a fifth of the box, so on a phone the plan itself still gets most of the screen.
+    const pad = Math.min(plan.notes.length > 0 ? FIT_PADDING_NOTES_PX : FIT_PADDING_PX, w / 5, h / 5);
     const { x: padX, y: padY } = padding ?? { x: pad, y: pad };
     return {
         s: Math.min((w - padX * 2) / Math.max(bw, 1), (h - padY * 2) / Math.max(bh, 1)),

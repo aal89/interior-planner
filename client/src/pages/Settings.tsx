@@ -299,7 +299,7 @@ export function Settings() {
             {/* Profile */}
             <Section title={t.settings.profileTitle}>
                 {!emailVerified && (
-                    <div className="flex items-start justify-between gap-4 rounded-lg border border-yellow-500/30 bg-yellow-500/5 px-4 py-3">
+                    <div className="flex flex-col gap-3 rounded-lg border border-yellow-500/30 bg-yellow-500/5 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                         <div className="flex items-start gap-2.5">
                             <HugeiconsIcon
                                 icon={AlertCircleIcon}
@@ -318,7 +318,8 @@ export function Settings() {
                         <Button
                             size="sm"
                             variant="outline"
-                            className="shrink-0"
+                            // Under the text on a phone, lined up with it; beside it from sm up.
+                            className="ml-6.5 shrink-0 self-start sm:ml-0"
                             onClick={sendVerification}
                             disabled={sendingVerification}
                         >

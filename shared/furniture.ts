@@ -301,6 +301,9 @@ export const catalogItem = (type: string): CatalogItem =>
     BY_TYPE.get(type) ??
     studio.get(type) ?? { type, category: 'decor', shape: 'cabinet', width: 60, depth: 60, againstWall: false };
 
+/** The smallest turn (degrees, 0–180) from one angle to another. */
+const turnBetween = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+
 /** How far (cm) an item's back may be from a wall face and still be pulled against it. */
 const WALL_REACH = 25;
 /** Within this distance (cm) of the end of a face, an item slides into the corner. */
@@ -311,7 +314,8 @@ const CORNER_REACH = 15;
  * (or past it) turn to face the room and sit flush against the nearest one, sliding into a corner or
  * up against a neighbour on the same wall when close; everything else just snaps to the item grid
  * (when `snap` is on). `runs` are the visible wall faces from `wallMeasurements`; `others` is the
- * rest of the furniture.
+ * rest of the furniture. With `keepAngle` the item keeps its turn and only goes against a wall
+ * that is behind it (its back towards that wall).
  */
 export const placeFurniture = (
     item: FurnitureItem,
@@ -319,6 +323,7 @@ export const placeFurniture = (
     runs: FaceRun[],
     snap: boolean,
     others: FurnitureItem[],
+    { keepAngle = false }: { keepAngle?: boolean } = {},
 ): { item: FurnitureItem; wallId: string | null } => {
     const free = { item: { ...item, ...(snap ? snapToGrid(centre, ITEM_SNAP) : centre) }, wallId: null };
     if (!snap || !catalogItem(item.type).againstWall) return free;
@@ -327,6 +332,7 @@ export const placeFurniture = (
     let best: { run: FaceRun; foot: Point; ahead: number } | null = null;
     for (const run of runs) {
         if (run.exterior || run.cavity) continue;
+        if (keepAngle && turnBetween(item.angle, angleFacing(run.outward)) > 1) continue;
         const { point: foot, t } = projectOnSegment(centre, run.a, run.b);
         if (t <= 0 || t >= 1) continue;
         const rel = sub(centre, foot);
@@ -353,7 +359,7 @@ export const placeFurniture = (
         // …or up against a neighbour standing against the same face, so cabinets line up.
         for (const o of others) {
             if (o.id === item.id) continue;
-            const turn = Math.abs(((((o.angle - angle) % 360) + 540) % 360) - 180);
+            const turn = turnBetween(o.angle, angle);
             const back = dot(sub(o, run.a), run.outward) - o.depth / 2;
             if (turn > 1 || Math.abs(back) > 1) continue;
             const mid = dot(sub(o, run.a), dir);

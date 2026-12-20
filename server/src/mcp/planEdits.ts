@@ -221,9 +221,13 @@ export const operationSchema = z.discriminatedUnion('op', [
             color: hex.optional().describe('Paint for its body; default its natural look'),
             built_in: z.boolean().optional().describe('Cabinets, wardrobes and shelves: draw as fitted storage'),
             spec: spec.optional(),
+            snap: z
+                .boolean()
+                .optional()
+                .describe('false: put it exactly at x, y with the facing or angle given, without moving it to a wall'),
         })
         .describe(
-            'Places a piece of furniture. Items that stand against walls (sofas, beds, cabinets) and are placed by x and y within about 25 cm of a wall turn around and move flush against it, like in the editor.',
+            'Places a piece of furniture. Items that stand against walls (sofas, beds, cabinets) placed by x and y with their back within about 25 cm of a wall move flush against it, like in the editor. With facing or angle given they keep that and only go against the wall behind them; without, they turn to face the room from the nearest wall. snap: false places it exactly.',
         ),
     z
         .object({
@@ -607,12 +611,15 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 item = { ...base, ...roundPoint(centre), angle: angleFacing(out) };
             } else {
                 if (op.x === undefined || op.y === undefined) throw new EditError('give x and y, or against_wall');
-                const angle = angleFrom(op) ?? 0;
-                item = { ...base, x: op.x, y: op.y, angle };
-                // Like dropping it in the editor: things that stand against walls go flush when close.
-                if (entry.againstWall) {
+                const given = angleFrom(op);
+                item = { ...base, x: op.x, y: op.y, angle: given ?? 0 };
+                // Like dropping it in the editor: things that stand against walls go flush when close,
+                // but a facing or angle that was asked for is kept: then only the wall behind counts.
+                if (entry.againstWall && op.snap !== false) {
                     const { runs } = wallMeasurements(plan.walls);
-                    item = placeFurniture(item, { x: op.x, y: op.y }, runs, true, plan.furniture).item;
+                    item = placeFurniture(item, { x: op.x, y: op.y }, runs, true, plan.furniture, {
+                        keepAngle: given !== undefined,
+                    }).item;
                 }
             }
             if (op.color) item.color = op.color;

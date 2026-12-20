@@ -40,7 +40,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         return stored === 'light' || stored === 'dark' ? stored : 'system';
     });
     const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
-        !enabled || theme === 'system' ? systemTheme() : theme,
+        !enabled ? 'light' : theme === 'system' ? systemTheme() : theme,
     );
 
     useEffect(() => {
@@ -52,11 +52,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }, []);
 
     useEffect(() => {
-        // With the flag off the site is dark-only, exactly as it was before the toggle existed.
-        // This also rescues anyone left on light when an admin flips the switch back off.
+        // With the flag off the site is light-only, whatever the user picked or their system prefers.
+        // Their stored choice is kept, and comes back if an admin turns the switch on again.
         if (!enabled) {
-            setResolvedTheme('dark');
-            applyTheme('dark');
+            setResolvedTheme('light');
+            applyTheme('light');
             return;
         }
 

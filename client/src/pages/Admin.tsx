@@ -695,8 +695,8 @@ function SiteSettingsSection() {
                     <ItemContent className="gap-0.5">
                         <ItemTitle>Theme toggle</ItemTitle>
                         <ItemDescription className="line-clamp-none max-w-xl text-xs">
-                            Light/dark/system switch in the navbar. Off forces the dark theme for everyone, including
-                            users already on light.
+                            Light/dark/system switch in the navbar. Off forces the light theme for everyone, including
+                            users already on dark.
                         </ItemDescription>
                     </ItemContent>
                     <ItemActions>

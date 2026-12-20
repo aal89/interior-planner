@@ -10,14 +10,14 @@
       // Runs before first paint so the stored theme is applied without a flash of the wrong
       // colours. Mirrors src/context/ThemeContext.tsx — keep the storage keys and fallback in sync.
       // 'app_theme_toggle' caches the theme_toggle_enabled site flag from the previous visit.
-      // Only a cached '0' forces dark; an unknown flag assumes on, matching the seeded setting, so
-      // a first-time visitor who prefers light does not get a dark frame before /features resolves.
+      // Only a cached '0' forces light; an unknown flag assumes on, matching the seeded setting, so
+      // a first-time visitor who prefers dark does not get a light frame before /features resolves.
       (function () {
         try {
           var stored = localStorage.getItem('app_theme');
           var theme =
             localStorage.getItem('app_theme_toggle') === '0'
-              ? 'dark'
+              ? 'light'
               : stored === 'light' || stored === 'dark'
                 ? stored
                 : window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -26,9 +26,9 @@
           document.documentElement.classList.toggle('dark', theme === 'dark');
           document.documentElement.style.colorScheme = theme;
         } catch (e) {
-          // Storage can be blocked (private mode, embedded webviews); fall back to the historic default.
-          document.documentElement.classList.add('dark');
-          document.documentElement.style.colorScheme = 'dark';
+          // Storage can be blocked (private mode, embedded webviews); fall back to the light theme.
+          document.documentElement.classList.remove('dark');
+          document.documentElement.style.colorScheme = 'light';
         }
       })();
     </script>

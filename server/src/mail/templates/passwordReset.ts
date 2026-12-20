@@ -1,5 +1,5 @@
 import { type Locale, mailMessages } from '../../i18n/translations';
-import { layout } from './layout';
+import { actionEmail } from './layout';
 import type { MailTemplate } from './registration';
 
 export type PasswordResetTemplateData = {
@@ -11,72 +11,20 @@ export type PasswordResetTemplateData = {
 export function passwordResetTemplate(data: PasswordResetTemplateData, locale: Locale): MailTemplate {
     const { name, resetUrl, expiresInHours } = data;
     const m = mailMessages[locale].passwordReset;
-    const lm = mailMessages[locale].layout;
 
-    const hourLabel = expiresInHours === 1 ? m.hourSingular : m.hourPlural;
-    const expiresLabel = `${expiresInHours} ${hourLabel}`;
-
-    const body = m.body.replace('{name}', name);
-    const expiresNotice = m.expiresNotice.replace(
-        '{expiresLabel}',
-        `<strong style="color:#f0f0f0;">${expiresLabel}</strong>`,
-    );
-    const expiresNoticePlain = m.expiresNotice.replace('{expiresLabel}', expiresLabel);
-
-    const html = layout(
-        `
-      <h1 style="margin:0 0 8px;font-size:22px;font-weight:600;color:#f0f0f0;line-height:1.3;">
-        ${m.heading}
-      </h1>
-      <p style="margin:0 0 8px;font-size:14px;line-height:1.7;color:#888888;">
-        ${body}
-      </p>
-      <p style="margin:0 0 24px;font-size:14px;line-height:1.7;color:#888888;">
-        ${expiresNotice}
-      </p>
-
-      <!-- CTA button -->
-      <table role="presentation" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
-        <tr>
-          <td style="border-radius:8px;background-color:#2dd4bf;">
-            <a href="${resetUrl}"
-               style="display:inline-block;padding:11px 24px;font-size:14px;font-weight:600;color:#0c0c0c;text-decoration:none;border-radius:8px;">
-              ${m.cta}
-            </a>
-          </td>
-        </tr>
-      </table>
-
-      <!-- URL fallback -->
-      <p style="margin:0 0 24px;font-size:12px;line-height:1.6;color:#555555;">
-        ${m.urlFallback}<br />
-        <a href="${resetUrl}" style="color:#2dd4bf;word-break:break-all;">${resetUrl}</a>
-      </p>
-
-      <!-- Divider -->
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
-        <tr><td style="height:1px;background-color:#232323;"></td></tr>
-      </table>
-
-      <p style="margin:0;font-size:12px;line-height:1.6;color:#555555;">
-        ${m.disclaimer}
-      </p>
-    `,
+    const { html, text } = actionEmail(
+        {
+            heading: m.heading,
+            body: m.body.replace('{name}', name),
+            expiresNotice: m.expiresNotice,
+            expiresLabel: `${expiresInHours} ${expiresInHours === 1 ? m.hourSingular : m.hourPlural}`,
+            cta: m.cta,
+            url: resetUrl,
+            urlFallback: m.urlFallback,
+            disclaimer: m.disclaimer,
+        },
         locale,
     );
-
-    const text = `${m.heading}
-
-${body} ${expiresNoticePlain}
-
-${m.cta}: ${resetUrl}
-
-${m.urlFallback}
-${resetUrl}
-
-${m.disclaimer}
-
-${lm.footer1}`;
 
     return { subject: m.subject, html, text };
 }

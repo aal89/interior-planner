@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { type Locale } from '../i18n/translations';
 import { send } from '../mail/mailer';
 import { TEMPLATE_PREVIEWS, type TemplateName } from '../mail/templates';
+import { inlineMarkForPreview } from '../mail/templates/mark';
 import { runCronTasks } from './cron';
 import { APP_NAME } from '../constants';
 
@@ -95,17 +96,17 @@ devRouter.get('/mail', (_, res) => {
     const rows = templateNames
         .map((name) => {
             const localeLinks = LOCALES.flatMap((locale) => [
-                `<a href="/dev/mail/${name}?locale=${locale}" style="color:#2dd4bf;text-decoration:none;margin-right:12px;">HTML ${locale} ↗</a>`,
-                `<a href="/dev/mail/${name}/text?locale=${locale}" style="color:#2dd4bf;text-decoration:none;margin-right:12px;">text ${locale} ↗</a>`,
+                `<a href="/dev/mail/${name}?locale=${locale}" style="color:#2446d8;text-decoration:none;margin-right:12px;">HTML ${locale} ↗</a>`,
+                `<a href="/dev/mail/${name}/text?locale=${locale}" style="color:#2446d8;text-decoration:none;margin-right:12px;">text ${locale} ↗</a>`,
             ]).join('');
 
             return `
         <tr>
-          <td style="padding:12px 16px;border-bottom:1px solid #232323;vertical-align:middle;">
-            <strong style="color:#f0f0f0;">${TEMPLATE_PREVIEWS[name].label}</strong>
-            <code style="margin-left:8px;font-size:12px;color:#666;">${name}</code>
+          <td style="padding:12px 16px;border-bottom:1px solid #e7e7ea;vertical-align:middle;">
+            <strong style="color:#0a0a0b;font-weight:600;">${TEMPLATE_PREVIEWS[name].label}</strong>
+            <code style="margin-left:8px;font-size:12px;color:#62626b;">${name}</code>
           </td>
-          <td style="padding:12px 16px;border-bottom:1px solid #232323;white-space:nowrap;">
+          <td style="padding:12px 16px;border-bottom:1px solid #e7e7ea;white-space:nowrap;">
             ${localeLinks}
           </td>
         </tr>`;
@@ -125,27 +126,27 @@ devRouter.get('/mail', (_, res) => {
   <title>Mail previews — ${APP_NAME}</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
-    body { margin: 0; padding: 40px; background: #0c0c0c; color: #f0f0f0;
-           font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
-    h1 { margin: 0 0 4px; font-size: 20px; color: #2dd4bf; }
-    p  { margin: 0 0 28px; font-size: 13px; color: #666; }
-    table { border-collapse: collapse; width: 100%; max-width: 780px;
-            background: #141414; border: 1px solid #232323; border-radius: 8px;
+    body { margin: 0; padding: 40px; background: #f6f6f7; color: #0a0a0b;
+           font-family: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -0.2px; }
+    p  { margin: 0 0 28px; font-size: 13px; color: #62626b; }
+    table { border-collapse: separate; border-spacing: 0; width: 100%; max-width: 780px;
+            background: #fff; border: 1px solid #e7e7ea; border-radius: 8px;
             overflow: hidden; }
     td { font-size: 14px; }
-    .send-box { margin-top: 32px; max-width: 780px; background: #141414;
-                border: 1px solid #232323; border-radius: 8px; padding: 20px 24px; }
-    .send-box h2 { margin: 0 0 16px; font-size: 15px; color: #f0f0f0; }
+    .send-box { margin-top: 32px; max-width: 780px; background: #fff;
+                border: 1px solid #e7e7ea; border-radius: 8px; padding: 20px 24px; }
+    .send-box h2 { margin: 0 0 16px; font-size: 15px; font-weight: 600; color: #0a0a0b; }
     .send-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
     .send-row label { display: flex; flex-direction: column; gap: 5px;
-                      font-size: 12px; color: #888; }
+                      font-size: 12px; color: #62626b; }
     .send-row input, .send-row select {
-      height: 36px; padding: 0 10px; background: #0c0c0c; border: 1px solid #333;
-      border-radius: 6px; color: #f0f0f0; font-size: 13px; outline: none; }
+      height: 36px; padding: 0 10px; background: #fff; border: 1px solid #dcdce0;
+      border-radius: 6px; color: #0a0a0b; font-size: 13px; outline: none; }
     .send-row input { width: 240px; }
-    .send-row input:focus, .send-row select:focus { border-color: #2dd4bf; }
-    .send-btn { height: 36px; padding: 0 18px; background: #2dd4bf; color: #0c0c0c;
-                border: none; border-radius: 6px; font-size: 13px; font-weight: 600;
+    .send-row input:focus, .send-row select:focus { border-color: #2446d8; }
+    .send-btn { height: 36px; padding: 0 18px; background: #2446d8; color: #fff;
+                border: none; border-radius: 6px; font-size: 13px; font-weight: 500;
                 cursor: pointer; }
     .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     #send-status { margin-top: 10px; font-size: 13px; }
@@ -180,9 +181,9 @@ devRouter.get('/mail', (_, res) => {
       const locale = document.getElementById('send-locale').value;
       const btn = document.getElementById('send-btn');
       const status = document.getElementById('send-status');
-      if (!to) { status.style.color = '#f87171'; status.textContent = 'Enter a recipient email.'; return; }
+      if (!to) { status.style.color = '#dc2626'; status.textContent = 'Enter a recipient email.'; return; }
       btn.disabled = true;
-      status.style.color = '#888';
+      status.style.color = '#62626b';
       status.textContent = 'Sending…';
       try {
         const res = await fetch('/dev/mail/send-test', {
@@ -192,14 +193,14 @@ devRouter.get('/mail', (_, res) => {
         });
         const data = await res.json();
         if (res.ok) {
-          status.style.color = '#4ade80';
+          status.style.color = '#15803d';
           status.textContent = 'Sent! Check ' + to;
         } else {
-          status.style.color = '#f87171';
+          status.style.color = '#dc2626';
           status.textContent = 'Error: ' + (data.error ?? res.statusText);
         }
       } catch (e) {
-        status.style.color = '#f87171';
+        status.style.color = '#dc2626';
         status.textContent = 'Error: ' + e.message;
       } finally {
         btn.disabled = false;
@@ -216,7 +217,7 @@ devRouter.get('/mail/:name', (req, res) => {
     const entry = TEMPLATE_PREVIEWS[name];
     if (!entry) return res.status(404).send('Template not found');
     const locale = parseLocale(req.query.locale);
-    return res.type('html').send(entry.render(locale).html);
+    return res.type('html').send(inlineMarkForPreview(entry.render(locale).html));
 });
 
 /** GET /dev/mail/:name/text?locale=en-US — render a template's plain-text version */

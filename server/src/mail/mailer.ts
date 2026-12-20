@@ -7,6 +7,7 @@ import { TimeInMs } from '../TimeInMs';
 
 import { emailVerificationTemplate, passwordResetTemplate, registrationTemplate } from './templates';
 import type { EmailVerificationTemplateData } from './templates';
+import { MARK_CID, MARK_PNG_BASE64 } from './templates/mark';
 import SMTPTransport from 'nodemailer/lib/smtp-transport';
 
 export interface MailMessage {
@@ -62,6 +63,17 @@ async function sendViaProvider(message: MailMessage): Promise<boolean> {
         subject: message.subject,
         html: message.html,
         text: message.text,
+        // The logo in the layout's header, shown inline (see templates/mark.ts).
+        attachments: [
+            {
+                filename: 'logo.png',
+                content: MARK_PNG_BASE64,
+                encoding: 'base64',
+                contentType: 'image/png',
+                cid: MARK_CID,
+                contentDisposition: 'inline',
+            },
+        ],
     });
     return true;
 }

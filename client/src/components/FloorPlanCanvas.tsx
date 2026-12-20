@@ -1760,6 +1760,7 @@ export const FloorPlanCanvas = ({
                                                 kind={f.pattern}
                                                 color={f.color}
                                                 angle={f.patternAngle}
+                                                origin={region.origin}
                                             />
                                         </defs>
                                         <path
@@ -1782,6 +1783,7 @@ export const FloorPlanCanvas = ({
                             kind={paint.pattern}
                             color={paint.color}
                             angle={paint.patternAngle}
+                            origin={fillHover?.origin}
                         />
                     </defs>
                 )}

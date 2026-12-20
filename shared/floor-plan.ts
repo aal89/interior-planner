@@ -31,12 +31,15 @@ export type OpeningKind = 'door' | 'window';
 export const DOOR_STYLES = ['swing', 'double', 'sliding', 'pivot'] as const;
 export type DoorStyle = (typeof DOOR_STYLES)[number];
 
-/** What a door leaf looks like: one smooth slab, raised panels, or glass in a timber frame. */
-export const DOOR_DESIGNS = ['flush', 'panelled', 'glazed'] as const;
+/**
+ * What a door leaf looks like: one smooth slab, raised panels, glass in a timber frame, or a shoji
+ * (a light wooden lattice over paper).
+ */
+export const DOOR_DESIGNS = ['flush', 'panelled', 'glazed', 'shoji'] as const;
 export type DoorDesign = (typeof DOOR_DESIGNS)[number];
 
-/** What hangs in front of a window, on its `flip` side. */
-export const WINDOW_COVERINGS = ['none', 'curtain', 'blinds'] as const;
+/** What hangs in front of a window, on its `flip` side: shoji are two sliding lattice-and-paper panels. */
+export const WINDOW_COVERINGS = ['none', 'curtain', 'blinds', 'shoji'] as const;
 export type WindowCovering = (typeof WINDOW_COVERINGS)[number];
 
 /** A door or window cut into a wall. It lives on the wall, so it moves and is deleted with it. */
@@ -58,7 +61,7 @@ export type Opening = {
     style?: DoorStyle;
     /** Doors: what the leaf looks like (in 3D). Missing means `flush`. */
     design?: DoorDesign;
-    /** Windows: curtain or blinds. Missing means none. */
+    /** Windows: curtain, blinds or shoji panels. Missing means none. */
     covering?: WindowCovering;
     /** Windows: height of the sill above the floor in cm, instead of the plan's. */
     sill?: number;
@@ -169,6 +172,7 @@ export const FLOOR_PATTERNS = [
     'smallTiles',
     'checker',
     'terrazzo',
+    'tatami',
 ] as const;
 export type FloorPatternKind = (typeof FLOOR_PATTERNS)[number];
 
@@ -178,7 +182,7 @@ export type Fill = {
     /** Base colour, `#rrggbb`; patterns are drawn in shades of it. */
     color: string;
     pattern: FloorPatternKind;
-    /** Pattern direction: 0, or 90 to turn planks and parquet a quarter. */
+    /** Pattern direction: 0, or 90 to turn planks, parquet and tatami a quarter. */
     patternAngle: number;
 };
 

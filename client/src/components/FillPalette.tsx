@@ -39,7 +39,7 @@ export type Paint = { color: string | null; pattern: FloorPatternKind; patternAn
 export const DEFAULT_PAINT: Paint = { color: DEFAULT_FILL_COLOR, pattern: 'solid', patternAngle: 0 };
 
 /** Patterns whose direction can be turned. */
-const DIRECTIONAL: FloorPatternKind[] = ['planks', 'parquet', 'herringbone', 'chevron'];
+const DIRECTIONAL: FloorPatternKind[] = ['planks', 'parquet', 'herringbone', 'chevron', 'tatami'];
 
 export const Swatches = ({ value, onChange }: { value: string | null; onChange: (color: string) => void }) => {
     const { t } = useLanguage();

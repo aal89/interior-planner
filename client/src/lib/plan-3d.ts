@@ -68,6 +68,9 @@ const DOOR_COLOR = '#f7f5f1';
 const FRAME_COLOR = '#e9e7e2';
 const STAIR_COLOR = '#c9a77f';
 const CURTAIN_COLOR = '#efe9df';
+/** Shoji: pale hinoki for the frame and lattice, warm white paper. */
+const SHOJI_WOOD = '#dcc49a';
+const SHOJI_PAPER = '#f7f2e6';
 
 /** How the fixed part materials look. */
 const C = PART_MATERIAL_COLORS;
@@ -315,6 +318,60 @@ const HANDLE_HEIGHT = 105;
 const HANDLE_INSET = 7;
 
 /**
+ * A shoji, `w` wide and `full` tall but cut off at `h`, `thick` deep: a light timber frame and a
+ * kumiko lattice over translucent paper, with a solid board along the bottom `kick` cm. Built along
+ * x from 0 and up from 0, centred on its thickness.
+ */
+const shojiPanel = (w: number, h: number, full: number, thick: number, kick: number, mats: Materials) => {
+    const group = new THREE.Group();
+    const wood = mats.standard(SHOJI_WOOD, { roughness: 0.65 });
+    const paper = mats.get(
+        'shoji-paper',
+        () =>
+            new THREE.MeshStandardMaterial({
+                color: SHOJI_PAPER,
+                emissive: '#fff4dc',
+                emissiveIntensity: 0.12,
+                roughness: 1,
+                transparent: true,
+                opacity: 0.85,
+                side: THREE.DoubleSide,
+            }),
+    );
+    const box = (x0: number, x1: number, y0: number, y1: number, depth: number, m: THREE.Material) => {
+        const top = Math.min(y1, h);
+        if (top - y0 < 0.05 || x1 - x0 < 0.05) return;
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, top - y0, depth), m);
+        mesh.position.set((x0 + x1) / 2, (y0 + top) / 2, 0);
+        mesh.castShadow = !m.transparent;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+    };
+    const stile = Math.min(3.5, w * 0.08);
+    const rail = Math.min(4, full * 0.05);
+    const low = Math.max(rail, kick);
+    box(0, stile, 0, full, thick, wood);
+    box(w - stile, w, 0, full, thick, wood);
+    box(stile, w - stile, 0, low, thick, wood);
+    box(stile, w - stile, full - rail, full, thick, wood);
+    // The paper, with the lattice standing proud of it: about 22 cm wide and 28 cm tall cells.
+    const [x0, x1, y0, y1] = [stile, w - stile, low, full - rail];
+    box(x0, x1, y0, y1, 0.3, paper);
+    const bar = 1.2;
+    const cols = Math.max(1, Math.round((x1 - x0) / 22));
+    const rows = Math.max(1, Math.round((y1 - y0) / 28));
+    for (let i = 1; i < cols; i++) {
+        const x = x0 + ((x1 - x0) * i) / cols;
+        box(x - bar / 2, x + bar / 2, y0, y1, thick * 0.7, wood);
+    }
+    for (let j = 1; j < rows; j++) {
+        const y = y0 + ((y1 - y0) * j) / rows;
+        box(x0, x1, y - bar / 2, y + bar / 2, thick * 0.7, wood);
+    }
+    return group;
+};
+
+/**
  * A door leaf in its own frame: across its width along x (0 at the hinge … `w`), up along y from the
  * floor, its thickness along z centred on 0. Cut off at `h` (the low-walls view), dropping what is above.
  */
@@ -343,6 +400,20 @@ const doorLeaf = (w: number, h: number, full: number, design: DoorDesign, mats: 
             box(x1 - bar, x1, y0 + bar, y1 - bar, z0, z1, moulding);
         }
     };
+
+    if (design === 'shoji') {
+        leaf.add(shojiPanel(w, h, full, LEAF, Math.min(25, full * 0.12), mats));
+        // No lever: a recessed round pull on both faces, and no hinges to show on a sliding screen.
+        const hx = w - HANDLE_INSET - 2;
+        for (const sz of [1, -1]) {
+            if (HANDLE_HEIGHT + 4 > h) break;
+            const pull = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 0.4, 20), mats.fixed('dark'));
+            pull.rotation.x = Math.PI / 2;
+            pull.position.set(hx, HANDLE_HEIGHT, sz * (t + 0.1));
+            leaf.add(pull);
+        }
+        return leaf;
+    }
 
     if (design === 'glazed') {
         // A timber frame (wide bottom rail) around glass, with two glazing bars across it.
@@ -498,6 +569,8 @@ const CURTAIN_GAP = 9;
 const CURTAIN_FOLD = 9;
 const CURTAIN_FOLD_DEPTH = 3;
 const BLIND_COLOR = '#f4f2ee';
+/** Shoji over a window reach this far past it and over each other. */
+const SHOJI_LAP = 4;
 const PIVOT_INSET = 0.18;
 
 const buildOpening = (
@@ -574,6 +647,32 @@ const buildOpening = (
                 rodGroup.add(finial);
             }
             placeAlong(group, rodGroup, at(from, off), d);
+        }
+    } else if (o.covering === 'shoji') {
+        // Two shoji panels on two tracks, closed over the window and overlapping in the middle.
+        const from = Math.max(0, t0 - SHOJI_LAP);
+        const to = Math.min(len, t1 + SHOJI_LAP);
+        const mid = (t0 + t1) / 2;
+        const lo = Math.max(0, bottom - 3);
+        const hi = Math.min(top + 3, wallHeight(w, heights) - 1);
+        const panelTop = clip(hi);
+        const thick = 2.4;
+        /** From the wall face to the front of the outer track's panel. */
+        const reach = 1.5 + 2 * thick + 0.6;
+        if (panelTop > lo) {
+            for (const [a, b, track] of [
+                [from, mid + SHOJI_LAP, 0],
+                [mid - SHOJI_LAP, to, 1],
+            ] as const) {
+                const screen = shojiPanel(b - a, panelTop - lo, hi - lo, thick, 0, mats);
+                screen.position.y = lo;
+                placeAlong(group, screen, at(a, half + 1.5 + thick / 2 + track * (thick + 0.6)), d);
+            }
+        }
+        // The head track the panels slide in.
+        if (cut === null || hi < cut) {
+            const wood = mats.standard(SHOJI_WOOD, { roughness: 0.65 });
+            addMesh(group, panel(at(from, half + reach / 2), at(to, half + reach / 2), reach, hi, hi + 3), wood);
         }
     } else if (o.covering === 'blinds') {
         // A venetian blind let down a quarter of the window: a head rail, slats and a bottom rail.

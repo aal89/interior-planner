@@ -17,6 +17,11 @@ export type Region = {
     path: string;
     /** Which grid cells the area covers, to tell whether two clicks are in the same room. */
     contains: (p: Point) => boolean;
+    /**
+     * The area's north-west corner on the wall faces (cm): where floors laid to the room, such as
+     * tatami, start from.
+     */
+    origin: Point;
 };
 
 type Grid = {
@@ -25,6 +30,9 @@ type Grid = {
     w: number;
     h: number;
     blocked: Uint8Array;
+    /** Every x and every y a wall outline has a corner at, to snap the grid's cell edges onto. */
+    cornerXs: number[];
+    cornerYs: number[];
 };
 
 const insideConvex = (p: Point, poly: Point[]) => {
@@ -75,7 +83,23 @@ const buildGrid = (walls: Wall[]): Grid | null => {
                 if (insideConvex(c, points)) blocked[j * w + i] = 1;
             }
     }
-    return { x0, y0, w, h, blocked };
+    const cornerXs = polygons.flatMap(({ points }) => points.map((p) => p.x));
+    const cornerYs = polygons.flatMap(({ points }) => points.map((p) => p.y));
+    return { x0, y0, w, h, blocked, cornerXs, cornerYs };
+};
+
+/** `v` moved onto the nearest of `candidates` within a cell of it, if there is one. */
+const snapTo = (v: number, candidates: number[]) => {
+    let best = v;
+    let bestDist = CELL;
+    for (const c of candidates) {
+        const dist = Math.abs(c - v);
+        if (dist < bestDist) {
+            best = c;
+            bestDist = dist;
+        }
+    }
+    return best;
 };
 
 const cellOf = (g: Grid, p: Point) => {
@@ -175,8 +199,20 @@ export const roomAt = (walls: Wall[], seed: Point, remember = true): Region | 'o
             if (!inside[c]) continue;
             for (const n of [c - 1, c + 1, c - g.w, c + g.w]) if (g.blocked[n]) grown[n] = 1;
         }
+        // The first cells inside start within half a cell of the wall faces; snap onto the faces.
+        let minI = g.w;
+        let minJ = g.h;
+        for (let c = 0; c < inside.length; c++) {
+            if (!inside[c]) continue;
+            minI = Math.min(minI, c % g.w);
+            minJ = Math.min(minJ, Math.floor(c / g.w));
+        }
         return {
             path: traceOutline(g, grown),
+            origin: {
+                x: snapTo(g.x0 + minI * CELL, g.cornerXs),
+                y: snapTo(g.y0 + minJ * CELL, g.cornerYs),
+            },
             contains: (p: Point) => {
                 const c = cellOf(g, p);
                 return c >= 0 && inside[c] === 1;

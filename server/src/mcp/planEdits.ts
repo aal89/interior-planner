@@ -167,8 +167,13 @@ export const operationSchema = z.discriminatedUnion('op', [
             design: z
                 .enum(DOOR_DESIGNS)
                 .optional()
-                .describe('Doors: what the leaf looks like: flush (smooth, the default), panelled or glazed (glass)'),
-            covering: z.enum(WINDOW_COVERINGS).optional().describe('Windows: curtain or blinds'),
+                .describe(
+                    'Doors: what the leaf looks like: flush (smooth, the default), panelled, glazed (glass) or shoji (wooden lattice over paper)',
+                ),
+            covering: z
+                .enum(WINDOW_COVERINGS)
+                .optional()
+                .describe('Windows: curtain, blinds or shoji (two sliding lattice-and-paper panels)'),
             opens_to: side
                 .optional()
                 .describe(
@@ -278,11 +283,14 @@ export const operationSchema = z.discriminatedUnion('op', [
             op: z.literal('set_floor'),
             at: point.describe('Any point inside the room'),
             color: hex.describe('Base colour; patterns are drawn in shades of it'),
-            pattern: z.enum(FLOOR_PATTERNS).optional().describe('Default solid'),
+            pattern: z
+                .enum(FLOOR_PATTERNS)
+                .optional()
+                .describe('Default solid. tatami: 90 × 180 cm mats with dark cloth borders, rows staggered'),
             pattern_angle: z
                 .union([z.literal(0), z.literal(90)])
                 .optional()
-                .describe('90 turns planks and parquet'),
+                .describe('90 turns planks, parquet, herringbone, chevron and tatami'),
         })
         .describe("Colours a room's floor, replacing any floor it had. The room must be closed off by walls."),
     z

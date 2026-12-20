@@ -1,4 +1,4 @@
-import type { FloorPatternKind } from '@shared/floor-plan';
+import type { FloorPatternKind, Point } from '@shared/floor-plan';
 
 // Floor patterns as SVG <pattern>s in world centimetres: drawn inside a path that carries the
 // world-to-screen transform, they scale and turn with the plan like real boards and tiles.
@@ -166,6 +166,45 @@ const Terrazzo = ({ color }: { color: string }) => (
     </>
 );
 
+/**
+ * Tatami: 180 × 90 cm mats of woven rush, a dark cloth border (heri) along each long side, rows
+ * staggered by half a mat so four corners never meet. The weave shows as faint lines across the mat.
+ */
+const TATAMI_L = 180;
+const TATAMI_W = 90;
+const TATAMI_HERI = 3.5;
+const TATAMI_WEAVE = Array.from({ length: Math.floor(TATAMI_L / 3) - 1 }, (_, i) => (i + 1) * 3);
+const TatamiMat = ({ x, y, color }: { x: number; y: number; color: string }) => {
+    const heri = shade(color, 0.42);
+    return (
+        <g transform={`translate(${x} ${y})`}>
+            <rect width={TATAMI_L} height={TATAMI_W} fill={color} />
+            <path
+                d={TATAMI_WEAVE.map((wx) => `M ${wx} ${TATAMI_HERI} V ${TATAMI_W - TATAMI_HERI}`).join(' ')}
+                stroke={shade(color, 0.9)}
+                strokeWidth={0.4}
+            />
+            <rect width={TATAMI_L} height={TATAMI_HERI} fill={heri} />
+            <rect y={TATAMI_W - TATAMI_HERI} width={TATAMI_L} height={TATAMI_HERI} fill={heri} />
+            {/* The short ends, where the mats butt up without a border: a plain dark joint. */}
+            <path
+                d={`M 0 0 V ${TATAMI_W} M ${TATAMI_L} 0 V ${TATAMI_W}`}
+                stroke="rgba(0,0,0,0.3)"
+                strokeWidth={LINE_WIDTH * 1.6}
+            />
+        </g>
+    );
+};
+
+/** Mats laid in different directions catch the light differently: each row a slightly other tone. */
+const Tatami = ({ color }: { color: string }) => (
+    <>
+        <TatamiMat x={0} y={0} color={color} />
+        <TatamiMat x={-TATAMI_W} y={TATAMI_W} color={shade(color, 0.94)} />
+        <TatamiMat x={TATAMI_W} y={TATAMI_W} color={shade(color, 0.94)} />
+    </>
+);
+
 const SIZE: Record<Exclude<FloorPatternKind, 'solid'>, [number, number]> = {
     planks: [120, 72],
     parquet: [60, 60],
@@ -175,32 +214,37 @@ const SIZE: Record<Exclude<FloorPatternKind, 'solid'>, [number, number]> = {
     smallTiles: [15, 15],
     checker: [100, 100],
     terrazzo: [80, 80],
+    tatami: [TATAMI_L, TATAMI_W * 2],
 };
 
-/** A `<pattern id>` for a floor of `color` in `kind`, turned by `angle` degrees. Null for solid. */
+/** Patterns laid out from the room's corner, so whole mats meet the walls; the rest run on from 0,0. */
+const FROM_ROOM_CORNER: FloorPatternKind[] = ['tatami'];
+
+/**
+ * A `<pattern id>` for a floor of `color` in `kind`, turned by `angle` degrees. Null for solid.
+ * `origin` is the room's north-west corner, where patterns laid to the room start.
+ */
 export const FloorPatternDef = ({
     id,
     kind,
     color,
     angle,
+    origin,
 }: {
     id: string;
     kind: FloorPatternKind;
     color: string;
     angle: number;
+    origin?: Point;
 }) => {
     if (kind === 'solid') return null;
     const [w, h] = SIZE[kind];
     // Herringbone is drawn square to its tile; turning it another 45° lays its rows across.
     const turn = angle + (kind === 'herringbone' ? 45 : 0);
+    const shift = origin && FROM_ROOM_CORNER.includes(kind) ? `translate(${origin.x} ${origin.y})` : '';
+    const transform = [shift, turn ? `rotate(${turn})` : ''].filter(Boolean).join(' ');
     return (
-        <pattern
-            id={id}
-            patternUnits="userSpaceOnUse"
-            width={w}
-            height={h}
-            patternTransform={turn ? `rotate(${turn})` : undefined}
-        >
+        <pattern id={id} patternUnits="userSpaceOnUse" width={w} height={h} patternTransform={transform || undefined}>
             {kind === 'planks' && <Planks color={color} />}
             {kind === 'parquet' && <Parquet color={color} />}
             {kind === 'herringbone' && <Herringbone color={color} />}
@@ -209,6 +253,7 @@ export const FloorPatternDef = ({
             {kind === 'smallTiles' && <Tiles color={color} size={15} />}
             {kind === 'checker' && <Checker color={color} />}
             {kind === 'terrazzo' && <Terrazzo color={color} />}
+            {kind === 'tatami' && <Tatami color={color} />}
         </pattern>
     );
 };

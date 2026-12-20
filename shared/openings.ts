@@ -123,6 +123,9 @@ const CURTAIN_DEPTH = 7;
 const BLIND_GAP = 2;
 const BLIND_DEPTH = 4;
 const BLIND_SLAT = 8;
+/** Shoji over a window: panels this thick, reaching this far past the window and over each other. */
+const SHOJI_PANEL = 3;
+const SHOJI_LAP = 4;
 
 export const coveringSymbol = (o: Opening, w: Wall): OpeningSymbol | null => {
     const span = openingSpan(o, w);
@@ -141,6 +144,22 @@ export const coveringSymbol = (o: Opening, w: Wall): OpeningSymbol | null => {
             pts.push(at(t, half + CURTAIN_GAP + wave));
         }
         sym.curves.push(pts);
+    } else if (o.covering === 'shoji') {
+        // Two shoji panels on two tracks, each a little over half the window, overlapping in the middle.
+        const from = Math.max(0, span.t0 - SHOJI_LAP);
+        const to = Math.min(len, span.t1 + SHOJI_LAP);
+        const mid = (span.t0 + span.t1) / 2;
+        const inner = half + BLIND_GAP;
+        const outer = inner + SHOJI_PANEL;
+        sym.panels.push(
+            [at(from, inner), at(mid + SHOJI_LAP, inner), at(mid + SHOJI_LAP, outer), at(from, outer)],
+            [
+                at(mid - SHOJI_LAP, outer),
+                at(to, outer),
+                at(to, outer + SHOJI_PANEL),
+                at(mid - SHOJI_LAP, outer + SHOJI_PANEL),
+            ],
+        );
     } else {
         const inner = half + BLIND_GAP;
         const outer = inner + BLIND_DEPTH;

@@ -56,13 +56,14 @@ export const drawFloor = async (
                         <rect x={0.6} y={0.6} width={TERRACE_SLAB - 1.2} height={TERRACE_SLAB - 1.2} fill="#d8d2c8" />
                     </pattern>
                 )}
-                {fills.map(({ f }) => (
+                {fills.map(({ f, region }) => (
                     <FloorPatternDef
                         key={f.id}
                         id={`f${f.id}`}
                         kind={f.pattern}
                         color={f.color}
                         angle={f.patternAngle}
+                        origin={region.origin}
                     />
                 ))}
             </defs>

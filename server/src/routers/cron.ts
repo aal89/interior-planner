@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { ok } from 'assert';
 import config from '../config';
 import { log } from '../log';
+import { refreshIfStale } from '../services/ipAccess';
 import { createBackup, getBackupVolume, listBackups, resolveBackupPath } from '../services/backup';
 
 export const cronRouter = Router();
@@ -14,13 +15,9 @@ export const cronRouter = Router();
 // listing it in CRON_TASKS. Tasks run concurrently and one failing never stops the others.
 type CronTask = () => Promise<unknown>;
 
-const exampleTask: CronTask = async () => {
-    // Replace with real work: expire stale rows, send digest mails, sync a third-party API, ...
-    return { noop: true };
-};
-
 const CRON_TASKS: Record<string, CronTask> = {
-    example: exampleTask,
+    // The Dutch IP ranges for the IP check, fetched again from RIPE NCC once they are a day old.
+    dutchIpRanges: refreshIfStale,
 };
 
 export const runCronTasks = async (_req: Request, res: Response) => {

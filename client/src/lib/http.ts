@@ -76,13 +76,20 @@ async function patch<T>(url: string, body: unknown): Promise<ApiResponse<T>> {
         : { ok: false, status: res.status, data: data as { message?: string } };
 }
 
-async function del(url: string): Promise<{ ok: boolean; status: number }> {
+/** A refused delete carries the server's message, when it sent one. */
+async function del(url: string): Promise<{ ok: boolean; status: number; message?: string }> {
     const res = await fetch(url, {
         method: 'DELETE',
         headers: buildHeaders(),
     });
     syncCorrelationId(res);
-    return { ok: res.ok, status: res.status };
+    if (res.ok) return { ok: true, status: res.status };
+    const body = (await res.json().catch(() => null)) as { message?: unknown } | null;
+    return {
+        ok: false,
+        status: res.status,
+        ...(typeof body?.message === 'string' ? { message: body.message } : {}),
+    };
 }
 
 // Saves a file the API returns, rather than parsing it as JSON. It goes through the same headers

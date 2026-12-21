@@ -4,6 +4,8 @@ export type SiteSettings = {
     registration_enabled: boolean;
     registration_disabled_message: string;
     theme_toggle_enabled: boolean;
+    /** Only visitors from Dutch IP ranges (and the allowlist) get in; see services/ipAccess.ts. */
+    geo_block_enabled: boolean;
 };
 
 export const getSiteSetting = (key: string): string | null => {
@@ -24,5 +26,6 @@ export const getAllSiteSettings = (): SiteSettings => {
         registration_enabled: map.registration_enabled !== '0',
         registration_disabled_message: map.registration_disabled_message ?? '',
         theme_toggle_enabled: map.theme_toggle_enabled !== '0',
+        geo_block_enabled: map.geo_block_enabled === '1',
     };
 };

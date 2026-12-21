@@ -12,6 +12,8 @@ import { promoteUserToAdmin } from './db/data/users';
 import { initDbPool } from './db/pool';
 import { runPendingMigrations } from './db/migrate';
 import { createMcpRouter } from './mcp/router';
+import { ipAccessMiddleware } from './middlewares/ipAccess';
+import { initIpAccess } from './services/ipAccess';
 import { routes } from './routes';
 import { devRouter } from './routers/dev';
 import { NodeSDK, api, logs, resources, tracing } from '@opentelemetry/sdk-node';
@@ -76,13 +78,18 @@ if (config.get('deploymentEnv') === 'prod') {
 
 const app = express();
 
-app.set('trust proxy', true);
+// Exactly one reverse proxy sits in front of the app: req.ip is the address it saw, the last one in
+// X-Forwarded-For. Anything a client wrote further left in that header is ignored, which the Dutch-only
+// IP check (middlewares/ipAccess.ts) depends on.
+app.set('trust proxy', 1);
 
 app.use(cookieParser());
 // MCP clients (and the OAuth endpoints they log in through) call from other origins with bearer
 // tokens, so they come before the app's own CORS policy and bring their own. See mcp/router.ts.
 app.use(contextMiddleware);
 app.use(createMcpRouter());
+// After the MCP router, which stays open to AI assistants calling from abroad; before everything else.
+app.use(ipAccessMiddleware);
 app.use(
     cors({
         // Same-origin requests (the SPA served from public/) never need CORS. This only matters when
@@ -93,9 +100,29 @@ app.use(
     }),
 );
 
+// Google, Bing and DuckDuckGo may index the public pages (the landing page, the demo editor, login and
+// signup), with the scripts and styles they need to render them; what is private or per user stays out,
+// and so does every other crawler. Their addresses are let in by the Dutch-only IP check too
+// (services/ipAccess.ts).
+const ROBOTS_TXT = `User-agent: Googlebot
+User-agent: Bingbot
+User-agent: DuckDuckBot
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /plans/
+Disallow: /view/
+Disallow: /oauth/
+Disallow: /verified/
+Disallow: /forgot-password
+Disallow: /reset-password
+
+User-agent: *
+Disallow: /
+`;
+
 app.get('/robots.txt', (_, res) => {
     res.type('text/plain');
-    res.send('User-agent: *\nDisallow: /');
+    res.send(ROBOTS_TXT);
 });
 
 app.use(express.static('public'));
@@ -144,6 +171,9 @@ const main = async () => {
 
     healthCheckDb();
     log().info('SQLite DB reachable');
+
+    // The Dutch-only IP check: its settings and ranges, fetched from RIPE NCC in the background when stale.
+    initIpAccess();
 
     const pgConnectionString = config.get('db.connectionString');
     if (pgConnectionString) {

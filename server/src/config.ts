@@ -41,6 +41,11 @@ let config: {
         pass: string;
         from: string;
     };
+    geoBlock: {
+        // GEO_BLOCK_FORCE_OFF=true lets everyone in whatever the admin page says: the way back in
+        // after locking yourself out.
+        forceOff: boolean;
+    };
     cron: {
         secret: string;
     };
@@ -115,6 +120,9 @@ export default {
                 user: process.env.SMTP_USER ?? '',
                 pass: process.env.SMTP_PASS ?? '',
                 from: process.env.SMTP_FROM ?? `${APP_NAME} <noreply@example.com>`,
+            },
+            geoBlock: {
+                forceOff: process.env.GEO_BLOCK_FORCE_OFF === 'true',
             },
             cron: {
                 secret: process.env.CRON_SECRET ?? '',

@@ -25,7 +25,16 @@ const MAX_UNDERLAY_CHARS = 1_900_000;
 // The sheet's logo is the bulk of it: a PNG of at most 600 px.
 const MAX_SETTINGS_CHARS = 1_000_000;
 
-const EMPTY_PLAN = { version: 1, walls: [], openings: [], stairs: [], furniture: [], notes: [], fills: [] };
+const EMPTY_PLAN = {
+    version: 1,
+    walls: [],
+    openings: [],
+    stairs: [],
+    furniture: [],
+    notes: [],
+    fills: [],
+    roomNames: [],
+};
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

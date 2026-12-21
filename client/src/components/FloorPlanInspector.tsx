@@ -11,7 +11,7 @@ import {
     RulerIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { FurnitureColorPicker, Swatches } from '@/components/FillPalette';
 import { furnitureName } from '@/components/FurnitureLibrary';
@@ -50,6 +50,8 @@ import {
     type StairTurn,
     type Wall,
     wallLength,
+    MAX_ROOM_NAME,
+    type RoomName,
 } from '@shared/floor-plan';
 import { canBeBuiltIn, catalogItem, furnitureHeight, furnitureSpan } from '@shared/furniture';
 import { cn } from '@/lib/utils';
@@ -874,6 +876,68 @@ export const NoteColorPicker = ({
                 </Toggle>
             ))}
         </div>
+    );
+};
+
+/** A room's name: its text, to type over. */
+export const RoomNameInspector = ({
+    roomName,
+    autoFocus,
+    onRename,
+    onDelete,
+    onClose,
+}: {
+    roomName: RoomName;
+    /** Put the cursor in the name with its text selected: for a name just made with the tool. */
+    autoFocus: boolean;
+    onRename: (name: string) => void;
+    onDelete: () => void;
+    onClose: () => void;
+}) => {
+    const { t } = useLanguage();
+    const [text, setText] = useState(roomName.name);
+    const [prev, setPrev] = useState(roomName.name);
+    if (roomName.name !== prev) {
+        setPrev(roomName.name);
+        setText(roomName.name);
+    }
+    // Focused once the click that placed the name is over: focusing while it is still going on loses
+    // the focus to the plan again.
+    const input = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (!autoFocus) return;
+        const timer = setTimeout(() => input.current?.focus());
+        return () => clearTimeout(timer);
+    }, [autoFocus]);
+    const finish = () => {
+        const name = text.trim();
+        if (name && name !== roomName.name) onRename(name);
+        else setText(roomName.name);
+    };
+    return (
+        <Panel title={t.rooms.title} onClose={onClose} onDelete={onDelete}>
+            <div>
+                <label htmlFor="room-name" className="mb-1 block text-xs text-muted-foreground">
+                    {t.rooms.name}
+                </label>
+                <Input
+                    id="room-name"
+                    ref={input}
+                    value={text}
+                    maxLength={MAX_ROOM_NAME}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => setText(e.target.value)}
+                    onBlur={finish}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.currentTarget.blur();
+                        if (e.key === 'Escape') {
+                            setText(roomName.name);
+                            setPrev(roomName.name);
+                        }
+                    }}
+                />
+            </div>
+        </Panel>
     );
 };
 

@@ -119,6 +119,13 @@ export const en = {
         },
         items: FURNITURE_NAMES.en,
     },
+    rooms: {
+        tool: 'Room names',
+        hint: 'Click in a room to give it a name. Drag a name to move it.',
+        title: 'Room name',
+        name: 'Name',
+        defaultName: 'Room',
+    },
     notes: {
         tool: 'Notes',
         note: 'Note',
@@ -1007,6 +1014,13 @@ export const nl: typeof en = {
             decor: 'Decoratie',
         },
         items: FURNITURE_NAMES.nl,
+    },
+    rooms: {
+        tool: 'Ruimtenamen',
+        hint: 'Klik in een ruimte om er een naam aan te geven. Sleep een naam om hem te verplaatsen.',
+        title: 'Ruimtenaam',
+        name: 'Naam',
+        defaultName: 'Ruimte',
     },
     notes: {
         tool: 'Notities',

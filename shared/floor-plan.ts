@@ -235,6 +235,13 @@ export type Fill = {
 };
 
 /**
+ * A room's name (living room, bedroom 1), written on the plan at `at`. It names the room that point
+ * lies in; the room itself is worked out from the walls, like a floor fill's.
+ */
+export type RoomName = { id: string; at: Point; name: string };
+export const MAX_ROOM_NAME = 60;
+
+/**
  * How high things are, in cm above the floor: what the 3D view builds the plan up to. Each one can be
  * overridden per wall, door, window or piece of furniture.
  */
@@ -263,6 +270,7 @@ export type FloorPlan = {
     furniture: FurnitureItem[];
     notes: Note[];
     fills: Fill[];
+    roomNames: RoomName[];
 };
 
 export type WallEnd = 'a' | 'b';
@@ -275,6 +283,7 @@ export const EMPTY_PLAN: FloorPlan = {
     furniture: [],
     notes: [],
     fills: [],
+    roomNames: [],
 };
 
 export const DEFAULT_WALL_THICKNESS = 10;
@@ -541,6 +550,7 @@ export const rescalePlan = (
             ...(n.anchor?.kind === 'wall' && { anchor: { ...n.anchor, v: n.anchor.v * factor } }),
         })),
         fills: plan.fills.map((f) => ({ ...f, seed: at(f.seed) })),
+        roomNames: plan.roomNames.map((r) => ({ ...r, at: at(r.at) })),
     };
 };
 
@@ -1219,6 +1229,7 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             furniture?: unknown;
             notes?: unknown;
             fills?: unknown;
+            roomNames?: unknown;
             heights?: unknown;
         };
         if (data.version !== 1 || !Array.isArray(data.walls)) return EMPTY_PLAN;
@@ -1379,7 +1390,14 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                 if (isHeight(value) && (key !== 'wall' || value > 0)) heights[key] = value;
             }
         }
-        const plan: FloorPlan = { version: 1, walls, openings, stairs, furniture, notes, fills };
+        // Plans saved before rooms had names have none.
+        const roomNames = (Array.isArray(data.roomNames) ? (data.roomNames as unknown[]) : []).flatMap(
+            (r): RoomName[] =>
+                isObject(r) && typeof r.id === 'string' && isPoint(r.at) && typeof r.name === 'string' && r.name.trim()
+                    ? [{ id: r.id, at: { x: r.at.x, y: r.at.y }, name: r.name.trim().slice(0, MAX_ROOM_NAME) }]
+                    : [],
+        );
+        const plan: FloorPlan = { version: 1, walls, openings, stairs, furniture, notes, fills, roomNames };
         if (Object.keys(heights).length > 0) plan.heights = heights;
         return withoutOrphans(plan);
     } catch {

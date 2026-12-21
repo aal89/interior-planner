@@ -19,6 +19,7 @@ import {
     StairsIcon,
     Tree06Icon,
     ArmchairIcon,
+    LabelIcon,
     PaintBucketIcon,
     RulerDimensionLineIcon,
     RulerIcon,
@@ -40,6 +41,7 @@ import {
     FurnitureInspector,
     NoteColorPicker,
     NoteInspector,
+    RoomNameInspector,
     OpeningInspector,
     PlanHeightsButton,
     StairInspector,
@@ -149,6 +151,7 @@ const TOOL_SHORTCUTS: Record<string, Tool> = {
     s: 'stairs',
     n: 'note',
     b: 'fill',
+    t: 'roomName',
     m: 'measure',
     h: 'pan',
 };
@@ -236,6 +239,10 @@ export const FloorPlanEditor = ({
     const selectedItem =
         selection?.kind === 'furniture' ? plan.furniture.find((f) => f.id === selection.id) : undefined;
     const selectedNote = selection?.kind === 'note' ? plan.notes.find((n) => n.id === selection.id) : undefined;
+    const selectedRoomName =
+        selection?.kind === 'roomName' ? plan.roomNames.find((r) => r.id === selection.id) : undefined;
+    /** A room name just placed (or picked) with the room name tool: its panel opens ready to type. */
+    const [typeRoomName, setTypeRoomName] = useState<string | null>(null);
     const isEmpty =
         walls.length === 0 && plan.stairs.length === 0 && plan.furniture.length === 0 && plan.notes.length === 0;
 
@@ -278,6 +285,8 @@ export const FloorPlanEditor = ({
         if (selection.kind === 'furniture')
             commit({ ...plan, furniture: plan.furniture.filter((f) => f.id !== selection.id) });
         if (selection.kind === 'note') commit({ ...plan, notes: plan.notes.filter((n) => n.id !== selection.id) });
+        if (selection.kind === 'roomName')
+            commit({ ...plan, roomNames: plan.roomNames.filter((r) => r.id !== selection.id) });
         setSelection(null);
     };
 
@@ -543,6 +552,7 @@ export const FloorPlanEditor = ({
         { value: 'stairs', label: t.editor.toolStairs, icon: StairsIcon },
         { value: 'note', label: t.notes.tool, icon: PencilEdit02Icon },
         { value: 'fill', label: t.fill.tool, icon: PaintBucketIcon },
+        { value: 'roomName', label: t.rooms.tool, icon: LabelIcon },
         { value: 'measure', label: t.editor.toolMeasure, icon: RulerIcon },
         { value: 'pan', label: t.editor.toolPan, icon: HandGrabIcon },
     ];
@@ -890,6 +900,11 @@ export const FloorPlanEditor = ({
                         rotation={rotation}
                         placing={placing}
                         onPlaced={placedFurniture}
+                        onRoomNamed={(id) => {
+                            changeTool('select');
+                            setSelection({ kind: 'roomName', id });
+                            setTypeRoomName(id);
+                        }}
                         noteColor={noteColor}
                         smoothNotes={smoothNotes}
                         onSmoothNotesChange={setSmoothNotes}
@@ -941,6 +956,23 @@ export const FloorPlanEditor = ({
                         <StairInspector
                             stair={selectedStair}
                             onChange={(patch) => updateStair(selectedStair, patch)}
+                            onDelete={deleteSelected}
+                            onClose={() => setSelection(null)}
+                        />
+                    )}
+                    {tool === 'select' && selectedRoomName && (
+                        <RoomNameInspector
+                            key={selectedRoomName.id}
+                            roomName={selectedRoomName}
+                            autoFocus={typeRoomName === selectedRoomName.id}
+                            onRename={(name) =>
+                                commit({
+                                    ...plan,
+                                    roomNames: plan.roomNames.map((r) =>
+                                        r.id === selectedRoomName.id ? { ...r, name } : r,
+                                    ),
+                                })
+                            }
                             onDelete={deleteSelected}
                             onClose={() => setSelection(null)}
                         />

@@ -48,6 +48,10 @@ export const describePlan = (plan: FloorPlan) => {
                 from: room.min,
                 to: room.max,
                 point_inside: room.inside,
+                ...(() => {
+                    const named = plan.roomNames.find((n) => room.contains(n.at));
+                    return named ? { name: named.name, name_id: named.id } : {};
+                })(),
                 floor: floor ? { id: floor.id, color: floor.color, pattern: floor.pattern } : null,
                 furniture: plan.furniture.filter((f) => room.contains({ x: f.x, y: f.y })).map((f) => f.id),
             };
@@ -133,6 +137,12 @@ export const describePlan = (plan: FloorPlan) => {
             steps: s.steps,
             open: s.open === true,
         })),
+        ...(() => {
+            const astray = plan.roomNames.filter((n) => roomOf(n.at) === null);
+            return astray.length > 0
+                ? { room_names_outside_rooms: astray.map((n) => ({ id: n.id, name: n.name, at: rp(n.at) })) }
+                : {};
+        })(),
         notes: plan.notes.map((n) => ({
             id: n.id,
             text: n.text,

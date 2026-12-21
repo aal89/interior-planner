@@ -59,6 +59,7 @@ const GLYPHS: Record<string, string[]> = {
     S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
     N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
     T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+    R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
     m: ['00000', '00000', '11010', '10101', '10101', '10101', '10101'],
 };
 
@@ -128,7 +129,8 @@ const arcPoints = ({ from, to, radius, sweep }: Arc): Point[] => {
     });
 };
 
-export type PlanLegend = Record<string, { id: string; what: string }>;
+/** What each label stands for: its id for edit_plan (a room without a name has none), and what it is. */
+export type PlanLegend = Record<string, { id?: string; what: string }>;
 
 /** The plan from above as a PNG, with what each label on it stands for. Null for an empty plan. */
 export const planPicture = (plan: FloorPlan): { png: Buffer; legend: PlanLegend } | null => {
@@ -276,6 +278,16 @@ export const planPicture = (plan: FloorPlan): { png: Buffer; legend: PlanLegend 
     });
 
     for (const { key, at } of labels) label(raster, key, at, [20, 20, 120]);
+
+    // Rooms, numbered as get_plan numbers them: at their name, or in their middle.
+    rooms.forEach((room, i) => {
+        const named = plan.roomNames.find((n) => room.contains(n.at));
+        const key = `R${i + 1}`;
+        legend[key] = named
+            ? { id: named.id, what: `room ${i + 1}: ${named.name}` }
+            : { what: `room ${i + 1}, without a name` };
+        label(raster, key, px(named?.at ?? room.inside), [120, 40, 40]);
+    });
 
     // A 1 m scale bar and the north arrow, bottom left.
     const barY = height - 18;

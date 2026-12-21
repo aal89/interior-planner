@@ -69,6 +69,7 @@ import {
     wallMeasurements,
     wallPieces,
     wallPolygons,
+    type RoomName,
     type WallSide,
     wallFrame,
 } from '@shared/floor-plan';
@@ -91,10 +92,11 @@ export type Tool =
     | 'furniture'
     | 'note'
     | 'fill'
+    | 'roomName'
     | 'measure'
     | 'rescale'
     | 'pan';
-export type Selection = { kind: 'wall' | 'opening' | 'stair' | 'furniture' | 'note'; id: string } | null;
+export type Selection = { kind: 'wall' | 'opening' | 'stair' | 'furniture' | 'note' | 'roomName'; id: string } | null;
 
 /** Pencil colours: stroke and text classes, darker on light paper and lighter on dark. */
 export const NOTE_COLOR_CLASS: Record<NoteColor, string> = {
@@ -123,12 +125,16 @@ export const SmoothCurveIcon = () => (
 
 /** Width (px) of a line of handwriting; measured with a canvas, estimated where that is unavailable. */
 let measureContext: CanvasRenderingContext2D | null | undefined;
-const handwritingWidth = (line: string) => {
+const handwritingWidth = (line: string, px = NOTE_FONT_PX) => {
     if (measureContext === undefined) measureContext = document.createElement('canvas').getContext('2d');
-    if (!measureContext) return line.length * NOTE_FONT_PX * 0.38;
-    measureContext.font = `${NOTE_FONT_PX}px 'Caveat Variable', cursive`;
+    if (!measureContext) return line.length * px * 0.38;
+    measureContext.font = `${px}px 'Caveat Variable', cursive`;
     return measureContext.measureText(line).width;
 };
+
+/** Room names are written this many cm tall, so they grow and shrink with the plan, but never below a readable size. */
+const ROOM_NAME_CM = 30;
+const ROOM_NAME_MIN_PX = 13;
 
 const NOTE_TEXT_CLASS: Record<NoteColor, string> = {
     pencil: 'text-foreground/85',
@@ -169,6 +175,7 @@ type Drag =
     | { kind: 'rotateFurniture'; id: string; original: FloorPlan }
     | { kind: 'newNote'; points: Point[]; lastScreen: Point }
     | { kind: 'note'; id: string; startWorld: Point; original: FloorPlan }
+    | { kind: 'roomName'; id: string; startWorld: Point; original: FloorPlan }
     | { kind: 'newStair'; from: Point }
     | { kind: 'measure'; startScreen: Point };
 
@@ -275,6 +282,7 @@ export const FloorPlanCanvas = ({
     rotation,
     placing,
     onPlaced,
+    onRoomNamed,
     noteColor,
     smoothNotes,
     onSmoothNotesChange,
@@ -310,6 +318,8 @@ export const FloorPlanCanvas = ({
     placing: string | null;
     /** An item was placed; `more` when the user wants to place another (Shift-click). */
     onPlaced: (id: string, more: boolean) => void;
+    /** With the room name tool: a room was clicked; `id` is its name, new or the one it had. */
+    onRoomNamed?: (id: string) => void;
     /** Colour for new notes. */
     noteColor: NoteColor;
     /** Whether new notes start with a smoothed curve; the last choice made while writing one. */
@@ -604,6 +614,15 @@ export const FloorPlanCanvas = ({
         );
     };
 
+    /** A room name's size on screen, and the box around its text (for clicking and highlighting). */
+    const roomNamePx = () => Math.max(ROOM_NAME_MIN_PX, ROOM_NAME_CM * v.s);
+    const roomNameBox = (r: RoomName) => {
+        const c = toScreen(r.at);
+        const px = roomNamePx();
+        const w = handwritingWidth(r.name, px);
+        return { x: c.x - w / 2 - 6, y: c.y - px / 2 - 3, w: w + 12, h: px + 6 };
+    };
+
     const hitAt = (world: Point): Selection => {
         const tol = SNAP_PX / 2 / v.s;
         // Notes lie on top of everything.
@@ -615,6 +634,11 @@ export const FloorPlanCanvas = ({
             return inText || (n.points.length > 1 && distToPolyline(screen, layout.screen) <= NOTE_HIT_PX);
         });
         if (note) return { kind: 'note', id: note.id };
+        const named = [...plan.roomNames].reverse().find((r) => {
+            const b = roomNameBox(r);
+            return screen.x >= b.x && screen.x <= b.x + b.w && screen.y >= b.y && screen.y <= b.y + b.h;
+        });
+        if (named) return { kind: 'roomName', id: named.id };
         const opening = hitOpening(world, plan, tol);
         if (opening) return { kind: 'opening', id: opening.id };
         const wall = hitWall(world, walls, tol);
@@ -802,6 +826,25 @@ export const FloorPlanCanvas = ({
             return;
         }
 
+        if (tool === 'roomName') {
+            const region = roomAt(walls, world);
+            if (!region || region === 'open') return;
+            // A room has one name: clicking a named room picks its name.
+            const existing = plan.roomNames.find((r) => region.contains(r.at));
+            if (existing) {
+                onRoomNamed?.(existing.id);
+                return;
+            }
+            const named: RoomName = {
+                id: newId(),
+                at: { x: Math.round(world.x), y: Math.round(world.y) },
+                name: t.rooms.defaultName,
+            };
+            onCommit({ ...plan, roomNames: [...plan.roomNames, named] });
+            onRoomNamed?.(named.id);
+            return;
+        }
+
         if (tool === 'note') {
             if (editing) return; // the click blurs the text box, which finishes it
             dragRef.current = { kind: 'newNote', points: [world], lastScreen: screen };
@@ -852,6 +895,8 @@ export const FloorPlanCanvas = ({
             dragRef.current = { kind: 'opening', id: hit.id, original: plan };
         } else if (hit.kind === 'note') {
             dragRef.current = { kind: 'note', id: hit.id, startWorld: world, original: plan };
+        } else if (hit.kind === 'roomName') {
+            dragRef.current = { kind: 'roomName', id: hit.id, startWorld: world, original: plan };
         } else if (hit.kind === 'furniture') {
             const item = plan.furniture.find((f) => f.id === hit.id);
             if (!item) return;
@@ -968,6 +1013,18 @@ export const FloorPlanCanvas = ({
                     ...drag.original,
                     notes: drag.original.notes.map((n) =>
                         n.id === drag.id ? { ...n, points: n.points.map((p) => add(p, delta)) } : n,
+                    ),
+                });
+                return;
+            }
+            case 'roomName': {
+                const delta = sub(world, drag.startWorld);
+                setDragPlan({
+                    ...drag.original,
+                    roomNames: drag.original.roomNames.map((r) =>
+                        r.id === drag.id
+                            ? { ...r, at: { x: Math.round(r.at.x + delta.x), y: Math.round(r.at.y + delta.y) } }
+                            : r,
                     ),
                 });
                 return;
@@ -1632,6 +1689,8 @@ export const FloorPlanCanvas = ({
                 return t.notes.hint;
             case 'fill':
                 return t.fill.hint;
+            case 'roomName':
+                return t.rooms.hint;
             case 'measure':
                 return measureDraft ? t.editor.hintMeasuring : t.editor.hintMeasure;
             case 'rescale':
@@ -1651,7 +1710,7 @@ export const FloorPlanCanvas = ({
             ? 'cursor-crosshair'
             : tool === 'furniture'
               ? 'cursor-copy'
-              : tool === 'note' || tool === 'fill' || measuring
+              : tool === 'note' || tool === 'fill' || tool === 'roomName' || measuring
                 ? 'cursor-crosshair'
                 : tool === 'door' || tool === 'window'
                   ? openingPreview && !openingPreview.valid
@@ -2011,6 +2070,48 @@ export const FloorPlanCanvas = ({
                         />
                     </filter>
                 </defs>
+
+                {/* Room names, over the furniture in them */}
+                <g>
+                    {shown.roomNames.map((r) => {
+                        const state = isSelected('roomName', r.id)
+                            ? 'selected'
+                            : isHovered('roomName', r.id)
+                              ? 'hover'
+                              : 'normal';
+                        const c = toScreen(r.at);
+                        const box = roomNameBox(r);
+                        return (
+                            <g key={r.id}>
+                                {state !== 'normal' && (
+                                    <rect
+                                        x={box.x}
+                                        y={box.y}
+                                        width={box.w}
+                                        height={box.h}
+                                        rx={6}
+                                        className={cn(
+                                            'stroke-none',
+                                            state === 'selected' ? 'fill-brand/20' : 'fill-foreground/5',
+                                        )}
+                                    />
+                                )}
+                                <text
+                                    x={c.x}
+                                    y={c.y}
+                                    textAnchor="middle"
+                                    dominantBaseline="central"
+                                    className="fill-foreground/80 stroke-background font-hand [paint-order:stroke]"
+                                    style={{ fontSize: roomNamePx() }}
+                                    strokeWidth={4}
+                                    strokeLinejoin="round"
+                                >
+                                    {r.name}
+                                </text>
+                            </g>
+                        );
+                    })}
+                </g>
 
                 {/* Notes, on top of everything they point at */}
                 <defs>

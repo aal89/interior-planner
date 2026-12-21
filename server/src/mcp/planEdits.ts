@@ -20,9 +20,11 @@ import {
     MAX_WALL_THICKNESS,
     MIN_OPENING_WIDTH,
     MIN_WALL_THICKNESS,
+    MAX_ROOM_NAME,
     NOTE_COLORS,
     type Note,
     newId,
+    type RoomName,
     type Opening,
     offsetEndpoints,
     openingOverlaps,
@@ -334,6 +336,26 @@ export const operationSchema = z.discriminatedUnion('op', [
         .describe('A handwritten remark for the client, optionally with a leader line to what it is about.'),
     z
         .object({
+            op: z.literal('name_room'),
+            room: z.number().int().positive().optional().describe('The room, by its number in get_plan'),
+            at: point
+                .optional()
+                .describe(
+                    "Where the name is written, inside the room; default the room's middle. Without room: names the room this point is in",
+                ),
+            name: z
+                .string()
+                .trim()
+                .min(1)
+                .max(MAX_ROOM_NAME)
+                .nullable()
+                .describe('The name, e.g. "Living room", "Bedroom 1", "Bathroom"; null removes it'),
+        })
+        .describe(
+            'Names a room, written in it on the plan. Give room or at. A room has one name: naming it again renames it (and with at moves it). Names stay with the room as its walls move.',
+        ),
+    z
+        .object({
             op: z.literal('update_note'),
             note_id: z.string(),
             text: z.string().min(1).max(500).optional(),
@@ -380,7 +402,7 @@ export const operationSchema = z.discriminatedUnion('op', [
             ids: z.array(z.string()).min(1),
         })
         .describe(
-            'Removes walls (with their doors and windows), doors, windows, furniture, stairs, notes or floors by id.',
+            'Removes walls (with their doors and windows), doors, windows, furniture, stairs, notes, floors or room names by id.',
         ),
 ]);
 
@@ -882,6 +904,44 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 result: { stair: next.id },
             };
         }
+        case 'name_room': {
+            const rooms = allRooms(plan.walls);
+            let index: number;
+            if (op.room !== undefined) {
+                index = op.room - 1;
+                if (!rooms[index])
+                    throw new EditError(`there is no room ${op.room}: get_plan lists ${rooms.length} rooms`);
+                if (op.at && !rooms[index]!.contains(op.at))
+                    throw new EditError(`(${op.at.x}, ${op.at.y}) is not inside room ${op.room}`);
+            } else if (op.at) {
+                const at = op.at;
+                index = rooms.findIndex((r) => r.contains(at));
+                if (index < 0) throw new EditError('that point is not inside a room closed off by walls');
+            } else throw new EditError('give room, or at: a point inside the room');
+            const room = rooms[index]!;
+            const named = plan.roomNames.filter((r) => room.contains(r.at));
+            const others = plan.roomNames.filter((r) => !named.includes(r));
+            if (op.name === null) {
+                return {
+                    plan: { ...plan, roomNames: others },
+                    result: { room: index + 1, removed: named.map((r) => r.id) },
+                };
+            }
+            const first = named[0];
+            const entry: RoomName = {
+                id: first?.id ?? newId(),
+                at: roundPoint(op.at ?? first?.at ?? room.inside),
+                name: op.name,
+            };
+            // One name per room: a second one there (from the editor, say) goes.
+            const roomNames = first
+                ? plan.roomNames.flatMap((r) => (r.id === first.id ? [entry] : named.includes(r) ? [] : [r]))
+                : [...plan.roomNames, entry];
+            return {
+                plan: { ...plan, roomNames },
+                result: { room: index + 1, room_name: entry.id, at: entry.at },
+            };
+        }
         case 'update_note': {
             const found = plan.notes.find((n) => n.id === op.note_id);
             if (!found) throw new EditError(`There is no note ${op.note_id}.`);
@@ -942,9 +1002,15 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
         case 'delete': {
             const ids = new Set(op.ids);
             const known = new Set(
-                [plan.walls, plan.openings, plan.furniture, plan.stairs, plan.notes, plan.fills].flatMap((list) =>
-                    list.map((x) => x.id),
-                ),
+                [
+                    plan.walls,
+                    plan.openings,
+                    plan.furniture,
+                    plan.stairs,
+                    plan.notes,
+                    plan.fills,
+                    plan.roomNames,
+                ].flatMap((list) => list.map((x) => x.id)),
             );
             const missing = op.ids.filter((id) => !known.has(id));
             if (missing.length > 0) throw new EditError(`nothing has the id ${missing.join(', ')}`);
@@ -958,6 +1024,7 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                     stairs: keep(plan.stairs),
                     notes: keep(plan.notes),
                     fills: keep(plan.fills),
+                    roomNames: keep(plan.roomNames),
                 },
                 result: { deleted: op.ids },
             };

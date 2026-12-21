@@ -238,15 +238,22 @@ const WALK_LENS_STRENGTH = 0.3;
 /** The vertical field stays within this (degrees), for very tall or very wide views. */
 const WALK_FOV_MIN = 50;
 const WALK_FOV_MAX = 85;
-/** How far up or down one can look (rad); with the lens shifted, not the camera tilted. */
-const MAX_PITCH = (40 * Math.PI) / 180;
+/** How far up or down one can look (rad). */
+const MAX_PITCH = (55 * Math.PI) / 180;
+/**
+ * The most of a look up or down that the lens shift takes (rad); the camera tilts for the rest. A
+ * shifted lens keeps walls upright, but shifted far it is a flat lens seen near its edge, which
+ * stretches everything; so a small look is all shift, and a bigger one eases into a tilt.
+ */
+const MAX_SHIFT_PITCH = (14 * Math.PI) / 180;
 /** Radians turned per pixel of mouse movement. */
 const MOUSE_SPEED = 0.0022;
 
 /**
- * Draws the walker's view at `at` (plan cm), facing `yaw` and looking `pitch` up: level, at eye
- * height, through the wide lens. The same width of view in any shape of view, then the lens shifted
- * up or down to look there: a direction `pitch` above the horizon lands in the middle of the view.
+ * Draws the walker's view at `at` (plan cm), facing `yaw` and looking `pitch` up, at eye height,
+ * through the wide lens: the same width of view in any shape of view. A direction `pitch` above the
+ * horizon lands in the middle of the view: the lens shifted for up to MAX_SHIFT_PITCH of it (walls
+ * stay upright), the camera tilted for the rest (walls lean a little, nothing stretches).
  */
 const renderWalkView = (
     lens: PaniniLens,
@@ -258,15 +265,16 @@ const renderWalkView = (
     pitch: number,
 ) => {
     camera.position.set(at.x / 100, EYE_HEIGHT / 100, at.y / 100);
-    // Level, only turned around: walls stay upright.
-    camera.rotation.set(0, yaw, 0, 'YXZ');
+    // Easing from all shift into tilt, without a kink.
+    const shifted = MAX_SHIFT_PITCH * Math.tanh(pitch / MAX_SHIFT_PITCH);
+    camera.rotation.set(pitch - shifted, yaw, 0, 'YXZ');
     const half = (degrees: number) => Math.tan((degrees * Math.PI) / 360);
     lens.render(gl, scene, camera, {
         halfAngle: (WALK_FOV_ACROSS * Math.PI) / 360,
         minHalfHeight: half(WALK_FOV_MIN),
         maxHalfHeight: half(WALK_FOV_MAX),
-        shift: Math.tan(pitch),
-        maxShift: Math.tan(MAX_PITCH),
+        shift: Math.tan(shifted),
+        maxShift: Math.tan(MAX_SHIFT_PITCH),
     });
 };
 
@@ -280,8 +288,9 @@ const isTyping = (target: EventTarget | null) =>
  * furniture, so it never gets stuck. Esc when the mouse is free stops walking.
  *
  * To make rooms feel as spacious as they are, it looks the way interior photographs do: a wide lens,
- * and walls kept upright. Looking up or down shifts the lens (as a tilt-shift lens does) instead of
- * tilting the camera, so walls never lean in and close the room. The lens is a Panini one (see
+ * and walls kept upright. A small look up or down shifts the lens (as a tilt-shift lens does) instead
+ * of tilting the camera, so walls don't lean in and close the room; a bigger one tilts the camera
+ * too, as shifting far would stretch the view. The lens is a Panini one (see
  * panini.ts), so what is near the sides of the view is not stretched as a flat wide lens would.
  */
 const Walker = ({

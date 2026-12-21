@@ -30,6 +30,24 @@ export type WallFinish = { kind: WallFinishKind; color: string };
 export type WallFinishPart = WallFinish & { side: WallSide; from: number; to: number };
 
 /**
+ * A side's part finishes with `finish` laid over `from`–`to` (or, for null, that stretch cleared):
+ * parts it covers are trimmed or dropped.
+ */
+export const withFinishPart = (
+    parts: WallFinishPart[],
+    side: WallSide,
+    from: number,
+    to: number,
+    finish: WallFinish | null,
+): WallFinishPart[] => {
+    const next = parts.flatMap((p) => {
+        if (p.side !== side || p.to <= from || p.from >= to) return [p];
+        return [...(from - p.from >= 1 ? [{ ...p, to: from }] : []), ...(p.to - to >= 1 ? [{ ...p, from: to }] : [])];
+    });
+    return finish ? [...next, { side, from, to, ...finish }] : next;
+};
+
+/**
  * The finish along one face, as stretches in cm from the wall's `a` end: the whole face's finish
  * (from −∞ to ∞) with the parts laid over it, later parts over earlier ones. Unfinished stretches
  * are left out.

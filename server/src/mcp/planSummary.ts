@@ -10,8 +10,8 @@ import {
     wallMeasurements,
 } from '../../../shared/floor-plan';
 import { catalogItem, furnitureHeight, furnitureSpan } from '../../../shared/furniture';
-import { allRooms } from '../../../shared/rooms';
-import { compassOf, facingOf, furnitureLabel, roomsAlong, sideNormal } from './planEdits';
+import { allRooms, roomsAlong } from '../../../shared/rooms';
+import { compassOf, facingOf, furnitureLabel, sideNormal } from './planEdits';
 
 // A plan described for an AI model: everything it needs to talk about the plan and edit it by id,
 // with rooms worked out from the walls and directions given as compass points.

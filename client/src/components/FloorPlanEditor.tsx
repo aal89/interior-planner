@@ -32,7 +32,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { FloorPlanCanvas, type Selection, type Tool } from '@/components/FloorPlanCanvas';
+import { type FinishStretch, FloorPlanCanvas, type Selection, type Tool } from '@/components/FloorPlanCanvas';
 import { FloorPlanImportDialog } from '@/components/FloorPlanImportDialog';
 import { RescaleDialog } from '@/components/RescaleDialog';
 import {
@@ -109,7 +109,9 @@ import {
     wallFrame,
     wallLength,
     wallMeasurements,
+    withFinishPart,
 } from '@shared/floor-plan';
+import { allRooms, roomsAlong } from '@shared/rooms';
 import { calloutFor, notePoints, noteText } from '@/lib/callouts';
 
 /** The 3D view and three.js load only when someone first switches to 3D. */
@@ -226,6 +228,8 @@ export const FloorPlanEditor = ({
 
     const walls = plan.walls;
     const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
+    /** The stretch of the selected wall whose finish picker the pointer is over, marked on the plan. */
+    const [finishHighlight, setFinishHighlight] = useState<FinishStretch | null>(null);
     const selectedOpening =
         selection?.kind === 'opening' ? plan.openings.find((o) => o.id === selection.id) : undefined;
     const selectedStair = selection?.kind === 'stair' ? plan.stairs.find((s) => s.id === selection.id) : undefined;
@@ -410,6 +414,33 @@ export const FloorPlanEditor = ({
         if (!finish) delete finishes[side];
         const next: Wall = { ...wall, finishes };
         if (Object.keys(finishes).length === 0) delete next.finishes;
+        commit({ ...plan, walls: plan.walls.map((w) => (w.id === wall.id ? next : w)) });
+    };
+
+    /**
+     * For each side of a wall that runs along more than one room (an outside wall along three), the
+     * stretch along each room, in screen order: top to bottom, or left to right.
+     */
+    const roomStretches = (wall: Wall): Record<WallSide, { from: number; to: number }[]> => {
+        const rooms = allRooms(plan.walls);
+        const { d } = wallFrame(wall);
+        let x = d.x;
+        let y = d.y;
+        for (let i = 0; i < ((rotation % 4) + 4) % 4; i++) [x, y] = [-y, x];
+        const backwards = Math.abs(x) >= Math.abs(y) ? x < 0 : y < 0;
+        const along = (side: WallSide) => {
+            const stretches = roomsAlong(wall, side, rooms).map(({ from, to }) => ({ from, to }));
+            if (stretches.length < 2) return [];
+            return backwards ? stretches.reverse() : stretches;
+        };
+        return { left: along('left'), right: along('right') };
+    };
+
+    /** A finish on one stretch of a wall side (the part along one room); undefined: as the whole side. */
+    const setFinishPart = (wall: Wall, side: WallSide, from: number, to: number, finish: WallFinish | undefined) => {
+        const parts = withFinishPart(wall.finishParts ?? [], side, from, to, finish ?? null);
+        const next: Wall = { ...wall, finishParts: parts };
+        if (parts.length === 0) delete next.finishParts;
         commit({ ...plan, walls: plan.walls.map((w) => (w.id === wall.id ? next : w)) });
     };
 
@@ -869,6 +900,9 @@ export const FloorPlanEditor = ({
                         detail={detail}
                         paint={paint}
                         onRescaleMeasured={setRescaleMeasured}
+                        finishHighlight={
+                            tool === 'select' && finishHighlight?.wallId === selectedWall?.id ? finishHighlight : null
+                        }
                     />
                     {tool === 'select' && selectedWall && (
                         <WallInspector
@@ -878,6 +912,13 @@ export const FloorPlanEditor = ({
                             onThicknessChange={(cm) => setWallThickness(selectedWall, cm)}
                             sideLabels={wallSideLabels(selectedWall)}
                             onFinishChange={(side, finish) => setWallFinish(selectedWall, side, finish)}
+                            roomStretches={roomStretches(selectedWall)}
+                            onPartFinishChange={(side, stretch, finish) =>
+                                setFinishPart(selectedWall, side, stretch.from, stretch.to, finish)
+                            }
+                            onHighlightStretch={(side, stretch) =>
+                                setFinishHighlight(stretch && { wallId: selectedWall.id, side, ...stretch })
+                            }
                             onRemoveFinishPart={(index) => removeFinishPart(selectedWall, index)}
                             heights={heights}
                             onHeightChange={(cm) => setWallHeight(selectedWall, cm)}

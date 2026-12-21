@@ -219,15 +219,27 @@ const FINISH_DEFAULT_COLOR: Record<WallFinishKind, string> = {
     tiles: '#cfd8dc',
 };
 
+/** A stretch of a wall face, in cm from the wall's first end. */
+type Stretch = { from: number; to: number };
+
+/** The part finish a wall side has at `t` cm along it (the last one laid there), if any. */
+const partFinishAt = (wall: Wall, side: WallSide, t: number): WallFinish | undefined => {
+    const part = (wall.finishParts ?? []).findLast((p) => p.side === side && p.from <= t && t <= p.to);
+    return part && { kind: part.kind, color: part.color };
+};
+
 /** One face of a wall: none, paint, wallpaper, panelling or tiles, and its colour. */
 const FinishPicker = ({
     label,
     value,
     onChange,
+    noneLabel,
 }: {
     label: string;
     value: WallFinish | undefined;
     onChange: (finish: WallFinish | undefined) => void;
+    /** What to call no finish of its own: for part of a wall, it shows the whole side's finish. */
+    noneLabel?: string;
 }) => {
     const { t } = useLanguage();
     return (
@@ -236,7 +248,7 @@ const FinishPicker = ({
                 label={label}
                 options={(['none', ...WALL_FINISH_KINDS] as const).map((kind) => ({
                     value: kind,
-                    label: t.finish.kinds[kind],
+                    label: kind === 'none' && noneLabel ? noneLabel : t.finish.kinds[kind],
                 }))}
                 value={value?.kind ?? 'none'}
                 onChange={(kind) =>
@@ -256,6 +268,9 @@ export const WallInspector = ({
     onThicknessChange,
     onFinishChange,
     onRemoveFinishPart,
+    roomStretches,
+    onPartFinishChange,
+    onHighlightStretch,
     heights,
     onHeightChange,
     onDelete,
@@ -274,6 +289,12 @@ export const WallInspector = ({
     onFinishChange: (side: WallSide, finish: WallFinish | undefined) => void;
     /** Removes one of the wall's part finishes (`finishParts`), by its index. */
     onRemoveFinishPart: (index: number) => void;
+    /** Per side, the stretch along each room when the side runs along more than one, in screen order. */
+    roomStretches: Record<WallSide, Stretch[]>;
+    /** A finish for one room's stretch of a side; undefined: as the whole side. */
+    onPartFinishChange: (side: WallSide, stretch: Stretch, finish: WallFinish | undefined) => void;
+    /** Mark a stretch on the plan while its picker is pointed at, or null to stop. */
+    onHighlightStretch: (side: WallSide, stretch: Stretch | null) => void;
     onDelete: () => void;
     onClose: () => void;
 }) => {
@@ -317,8 +338,32 @@ export const WallInspector = ({
                             value={wall.finishes?.[side]}
                             onChange={(finish) => onFinishChange(side, finish)}
                         />
+                        {roomStretches[side].length > 0 && (
+                            <div className="flex flex-col gap-2 border-l-2 border-border pl-2.5">
+                                <span className="text-xs text-muted-foreground">{t.finish.perRoom}</span>
+                                {roomStretches[side].map((stretch, i) => (
+                                    <div
+                                        key={`${stretch.from}-${stretch.to}`}
+                                        onMouseEnter={() => onHighlightStretch(side, stretch)}
+                                        onMouseLeave={() => onHighlightStretch(side, null)}
+                                        onFocus={() => onHighlightStretch(side, stretch)}
+                                        onBlur={() => onHighlightStretch(side, null)}
+                                    >
+                                        <FinishPicker
+                                            label={`${t.finish.room} ${i + 1} · ${Math.round(stretch.to - stretch.from)} cm`}
+                                            value={partFinishAt(wall, side, (stretch.from + stretch.to) / 2)}
+                                            noneLabel={t.finish.wholeSide}
+                                            onChange={(finish) => onPartFinishChange(side, stretch, finish)}
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                         {(wall.finishParts ?? []).map((part, i) =>
-                            part.side !== side ? null : (
+                            part.side !== side ||
+                            roomStretches[side].some(
+                                (r) => Math.abs(r.from - part.from) < 1 && Math.abs(r.to - part.to) < 1,
+                            ) ? null : (
                                 <div
                                     key={i}
                                     className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums"

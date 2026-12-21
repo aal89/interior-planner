@@ -1,5 +1,5 @@
 // Wall finishes drawn on the plan: a thin band of colour along a wall face, with marks for what it
-// is. Pure: no React, no DOM.
+// is. Pure: no React, no DOM. The editor draws them, and so does the MCP server's plan picture.
 
 import {
     add,
@@ -15,7 +15,7 @@ import {
     type WallSide,
     wallFrame,
     wallPolygons,
-} from '@shared/floor-plan';
+} from './floor-plan';
 
 /** How far the band reaches out from the wall face, in cm. */
 const BAND = 6;
@@ -40,8 +40,8 @@ export type FinishBand = {
 const insideConvex = (p: Point, poly: Point[]) => {
     let sign = 0;
     for (let i = 0; i < poly.length; i++) {
-        const a = poly[i];
-        const b = poly[(i + 1) % poly.length];
+        const a = poly[i]!;
+        const b = poly[(i + 1) % poly.length]!;
         const c = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
         if (Math.abs(c) < 1e-9) continue;
         if (sign === 0) sign = Math.sign(c);
@@ -78,7 +78,7 @@ export const finishBands = (walls: Wall[], openings: Opening[]): FinishBand[] =>
             const stretches = finishRuns(w, side);
             if (stretches.length === 0) continue;
             // The face runs from a's corner to b's on this side (see wallPolygons' point order).
-            const [f0, f1] = side === 'left' ? [pts[0], pts[1]] : [pts[3], pts[2]];
+            const [f0, f1] = (side === 'left' ? [pts[0], pts[1]] : [pts[3], pts[2]]) as [Point, Point];
             const out = scale(n, side === 'left' ? 1 : -1);
             const t0 = along(f0);
             const t1 = along(f1);

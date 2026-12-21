@@ -242,6 +242,9 @@ export const en = {
         kinds: { none: 'None', paint: 'Paint', wallpaper: 'Wallpaper', panelling: 'Panels', tiles: 'Tiles' },
         sides: { top: 'Top side', bottom: 'Bottom side', left: 'Left side', right: 'Right side' },
         removePart: 'Remove this part finish',
+        perRoom: 'Per room along this side',
+        room: 'Room',
+        wholeSide: 'Whole side',
     },
     spec: {
         title: 'Specification',
@@ -1131,6 +1134,9 @@ export const nl: typeof en = {
         kinds: { none: 'Geen', paint: 'Verf', wallpaper: 'Behang', panelling: 'Panelen', tiles: 'Tegels' },
         sides: { top: 'Bovenkant', bottom: 'Onderkant', left: 'Linkerkant', right: 'Rechterkant' },
         removePart: 'Deze afwerking van een deel verwijderen',
+        perRoom: 'Per ruimte langs deze kant',
+        room: 'Ruimte',
+        wholeSide: 'Hele kant',
     },
     spec: {
         title: 'Specificatie',

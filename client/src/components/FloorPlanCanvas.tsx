@@ -69,12 +69,14 @@ import {
     wallMeasurements,
     wallPieces,
     wallPolygons,
+    type WallSide,
+    wallFrame,
 } from '@shared/floor-plan';
 import { catalogItem, placeFurniture } from '@shared/furniture';
 import { type Region, roomAt } from '@shared/rooms';
 import { coveringSymbol, doorSymbol } from '@shared/openings';
 import { sunlight } from '@/lib/sunlight';
-import { finishBands } from '@/lib/wall-finish';
+import { finishBands } from '@shared/wall-finish';
 import { anchorAt, notePoints, noteText as calloutText } from '@/lib/callouts';
 import { furnitureName } from '@/components/FurnitureLibrary';
 import { cubicPath, distToPolyline, endDirection, fitCubic, sampleCubic, simplify, smoothPath } from '@/lib/notes';
@@ -255,6 +257,9 @@ const isTypingTarget = (target: EventTarget | null) =>
 
 const ACCENT = 'stroke-brand';
 
+/** A stretch of one face of a wall, in cm from its `a` end. */
+export type FinishStretch = { wallId: string; side: WallSide; from: number; to: number };
+
 export const FloorPlanCanvas = ({
     plan,
     onCommit,
@@ -281,6 +286,7 @@ export const FloorPlanCanvas = ({
     paint,
     presentation,
     onRescaleMeasured,
+    finishHighlight = null,
 }: {
     plan: FloorPlan;
     onCommit: (plan: FloorPlan) => void;
@@ -329,6 +335,8 @@ export const FloorPlanCanvas = ({
     presentation?: { dimensions: boolean; scale?: number };
     /** With the rescale tool: a distance was measured, `length` cm long, to tell the real length of. */
     onRescaleMeasured?: (length: number) => void;
+    /** A stretch of a wall face to mark (the part along one room, whose finish is being picked). */
+    finishHighlight?: FinishStretch | null;
 }) => {
     const { t } = useLanguage();
     /** Measuring a distance: to read it, or (rescale) to tell its real length. */
@@ -1951,6 +1959,25 @@ export const FloorPlanCanvas = ({
                         </text>
                     ))}
                 </g>
+
+                {/* The stretch of wall face whose finish is being picked in the wall panel, over the selected wall. */}
+                {finishHighlight &&
+                    (() => {
+                        const wall = shown.walls.find((w) => w.id === finishHighlight.wallId);
+                        if (!wall) return null;
+                        const { d, n, half } = wallFrame(wall);
+                        const out = finishHighlight.side === 'left' ? n : scale(n, -1);
+                        const at = (t: number, off: number) => add(add(wall.a, scale(d, t)), scale(out, off));
+                        const { from, to } = finishHighlight;
+                        const polygon = [at(from, half), at(to, half), at(to, half + 40), at(from, half + 40)];
+                        return (
+                            <polygon
+                                points={pointsAttr(polygon, toScreen)}
+                                className="pointer-events-none fill-brand/35 stroke-brand"
+                                strokeWidth={1.5}
+                            />
+                        );
+                    })()}
 
                 {/* Handles of the selected wall */}
                 {tool === 'select' && selectedShownWall && (

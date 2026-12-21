@@ -533,7 +533,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null) =
         {
             title: 'Picture of a plan',
             description:
-                'The plan drawn from above as a PNG, to check your work as the user will see it: floors, walls, windows (blue), doors with their leaf and dashed swing, stairs, notes, and furniture in its colour, each piece with its front edge drawn thick. North is up, on a 1 m grid. Notes are drawn as their leader line, from a dot at what they point at to a T label where their text sits. Labels (furniture numbers, D for doors, W for windows, S for stairs, T for notes) are explained in the legend, with ids for edit_plan and the text of each note.',
+                'The plan drawn from above as a PNG, to check your work as the user will see it: floors, walls, windows (blue), doors with their leaf and dashed swing, stairs, notes, wall finishes (a band of their colour along the face: lines across it for tiles or panels, dots for wallpaper), and furniture in its colour, each piece with its front edge drawn thick. North is up, on a 1 m grid. Notes are drawn as their leader line, from a dot at what they point at to a T label where their text sits. Labels (furniture numbers, D for doors, W for windows, S for stairs, T for notes) are explained in the legend, with ids for edit_plan and the text of each note.',
             inputSchema: { plan_id: z.string() },
             annotations: { readOnlyHint: true },
         },

@@ -38,8 +38,7 @@ import {
     sub,
     type Wall,
     WALL_FINISH_KINDS,
-    type WallFinish,
-    type WallFinishPart,
+    withFinishPart,
     type WallSide,
     wallFrame,
     wallLength,
@@ -57,7 +56,7 @@ import {
     placeFurniture,
 } from '../../../shared/furniture';
 import { FURNITURE_NAMES } from '../../../shared/furniture-names';
-import { allRooms, type RoomInfo, roomAt } from '../../../shared/rooms';
+import { allRooms, roomAt, roomsAlong } from '../../../shared/rooms';
 
 // Edits an MCP client makes to a plan, as a list of operations applied in order. They work in the
 // plan's own terms (rooms, walls by id, furniture types) and use the editor's own geometry from
@@ -414,67 +413,8 @@ export const sideNormal = (wall: Wall, s: 'left' | 'right'): Point => {
     return s === 'left' ? n : scale(n, -1);
 };
 
-/** Samples along a wall side are this many cm apart; a room met over less than this is ignored. */
-const ALONG_STEP = 5;
-const ALONG_MIN = 20;
-
-/**
- * The rooms along one side of a wall (numbered as get_plan numbers them, from 1, in `rooms` order),
- * each with the stretch of the wall it lies along, in cm from the wall's first end. A long outside
- * wall can run along several rooms; the stretches meet halfway across the walls between them.
- */
-export const roomsAlong = (
-    wall: Wall,
-    s: WallSide,
-    rooms: RoomInfo[],
-): { room: number; from: number; to: number }[] => {
-    const { len, d, half } = wallFrame(wall);
-    const out = sideNormal(wall, s);
-    const count = Math.max(1, Math.round(len / ALONG_STEP));
-    const runs: { room: number; from: number; to: number }[] = [];
-    for (let k = 0; k <= count; k++) {
-        const t = (len * k) / count;
-        const p = add(add(wall.a, scale(d, t)), scale(out, half + 15));
-        const i = rooms.findIndex((room) => room.contains(p));
-        if (i < 0) continue;
-        const last = runs[runs.length - 1];
-        if (last && last.room === i + 1) last.to = t;
-        else runs.push({ room: i + 1, from: t, to: t });
-    }
-    // Drop slivers (a corner of a room around the end of the wall), then join what they split.
-    const kept: typeof runs = [];
-    for (const run of runs.filter((r) => r.to - r.from >= ALONG_MIN)) {
-        const last = kept[kept.length - 1];
-        if (last && last.room === run.room) last.to = run.to;
-        else kept.push({ ...run });
-    }
-    return kept.map((run, i) => ({
-        room: run.room,
-        from: i === 0 ? 0 : round((kept[i - 1]!.to + run.from) / 2),
-        to: i === kept.length - 1 ? round(len) : round((run.to + kept[i + 1]!.from) / 2),
-    }));
-};
-
 /** Whether a wall's side lies along a room (anywhere along it) rather than only the outside. */
 const facesRoom = (plan: FloorPlan, wall: Wall, s: WallSide) => roomsAlong(wall, s, allRooms(plan.walls)).length > 0;
-
-/**
- * A side's part finishes with `finish` laid over `from`–`to` (or, for null, that stretch cleared):
- * parts it covers are trimmed or dropped.
- */
-const withPart = (
-    parts: WallFinishPart[],
-    side: WallSide,
-    from: number,
-    to: number,
-    finish: WallFinish | null,
-): WallFinishPart[] => {
-    const next = parts.flatMap((p) => {
-        if (p.side !== side || p.to <= from || p.from >= to) return [p];
-        return [...(from - p.from >= 1 ? [{ ...p, to: from }] : []), ...(p.to - to >= 1 ? [{ ...p, from: to }] : [])];
-    });
-    return finish ? [...next, { side, from, to, ...finish }] : next;
-};
 
 /** The side to use when none was given: the one facing a room, else the left. */
 const roomSide = (plan: FloorPlan, wall: Wall): 'left' | 'right' =>
@@ -902,7 +842,7 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                     parts = parts.filter((p) => p.side !== op.side);
                 }
             } else {
-                for (const { from, to } of stretches) parts = withPart(parts, op.side, from, to, finish);
+                for (const { from, to } of stretches) parts = withFinishPart(parts, op.side, from, to, finish);
             }
             const next: Wall = { ...wall };
             if (Object.keys(finishes).length > 0) next.finishes = finishes;

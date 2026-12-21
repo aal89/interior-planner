@@ -5,7 +5,7 @@
 // traced back into a path in world centimetres. Being raster-based it handles any wall layout,
 // angled walls included; edges are hidden under the walls they meet.
 
-import { type Point, type Wall, wallPolygons } from './floor-plan';
+import { add, type Point, scale, type Wall, type WallSide, wallFrame, wallPolygons } from './floor-plan';
 
 /** Grid resolution in cm. */
 const CELL = 4;
@@ -311,4 +311,47 @@ export const allRooms = (walls: Wall[]): RoomInfo[] => {
         });
     }
     return rooms.sort((a, b) => b.area - a.area);
+};
+
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+/** Samples along a wall side are this many cm apart; a room met over less than this is ignored. */
+const ALONG_STEP = 5;
+const ALONG_MIN = 20;
+
+/**
+ * The rooms along one side of a wall (numbered as get_plan numbers them, from 1, in `rooms` order),
+ * each with the stretch of the wall it lies along, in cm from the wall's first end. A long outside
+ * wall can run along several rooms; the stretches meet halfway across the walls between them.
+ */
+export const roomsAlong = (
+    wall: Wall,
+    s: WallSide,
+    rooms: RoomInfo[],
+): { room: number; from: number; to: number }[] => {
+    const { len, d, n, half } = wallFrame(wall);
+    const out = s === 'left' ? n : scale(n, -1);
+    const count = Math.max(1, Math.round(len / ALONG_STEP));
+    const runs: { room: number; from: number; to: number }[] = [];
+    for (let k = 0; k <= count; k++) {
+        const t = (len * k) / count;
+        const p = add(add(wall.a, scale(d, t)), scale(out, half + 15));
+        const i = rooms.findIndex((room) => room.contains(p));
+        if (i < 0) continue;
+        const last = runs[runs.length - 1];
+        if (last && last.room === i + 1) last.to = t;
+        else runs.push({ room: i + 1, from: t, to: t });
+    }
+    // Drop slivers (a corner of a room around the end of the wall), then join what they split.
+    const kept: typeof runs = [];
+    for (const run of runs.filter((r) => r.to - r.from >= ALONG_MIN)) {
+        const last = kept[kept.length - 1];
+        if (last && last.room === run.room) last.to = run.to;
+        else kept.push({ ...run });
+    }
+    return kept.map((run, i) => ({
+        room: run.room,
+        from: i === 0 ? 0 : round1((kept[i - 1]!.to + run.from) / 2),
+        to: i === kept.length - 1 ? round1(len) : round1((run.to + kept[i + 1]!.from) / 2),
+    }));
 };

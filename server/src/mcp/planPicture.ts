@@ -15,13 +15,14 @@ import {
 import { catalogItem, hangsOnWall } from '../../../shared/furniture';
 import { type Arc, coveringSymbol, doorSymbol } from '../../../shared/openings';
 import { allRooms } from '../../../shared/rooms';
+import { finishBands } from '../../../shared/wall-finish';
 import { darken, type Pt, Raster, type RGB, rgb } from './modelPreview';
 import { furnitureLabel } from './planSummary';
 
 // A plan seen from above, for the AI assistant that drew it to look at its own work: floors, walls with
 // their doors (leaf and dashed swing) and windows (blue), stairs, and every piece of furniture in its
 // colour with its front edge drawn thick, numbered. A legend says what each number is. North is up,
-// with a 1 m grid. Notes are their leader line with a label where the text sits. Drawn in plain code,
+// with a 1 m grid. Wall finishes are a band of their colour along the wall. Notes are their leader line with a label where the text sits. Drawn in plain code,
 // like the model previews.
 
 /** The longest side of the picture, in px, and the margin around the plan. */
@@ -197,6 +198,18 @@ export const planPicture = (plan: FloorPlan): { png: Buffer; legend: PlanLegend 
         const [cx, cy] = px({ x: f.x, y: f.y });
         const at: Pt = entry.flat ? [cx + (corners[0]![0] - cx) * 0.7, cy + (corners[0]![1] - cy) * 0.7] : [cx, cy];
         labels.push({ key, at });
+    }
+
+    // Wall finishes: a band of colour along each finished face, with tile and panel joints and
+    // wallpaper dots, as the editor draws them.
+    for (const band of finishBands(plan.walls, plan.openings)) {
+        const colour = rgb(band.color);
+        const edge = darken(colour, 0.6);
+        const poly = band.polygon.map(px);
+        raster.fill(poly, colour);
+        raster.outline(poly, edge);
+        for (const [a, b] of band.marks) raster.line(px(a), px(b), edge);
+        for (const d of band.dots) raster.blend(Math.round(px(d)[0]), Math.round(px(d)[1]), edge, 1);
     }
 
     // Walls, with the openings cut out.

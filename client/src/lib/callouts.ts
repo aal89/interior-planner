@@ -2,7 +2,6 @@
 // text an item's callout shows. Pure: no React, no DOM.
 
 import {
-    add,
     dist,
     type FloorPlan,
     type FurnitureItem,
@@ -14,7 +13,6 @@ import {
     type NoteAnchor,
     onFurniture,
     type Point,
-    scale,
     sub,
     wallFrame,
 } from '@shared/floor-plan';
@@ -42,36 +40,7 @@ export const anchorAt = (p: Point, plan: FloorPlan, tolerance: number): NoteAnch
     return undefined;
 };
 
-/** Where an anchor is now, or null when what it points at is gone. */
-export const anchorPoint = (anchor: NoteAnchor, plan: FloorPlan): Point | null => {
-    if (anchor.kind === 'furniture') {
-        const item = plan.furniture.find((f) => f.id === anchor.id);
-        if (!item) return null;
-        const { d, f } = furnitureFrame(item);
-        return add(add(item, scale(d, anchor.u * item.width)), scale(f, anchor.v * item.depth));
-    }
-    const wall = plan.walls.find((w) => w.id === anchor.id);
-    if (!wall) return null;
-    const { len, d, n } = wallFrame(wall);
-    return add(add(wall.a, scale(d, anchor.u * len)), scale(n, anchor.v));
-};
-
-/**
- * A note's line as it should be drawn: with the tip on its anchor. The text end stays put and the
- * points between move less the further along the line they are, so the line bends smoothly.
- */
-export const notePoints = (note: Note, plan: FloorPlan): Point[] => {
-    const pts = note.points;
-    if (!note.anchor || pts.length < 2) return pts;
-    const tip = anchorPoint(note.anchor, plan);
-    if (!tip) return pts;
-    const delta = sub(tip, pts[0]);
-    if (Math.abs(delta.x) < 1e-6 && Math.abs(delta.y) < 1e-6) return pts;
-    const along = [0];
-    for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + dist(pts[i - 1], pts[i]));
-    const total = along[along.length - 1] || 1;
-    return pts.map((p, i) => add(p, scale(delta, 1 - along[i] / total)));
-};
+export { anchorPoint, notePoints } from '@shared/floor-plan';
 
 /** The lines of an item's specification: its name, brand and model, colour, size and notes. */
 export const specLines = (item: FurnitureItem, typeName: string): string[] => {

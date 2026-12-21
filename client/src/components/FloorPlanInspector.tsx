@@ -255,6 +255,7 @@ export const WallInspector = ({
     onLengthChange,
     onThicknessChange,
     onFinishChange,
+    onRemoveFinishPart,
     heights,
     onHeightChange,
     onDelete,
@@ -271,6 +272,8 @@ export const WallInspector = ({
     onLengthChange: (cm: number) => void;
     onThicknessChange: (cm: number) => void;
     onFinishChange: (side: WallSide, finish: WallFinish | undefined) => void;
+    /** Removes one of the wall's part finishes (`finishParts`), by its index. */
+    onRemoveFinishPart: (index: number) => void;
     onDelete: () => void;
     onClose: () => void;
 }) => {
@@ -308,12 +311,38 @@ export const WallInspector = ({
             <div className="flex flex-col gap-2.5 border-t border-border pt-2.5">
                 <span className="text-xs font-medium text-foreground">{t.finish.title}</span>
                 {(['left', 'right'] as const).map((side) => (
-                    <FinishPicker
-                        key={side}
-                        label={sideLabels[side]}
-                        value={wall.finishes?.[side]}
-                        onChange={(finish) => onFinishChange(side, finish)}
-                    />
+                    <div key={side} className="flex flex-col gap-1.5">
+                        <FinishPicker
+                            label={sideLabels[side]}
+                            value={wall.finishes?.[side]}
+                            onChange={(finish) => onFinishChange(side, finish)}
+                        />
+                        {(wall.finishParts ?? []).map((part, i) =>
+                            part.side !== side ? null : (
+                                <div
+                                    key={i}
+                                    className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums"
+                                >
+                                    <span
+                                        className="size-3 shrink-0 rounded-sm border border-border"
+                                        style={{ background: part.color }}
+                                    />
+                                    <span className="flex-1">
+                                        {t.finish.kinds[part.kind]} · {Math.round(part.from)}–{Math.round(part.to)} cm
+                                    </span>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        aria-label={t.finish.removePart}
+                                        title={t.finish.removePart}
+                                        onClick={() => onRemoveFinishPart(i)}
+                                    >
+                                        <HugeiconsIcon icon={Cancel01Icon} />
+                                    </Button>
+                                </div>
+                            ),
+                        )}
+                    </div>
                 ))}
             </div>
         </Panel>

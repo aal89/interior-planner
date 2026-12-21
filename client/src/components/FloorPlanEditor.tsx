@@ -413,6 +413,13 @@ export const FloorPlanEditor = ({
         commit({ ...plan, walls: plan.walls.map((w) => (w.id === wall.id ? next : w)) });
     };
 
+    const removeFinishPart = (wall: Wall, index: number) => {
+        const parts = (wall.finishParts ?? []).filter((_, i) => i !== index);
+        const next: Wall = { ...wall, finishParts: parts };
+        if (parts.length === 0) delete next.finishParts;
+        commit({ ...plan, walls: plan.walls.map((w) => (w.id === wall.id ? next : w)) });
+    };
+
     /** What a note's arrow is pinned to, by name, or null. */
     const anchorName = (note: Note): string | null => {
         const anchor = note.anchor;
@@ -871,6 +878,7 @@ export const FloorPlanEditor = ({
                             onThicknessChange={(cm) => setWallThickness(selectedWall, cm)}
                             sideLabels={wallSideLabels(selectedWall)}
                             onFinishChange={(side, finish) => setWallFinish(selectedWall, side, finish)}
+                            onRemoveFinishPart={(index) => removeFinishPart(selectedWall, index)}
                             heights={heights}
                             onHeightChange={(cm) => setWallHeight(selectedWall, cm)}
                             onDelete={deleteSelected}

@@ -1,6 +1,8 @@
 import {
     type FloorPlan,
     furnitureCorners,
+    type NoteColor,
+    notePoints,
     openingCorners,
     openingSpan,
     type Point,
@@ -19,7 +21,8 @@ import { furnitureLabel } from './planSummary';
 // A plan seen from above, for the AI assistant that drew it to look at its own work: floors, walls with
 // their doors (leaf and dashed swing) and windows (blue), stairs, and every piece of furniture in its
 // colour with its front edge drawn thick, numbered. A legend says what each number is. North is up,
-// with a 1 m grid. Drawn in plain code, like the model previews.
+// with a 1 m grid. Notes are their leader line with a label where the text sits. Drawn in plain code,
+// like the model previews.
 
 /** The longest side of the picture, in px, and the margin around the plan. */
 const MAX_SIDE = 1400;
@@ -30,6 +33,13 @@ const WINDOW: RGB = [150, 200, 235];
 const GRID: RGB = [236, 236, 236];
 const FLOOR: RGB = [242, 236, 226];
 const OUTLINE: RGB = [60, 60, 60];
+/** Notes in roughly the editor's colours. */
+const NOTE: Record<NoteColor, RGB> = {
+    pencil: [70, 70, 70],
+    teal: [20, 130, 120],
+    blue: [40, 90, 200],
+    red: [200, 50, 50],
+};
 
 /** Digits and the few letters labels need, 5 × 7 pixels each, one string per row. */
 const GLYPHS: Record<string, string[]> = {
@@ -47,6 +57,7 @@ const GLYPHS: Record<string, string[]> = {
     W: ['10001', '10001', '10001', '10101', '10101', '10101', '01010'],
     S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
     N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
+    T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
     m: ['00000', '00000', '11010', '10101', '10101', '10101', '10101'],
 };
 
@@ -120,7 +131,7 @@ export type PlanLegend = Record<string, { id: string; what: string }>;
 
 /** The plan from above as a PNG, with what each label on it stands for. Null for an empty plan. */
 export const planPicture = (plan: FloorPlan): { png: Buffer; legend: PlanLegend } | null => {
-    const bounds = planBounds({ ...plan, notes: [] });
+    const bounds = planBounds(plan);
     if (!bounds) return null;
     const bw = Math.max(bounds.max.x - bounds.min.x, 1);
     const bh = Math.max(bounds.max.y - bounds.min.y, 1);
@@ -230,6 +241,26 @@ export const planPicture = (plan: FloorPlan): { png: Buffer; legend: PlanLegend 
             labels.push({ key, at: mid });
         }
     }
+
+    // Notes: the leader line from what it points at (a dot) to the text, labelled where the text sits.
+    plan.notes.forEach((note, i) => {
+        const colour = NOTE[note.color] ?? NOTE.pencil;
+        const pts = notePoints(note, plan).map(px);
+        pts.slice(1).forEach((p, k) => thick(raster, pts[k]!, p, colour, 2));
+        if (pts.length > 1) {
+            const [x, y] = pts[0]!;
+            raster.fill(
+                Array.from({ length: 12 }, (_, k): Pt => {
+                    const a = (k / 12) * Math.PI * 2;
+                    return [x + Math.cos(a) * 4, y + Math.sin(a) * 4];
+                }),
+                colour,
+            );
+        }
+        const key = `T${i + 1}`;
+        legend[key] = { id: note.id, what: `note: ${note.text}` };
+        label(raster, key, pts[pts.length - 1]!, colour);
+    });
 
     for (const { key, at } of labels) label(raster, key, at, [20, 20, 120]);
 

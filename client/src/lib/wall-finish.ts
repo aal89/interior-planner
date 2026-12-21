@@ -4,6 +4,7 @@
 import {
     add,
     dist,
+    finishRuns,
     type Opening,
     openingSpan,
     type Point,
@@ -60,7 +61,7 @@ export const finishBands = (walls: Wall[], openings: Opening[]): FinishBand[] =>
     const bands: FinishBand[] = [];
     const polygons = new Map(wallPolygons(walls).map((p) => [p.id, p.points]));
     for (const w of walls) {
-        if (!w.finishes) continue;
+        if (!w.finishes && !w.finishParts) continue;
         const pts = polygons.get(w.id);
         if (!pts) continue;
         const { d, n } = wallFrame(w);
@@ -74,8 +75,8 @@ export const finishBands = (walls: Wall[], openings: Opening[]): FinishBand[] =>
             .filter((s): s is { t0: number; t1: number } => s !== null)
             .sort((p, q) => p.t0 - q.t0);
         for (const side of ['left', 'right'] as WallSide[]) {
-            const finish = w.finishes[side];
-            if (!finish) continue;
+            const stretches = finishRuns(w, side);
+            if (stretches.length === 0) continue;
             // The face runs from a's corner to b's on this side (see wallPolygons' point order).
             const [f0, f1] = side === 'left' ? [pts[0], pts[1]] : [pts[3], pts[2]];
             const out = scale(n, side === 'left' ? 1 : -1);
@@ -111,8 +112,13 @@ export const finishBands = (walls: Wall[], openings: Opening[]): FinishBand[] =>
                 }
                 if (start !== null) pieces.push([start, re]);
             }
-            pieces.forEach(([s, e], i) => {
-                if (e - s < 1) return;
+            // Each free piece of face, cut where the finish changes (a part finished differently).
+            const finished = pieces.flatMap(([s, e]) =>
+                stretches
+                    .map((r) => ({ s: Math.max(s, r.from), e: Math.min(e, r.to), finish: r.finish }))
+                    .filter((p) => p.e - p.s >= 1),
+            );
+            finished.forEach(({ s, e, finish }, i) => {
                 const p0 = on(s);
                 const p1 = on(e);
                 const band: FinishBand = {

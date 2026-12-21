@@ -1,21 +1,17 @@
 import {
-    add,
     type FloorPlan,
     innerLength,
     openingHeights,
     planBounds,
     planHeights,
     type Point,
-    scale,
-    wallFrame,
     wallHeight,
     wallLength,
     wallMeasurements,
 } from '../../../shared/floor-plan';
 import { catalogItem, furnitureHeight, furnitureSpan } from '../../../shared/furniture';
-import { FURNITURE_NAMES } from '../../../shared/furniture-names';
 import { allRooms } from '../../../shared/rooms';
-import { compassOf, facingOf, sideNormal } from './planEdits';
+import { compassOf, facingOf, furnitureLabel, roomsAlong, sideNormal } from './planEdits';
 
 // A plan described for an AI model: everything it needs to talk about the plan and edit it by id,
 // with rooms worked out from the walls and directions given as compass points.
@@ -23,8 +19,7 @@ import { compassOf, facingOf, sideNormal } from './planEdits';
 const r = (v: number) => Math.round(v * 10) / 10;
 const rp = (p: Point) => ({ x: r(p.x), y: r(p.y) });
 
-/** The furniture's name: a Studio piece's own, else the catalogue's English one. */
-export const furnitureLabel = (type: string) => catalogItem(type).name ?? FURNITURE_NAMES.en[type] ?? type;
+export { furnitureLabel };
 
 export const describePlan = (plan: FloorPlan) => {
     const rooms = allRooms(plan.walls);
@@ -58,14 +53,21 @@ export const describePlan = (plan: FloorPlan) => {
             };
         }),
         walls: plan.walls.map((w) => {
-            const { half } = wallFrame(w);
-            const mid = scale(add(w.a, w.b), 0.5);
             const sideInfo = (s: 'left' | 'right') => {
-                const out = sideNormal(w, s);
+                // A long wall can run along several rooms on one side (an outside wall along three).
+                const along = roomsAlong(w, s, rooms);
+                const parts = (w.finishParts ?? []).filter((p) => p.side === s);
                 return {
-                    faces: compassOf(out),
-                    room: roomOf(add(mid, scale(out, half + 15))) ?? 'none (outside or open)',
+                    faces: compassOf(sideNormal(w, s)),
+                    ...(along.length === 0
+                        ? { room: 'none (outside or open)' }
+                        : along.length === 1
+                          ? { room: along[0]!.room }
+                          : { rooms: along }),
                     ...(w.finishes?.[s] ? { finish: w.finishes[s] } : {}),
+                    ...(parts.length > 0
+                        ? { part_finishes: parts.map(({ kind, color, from, to }) => ({ kind, color, from, to })) }
+                        : {}),
                 };
             };
             return {

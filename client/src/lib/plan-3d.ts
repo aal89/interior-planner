@@ -13,6 +13,7 @@ import {
     add,
     type DoorDesign,
     type FloorPlan,
+    finishRuns,
     type FurnitureItem,
     type Opening,
     openingCorners,
@@ -282,18 +283,27 @@ const buildWall = (
         addMesh(group, prism(piece, 0, top), wallMaterial);
         // A piece is [left start, left end, right end, right start]: its faces are the long edges.
         const [l0, l1, r1, r0] = piece as [Point, Point, Point, Point];
-        const { n } = wallFrame(wall);
+        const { n, d } = wallFrame(wall);
+        const along = (p: Point) => (p.x - wall.a.x) * d.x + (p.y - wall.a.y) * d.y;
         for (const side of ['left', 'right'] as const) {
-            const finish = wall.finishes?.[side];
-            if (!finish) continue;
             const [p, q] = side === 'left' ? [l0, l1] : [r0, r1];
+            const [tp, tq] = [along(p), along(q)];
+            if (tq - tp < 0.1) continue;
             const out = scale(n, side === 'left' ? FINISH_SKIN : -FINISH_SKIN);
-            addMesh(
-                group,
-                prism([p, q, add(q, out), add(p, out)], 0, top),
-                mats.standard(finish.color, { roughness: FINISH_ROUGHNESS[finish.kind] }),
-                false,
-            );
+            // The face, cut where its finish changes (a part of it finished differently).
+            for (const run of finishRuns(wall, side)) {
+                const s = Math.max(tp, run.from);
+                const e = Math.min(tq, run.to);
+                if (e - s < 0.5) continue;
+                const p0 = add(p, scale(sub(q, p), (s - tp) / (tq - tp)));
+                const p1 = add(p, scale(sub(q, p), (e - tp) / (tq - tp)));
+                addMesh(
+                    group,
+                    prism([p0, p1, add(p1, out), add(p0, out)], 0, top),
+                    mats.standard(run.finish.color, { roughness: FINISH_ROUGHNESS[run.finish.kind] }),
+                    false,
+                );
+            }
         }
     }
     // Above every opening, and below windows: the wall closes over and under the hole.

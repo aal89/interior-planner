@@ -241,6 +241,7 @@ export const en = {
         title: 'Wall finish',
         kinds: { none: 'None', paint: 'Paint', wallpaper: 'Wallpaper', panelling: 'Panels', tiles: 'Tiles' },
         sides: { top: 'Top side', bottom: 'Bottom side', left: 'Left side', right: 'Right side' },
+        removePart: 'Remove this part finish',
     },
     spec: {
         title: 'Specification',
@@ -1129,6 +1130,7 @@ export const nl: typeof en = {
         title: 'Wandafwerking',
         kinds: { none: 'Geen', paint: 'Verf', wallpaper: 'Behang', panelling: 'Panelen', tiles: 'Tegels' },
         sides: { top: 'Bovenkant', bottom: 'Onderkant', left: 'Linkerkant', right: 'Rechterkant' },
+        removePart: 'Deze afwerking van een deel verwijderen',
     },
     spec: {
         title: 'Specificatie',

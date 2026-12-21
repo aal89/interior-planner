@@ -38,6 +38,9 @@ import {
     sub,
     type Wall,
     WALL_FINISH_KINDS,
+    type WallFinish,
+    type WallFinishPart,
+    type WallSide,
     wallFrame,
     wallLength,
     wallMeasurements,
@@ -53,7 +56,8 @@ import {
     isKnownType,
     placeFurniture,
 } from '../../../shared/furniture';
-import { roomAt } from '../../../shared/rooms';
+import { FURNITURE_NAMES } from '../../../shared/furniture-names';
+import { allRooms, type RoomInfo, roomAt } from '../../../shared/rooms';
 
 // Edits an MCP client makes to a plan, as a list of operations applied in order. They work in the
 // plan's own terms (rooms, walls by id, furniture types) and use the editor's own geometry from
@@ -300,8 +304,22 @@ export const operationSchema = z.discriminatedUnion('op', [
             side,
             kind: z.enum(WALL_FINISH_KINDS).nullable().describe('null removes the finish'),
             color: hex.optional(),
+            room: z
+                .number()
+                .int()
+                .positive()
+                .optional()
+                .describe(
+                    'Only the part of this side that faces this room (its number in get_plan), for a wall that runs along several rooms',
+                ),
+            from: cm
+                .optional()
+                .describe("Only part of this side: from this many cm from the wall's first end (with to)"),
+            to: cm.optional().describe("…to this many cm from the wall's first end"),
         })
-        .describe('Paint, wallpaper, panelling or tiles on one side of a wall.'),
+        .describe(
+            "Paint, wallpaper, panelling or tiles on one side of a wall: the whole side, or with room (or from and to) only part of it, drawn over the whole side's finish. A part with kind null takes away the part finishes there; without room or from and to, kind null clears the whole side, parts included.",
+        ),
     z
         .object({
             op: z.literal('add_note'),
@@ -372,6 +390,10 @@ export type Operation = z.infer<typeof operationSchema>;
 // ---- Helpers -------------------------------------------------------------------------------------
 
 const round = (v: number) => Math.round(v * 10) / 10;
+
+/** The furniture's name: a Studio piece's own, else the catalogue's English one. */
+export const furnitureLabel = (type: string) => catalogItem(type).name ?? FURNITURE_NAMES.en[type] ?? type;
+const where = (f: FurnitureItem) => `${f.id} (${furnitureLabel(f.type)} at ${round(f.x)}, ${round(f.y)})`;
 const roundPoint = (p: Point): Point => ({ x: round(p.x), y: round(p.y) });
 
 const wallById = (plan: FloorPlan, id: string): Wall => {
@@ -392,12 +414,66 @@ export const sideNormal = (wall: Wall, s: 'left' | 'right'): Point => {
     return s === 'left' ? n : scale(n, -1);
 };
 
-/** Whether the area just beyond a wall's side is closed off (a room) rather than the outside. */
-const facesRoom = (plan: FloorPlan, wall: Wall, s: 'left' | 'right') => {
-    const { half } = wallFrame(wall);
-    const mid = scale(add(wall.a, wall.b), 0.5);
-    const region = roomAt(plan.walls, add(mid, scale(sideNormal(wall, s), half + 15)), false);
-    return region !== null && region !== 'open';
+/** Samples along a wall side are this many cm apart; a room met over less than this is ignored. */
+const ALONG_STEP = 5;
+const ALONG_MIN = 20;
+
+/**
+ * The rooms along one side of a wall (numbered as get_plan numbers them, from 1, in `rooms` order),
+ * each with the stretch of the wall it lies along, in cm from the wall's first end. A long outside
+ * wall can run along several rooms; the stretches meet halfway across the walls between them.
+ */
+export const roomsAlong = (
+    wall: Wall,
+    s: WallSide,
+    rooms: RoomInfo[],
+): { room: number; from: number; to: number }[] => {
+    const { len, d, half } = wallFrame(wall);
+    const out = sideNormal(wall, s);
+    const count = Math.max(1, Math.round(len / ALONG_STEP));
+    const runs: { room: number; from: number; to: number }[] = [];
+    for (let k = 0; k <= count; k++) {
+        const t = (len * k) / count;
+        const p = add(add(wall.a, scale(d, t)), scale(out, half + 15));
+        const i = rooms.findIndex((room) => room.contains(p));
+        if (i < 0) continue;
+        const last = runs[runs.length - 1];
+        if (last && last.room === i + 1) last.to = t;
+        else runs.push({ room: i + 1, from: t, to: t });
+    }
+    // Drop slivers (a corner of a room around the end of the wall), then join what they split.
+    const kept: typeof runs = [];
+    for (const run of runs.filter((r) => r.to - r.from >= ALONG_MIN)) {
+        const last = kept[kept.length - 1];
+        if (last && last.room === run.room) last.to = run.to;
+        else kept.push({ ...run });
+    }
+    return kept.map((run, i) => ({
+        room: run.room,
+        from: i === 0 ? 0 : round((kept[i - 1]!.to + run.from) / 2),
+        to: i === kept.length - 1 ? round(len) : round((run.to + kept[i + 1]!.from) / 2),
+    }));
+};
+
+/** Whether a wall's side lies along a room (anywhere along it) rather than only the outside. */
+const facesRoom = (plan: FloorPlan, wall: Wall, s: WallSide) => roomsAlong(wall, s, allRooms(plan.walls)).length > 0;
+
+/**
+ * A side's part finishes with `finish` laid over `from`–`to` (or, for null, that stretch cleared):
+ * parts it covers are trimmed or dropped.
+ */
+const withPart = (
+    parts: WallFinishPart[],
+    side: WallSide,
+    from: number,
+    to: number,
+    finish: WallFinish | null,
+): WallFinishPart[] => {
+    const next = parts.flatMap((p) => {
+        if (p.side !== side || p.to <= from || p.from >= to) return [p];
+        return [...(from - p.from >= 1 ? [{ ...p, to: from }] : []), ...(p.to - to >= 1 ? [{ ...p, from: to }] : [])];
+    });
+    return finish ? [...next, { side, from, to, ...finish }] : next;
 };
 
 /** The side to use when none was given: the one facing a room, else the left. */
@@ -461,7 +537,7 @@ const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
         const hit = plan.furniture.filter(
             (o) => o.id !== item.id && !catalogItem(o.type).flat && meet(o) && overlaps(o, item),
         );
-        if (hit.length > 0) warnings.push(`${item.id} overlaps ${hit.map((o) => o.id).join(', ')}`);
+        if (hit.length > 0) warnings.push(`${where(item)} overlaps ${hit.map(where).join(', ')}`);
     }
     if (plan.walls.length > 0) {
         const region = roomAt(plan.walls, { x: item.x, y: item.y }, false);
@@ -500,26 +576,35 @@ export type EditResult = {
     warnings: string[];
 };
 
-/** Applies the operations in order. Throws an EditError (naming the operation) at the first that fails. */
+/**
+ * Applies the operations in order. Throws an EditError (naming the operation) at the first that fails.
+ * Furniture placed or changed is checked once all operations are done, against where everything
+ * ended up, so moving two pieces apart in one edit gives no warning about where they stood before.
+ */
 export const applyOperations = (start: FloorPlan, operations: Operation[]): EditResult => {
     let plan = start;
     const results: Record<string, unknown>[] = [];
-    const warnings: string[] = [];
+    const touched = new Set<string>();
     operations.forEach((op, index) => {
         try {
             const out = applyOne(plan, op);
             plan = withoutOrphans(out.plan);
             results.push({ op: op.op, ...out.result });
-            warnings.push(...(out.warnings ?? []));
+            if (out.furniture) touched.add(out.furniture);
         } catch (err) {
             if (err instanceof EditError) throw new EditError(`Operation ${index + 1} (${op.op}): ${err.message}`);
             throw err;
         }
     });
-    return { plan, results, warnings };
+    const warnings = [...touched].flatMap((id) => {
+        const item = plan.furniture.find((f) => f.id === id);
+        return item ? placementWarnings(plan, item) : [];
+    });
+    return { plan, results, warnings: [...new Set(warnings)] };
 };
 
-type One = { plan: FloorPlan; result: Record<string, unknown>; warnings?: string[] };
+/** One operation's outcome; `furniture` names a piece it placed or changed, to check at the end. */
+type One = { plan: FloorPlan; result: Record<string, unknown>; furniture?: string };
 
 const applyOne = (plan: FloorPlan, op: Operation): One => {
     switch (op.op) {
@@ -701,19 +786,30 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                     facing: facingOf(item.angle),
                     ...(item.elevation ? { elevation: item.elevation } : {}),
                 },
-                warnings: placementWarnings(plan, item),
+                furniture: item.id,
             };
         }
         case 'update_furniture': {
             const found = plan.furniture.find((f) => f.id === op.furniture_id);
             if (!found) throw new EditError(`There is no furniture ${op.furniture_id}.`);
             const next: FurnitureItem = { ...found };
-            if (op.type !== undefined) {
+            const dropped: string[] = [];
+            if (op.type !== undefined && op.type !== found.type) {
                 checkType(op.type);
                 next.type = op.type;
-                // A new kind of thing comes in its own size unless a size is given too.
+                // A new kind of thing comes in its own size, colour and height unless they are given
+                // too: what was set for the old piece rarely suits the new one.
                 next.width = catalogItem(op.type).width;
                 next.depth = catalogItem(op.type).depth;
+                if (next.color && op.color === undefined) {
+                    dropped.push(`its colour ${next.color}`);
+                    delete next.color;
+                }
+                if (next.height !== undefined && op.height === undefined) {
+                    dropped.push(`its own height of ${next.height} cm`);
+                    delete next.height;
+                }
+                if (next.builtIn && !canBeBuiltIn(catalogItem(op.type).shape)) delete next.builtIn;
             }
             if (op.x !== undefined) next.x = op.x;
             if (op.y !== undefined) next.y = op.y;
@@ -739,8 +835,16 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             const others = plan.furniture.map((f) => (f.id === next.id ? next : f));
             return {
                 plan: { ...plan, furniture: others },
-                result: { furniture: next.id, ...(next.elevation ? { elevation: next.elevation } : {}) },
-                warnings: placementWarnings({ ...plan, furniture: others }, next),
+                result: {
+                    furniture: next.id,
+                    ...(next.elevation ? { elevation: next.elevation } : {}),
+                    ...(dropped.length > 0
+                        ? {
+                              note: `With the new type it lost ${dropped.join(' and ')}, ${dropped.length === 1 ? 'which was' : 'which were'} set for the old piece, so it shows as the new piece does. Pass color or height to set them anew.`,
+                          }
+                        : {}),
+                },
+                furniture: next.id,
             };
         }
         case 'set_floor': {
@@ -759,15 +863,55 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
         }
         case 'set_wall_finish': {
             const wall = wallById(plan, op.wall_id);
+            const finish = op.kind === null ? null : { kind: op.kind, color: (op.color ?? '#f2efe9').toLowerCase() };
+            const len = wallLength(wall);
+            // The stretches of the side to finish, or null for the whole side.
+            let stretches: { from: number; to: number }[] | null = null;
+            if (op.room !== undefined) {
+                if (op.from !== undefined || op.to !== undefined)
+                    throw new EditError('give room or from and to, not both');
+                const along = roomsAlong(wall, op.side, allRooms(plan.walls));
+                stretches = along.filter((r) => r.room === op.room);
+                if (stretches.length === 0) {
+                    const there = along.map((r) => r.room);
+                    const which =
+                        there.length === 0
+                            ? 'no room does'
+                            : there.length === 1
+                              ? `room ${there[0]} does`
+                              : `rooms ${there.join(', ')} do`;
+                    throw new EditError(
+                        `room ${op.room} does not lie along the ${op.side} side of wall ${wall.id} (${which})`,
+                    );
+                }
+            } else if (op.from !== undefined || op.to !== undefined) {
+                const from = Math.max(0, op.from ?? 0);
+                const to = Math.min(len, op.to ?? len);
+                if (to - from < 1)
+                    throw new EditError(
+                        `from and to must mark a stretch of the wall, which runs from 0 to ${round(len)} cm`,
+                    );
+                stretches = [{ from: round(from), to: round(to) }];
+            }
             const finishes = { ...wall.finishes };
-            if (op.kind === null) delete finishes[op.side];
-            else finishes[op.side] = { kind: op.kind, color: (op.color ?? '#f2efe9').toLowerCase() };
+            let parts = wall.finishParts ?? [];
+            if (stretches === null) {
+                if (finish) finishes[op.side] = finish;
+                else {
+                    delete finishes[op.side];
+                    parts = parts.filter((p) => p.side !== op.side);
+                }
+            } else {
+                for (const { from, to } of stretches) parts = withPart(parts, op.side, from, to, finish);
+            }
             const next: Wall = { ...wall };
             if (Object.keys(finishes).length > 0) next.finishes = finishes;
             else delete next.finishes;
+            if (parts.length > 0) next.finishParts = parts;
+            else delete next.finishParts;
             return {
                 plan: { ...plan, walls: plan.walls.map((w) => (w.id === wall.id ? next : w)) },
-                result: { wall: wall.id },
+                result: { wall: wall.id, side: op.side, ...(stretches ? { stretches } : { whole_side: true }) },
             };
         }
         case 'add_note': {

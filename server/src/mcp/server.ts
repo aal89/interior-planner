@@ -81,7 +81,7 @@ Projects are folders (one per client or home) holding floor plans. Each plan is 
 
 Coordinates are in centimetres, seen from above with north up: x grows to the east (right), y grows to the south (down). Directions are given as north, east, south and west. Furniture "facing south" has its front towards the bottom of the plan.
 
-To work on a plan: call get_plan first. It lists the rooms the walls enclose, every wall with its id and the room on each of its sides, and every item with its id. Then make changes with edit_plan: a list of operations applied together, or not at all. Pass the revision get_plan gave you as base_revision, so you never overwrite edits the user made in the editor meanwhile; when that fails, call get_plan again. The edit result says what changed, with the ids of new elements and warnings (overlapping furniture, items outside rooms) worth checking, and checks of the whole plan (windows with furniture in front of them below their sill, doors that would hit furniture as they open). Furniture can stand on other furniture (on_top_of, or elevation in cm above the floor: a vase on a sideboard) and paintings hang with their back against a wall at the elevation of their lower edge; both show in the 3D view. To see your work, call get_plan_picture: the plan drawn from above, with door swings and numbered furniture. Look at it after drawing or furnishing a plan, before telling the user it is done.
+To work on a plan: call get_plan first. It lists the rooms the walls enclose, every wall with its id and the room on each of its sides (or, for a wall along several rooms, the rooms with the stretch of the wall each lies along), and every item with its id. Then make changes with edit_plan: a list of operations applied together, or not at all. Pass the revision get_plan gave you as base_revision, so you never overwrite edits the user made in the editor meanwhile; when that fails, call get_plan again. The edit result says what changed, with the ids of new elements and warnings (overlapping furniture, items outside rooms) worth checking, and checks of the whole plan (windows with furniture in front of them below their sill, doors that would hit furniture as they open). Furniture can stand on other furniture (on_top_of, or elevation in cm above the floor: a vase on a sideboard) and paintings hang with their back against a wall at the elevation of their lower edge; both show in the 3D view. To see your work, call get_plan_picture: the plan drawn from above, with door swings, numbered furniture and notes. Look at it after drawing or furnishing a plan, before telling the user it is done.
 
 Furniture: find a type with search_furniture (the built-in catalogue plus the Studio, furniture people made, shared by everyone). Only when nothing comes close, make a new piece with create_furniture; it joins the shared Studio library.
 
@@ -505,7 +505,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null) =
         {
             title: 'Get plan',
             description:
-                'A plan described in full: its rooms (worked out from the walls, with area and floor), walls with the room on each side, doors and windows, furniture, stairs and notes, all with ids, plus the revision to pass to edit_plan.',
+                'A plan described in full: its rooms (worked out from the walls, with area and floor), walls with the room (or rooms) on each side and their finishes, doors and windows, furniture, stairs and notes, all with ids, plus the revision to pass to edit_plan.',
             inputSchema: { plan_id: z.string() },
             annotations: { readOnlyHint: true },
         },
@@ -533,7 +533,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null) =
         {
             title: 'Picture of a plan',
             description:
-                'The plan drawn from above as a PNG, to check your work as the user will see it: floors, walls, windows (blue), doors with their leaf and dashed swing, stairs, and furniture in its colour, each piece with its front edge drawn thick. North is up, on a 1 m grid. Labels (furniture numbers, D for doors, W for windows, S for stairs) are explained in the legend, with ids for edit_plan.',
+                'The plan drawn from above as a PNG, to check your work as the user will see it: floors, walls, windows (blue), doors with their leaf and dashed swing, stairs, notes, and furniture in its colour, each piece with its front edge drawn thick. North is up, on a 1 m grid. Notes are drawn as their leader line, from a dot at what they point at to a T label where their text sits. Labels (furniture numbers, D for doors, W for windows, S for stairs, T for notes) are explained in the legend, with ids for edit_plan and the text of each note.',
             inputSchema: { plan_id: z.string() },
             annotations: { readOnlyHint: true },
         },

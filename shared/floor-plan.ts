@@ -15,6 +15,8 @@ export type Wall = {
     thickness: number;
     /** What its faces are finished with: `left` is the face on the left looking from a to b. */
     finishes?: Partial<Record<WallSide, WallFinish>>;
+    /** Finishes on part of a face (tiles in the bathroom part of a long wall), drawn over `finishes`. */
+    finishParts?: WallFinishPart[];
     /** Its own height in cm (a half wall, a kitchen bar), instead of the plan's wall height. */
     height?: number;
 };
@@ -24,6 +26,34 @@ export const WALL_FINISH_KINDS = ['paint', 'wallpaper', 'panelling', 'tiles'] as
 export type WallFinishKind = (typeof WALL_FINISH_KINDS)[number];
 /** A wall face's finish: what it is, and its colour (`#rrggbb`). */
 export type WallFinish = { kind: WallFinishKind; color: string };
+/** A finish on part of one face: `from` and `to` are cm along the wall from its `a` end. */
+export type WallFinishPart = WallFinish & { side: WallSide; from: number; to: number };
+
+/**
+ * The finish along one face, as stretches in cm from the wall's `a` end: the whole face's finish
+ * (from −∞ to ∞) with the parts laid over it, later parts over earlier ones. Unfinished stretches
+ * are left out.
+ */
+export const finishRuns = (wall: Wall, side: WallSide): { from: number; to: number; finish: WallFinish }[] => {
+    const base = wall.finishes?.[side];
+    const parts = (wall.finishParts ?? []).filter((p) => p.side === side && p.to > p.from);
+    if (parts.length === 0) return base ? [{ from: -Infinity, to: Infinity, finish: base }] : [];
+    const cuts = [...new Set([-Infinity, Infinity, ...parts.flatMap((p) => [p.from, p.to])])].sort((x, y) => x - y);
+    const runs: { from: number; to: number; finish: WallFinish }[] = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+        const from = cuts[i]!;
+        const to = cuts[i + 1]!;
+        const at = Number.isFinite(from) ? (Number.isFinite(to) ? (from + to) / 2 : from + 1) : to - 1;
+        const part = parts.findLast((p) => p.from <= at && at <= p.to);
+        const finish = part ? { kind: part.kind, color: part.color } : base;
+        if (!finish) continue;
+        const last = runs[runs.length - 1];
+        if (last && last.to === from && last.finish.kind === finish.kind && last.finish.color === finish.color)
+            last.to = to;
+        else runs.push({ from, to, finish });
+    }
+    return runs;
+};
 
 export type OpeningKind = 'door' | 'window';
 
@@ -470,6 +500,9 @@ export const rescalePlan = (
             ...w,
             a: at(w.a),
             b: at(w.b),
+            ...(w.finishParts && {
+                finishParts: w.finishParts.map((p) => ({ ...p, from: p.from * factor, to: p.to * factor })),
+            }),
             thickness: opts.thickness
                 ? Math.min(MAX_WALL_THICKNESS, Math.max(MIN_WALL_THICKNESS, Math.round(w.thickness * factor)))
                 : w.thickness,
@@ -491,6 +524,39 @@ export const rescalePlan = (
         })),
         fills: plan.fills.map((f) => ({ ...f, seed: at(f.seed) })),
     };
+};
+
+// ---------- notes ----------
+
+/** Where an anchor is now, or null when what it points at is gone. */
+export const anchorPoint = (anchor: NoteAnchor, plan: FloorPlan): Point | null => {
+    if (anchor.kind === 'furniture') {
+        const item = plan.furniture.find((f) => f.id === anchor.id);
+        if (!item) return null;
+        const { d, f } = furnitureFrame(item);
+        return add(add(item, scale(d, anchor.u * item.width)), scale(f, anchor.v * item.depth));
+    }
+    const wall = plan.walls.find((w) => w.id === anchor.id);
+    if (!wall) return null;
+    const { len, d, n } = wallFrame(wall);
+    return add(add(wall.a, scale(d, anchor.u * len)), scale(n, anchor.v));
+};
+
+/**
+ * A note's line as it should be drawn: with the tip on its anchor. The text end stays put and the
+ * points between move less the further along the line they are, so the line bends smoothly.
+ */
+export const notePoints = (note: Note, plan: FloorPlan): Point[] => {
+    const pts = note.points;
+    if (!note.anchor || pts.length < 2) return pts;
+    const tip = anchorPoint(note.anchor, plan);
+    if (!tip) return pts;
+    const delta = sub(tip, pts[0]!);
+    if (Math.abs(delta.x) < 1e-6 && Math.abs(delta.y) < 1e-6) return pts;
+    const along = [0];
+    for (let i = 1; i < pts.length; i++) along.push(along[i - 1]! + dist(pts[i - 1]!, pts[i]!));
+    const total = along[along.length - 1]! || 1;
+    return pts.map((p, i) => add(p, scale(delta, 1 - along[i]! / total)));
 };
 
 // ---------- hit testing ----------
@@ -1161,9 +1227,19 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                     const f = isObject(finishes) ? finishes[side] : undefined;
                     if (isFinish(f)) kept[side] = { kind: f.kind, color: f.color };
                 }
-                const { height, ...base } = rest;
+                const { height, finishParts, ...base } = rest;
                 const wall: Wall = Object.keys(kept).length > 0 ? { ...base, finishes: kept } : base;
                 if (isHeight(height) && height > 0) wall.height = height;
+                const parts = (Array.isArray(finishParts) ? (finishParts as unknown[]) : []).flatMap(
+                    (p): WallFinishPart[] => {
+                        if (!isObject(p) || !isFinish(p)) return [];
+                        const { side, from, to } = p as Record<string, unknown>;
+                        if ((side !== 'left' && side !== 'right') || !isNum(from) || !isNum(to) || to <= from)
+                            return [];
+                        return [{ side, from, to, kind: p.kind, color: p.color }];
+                    },
+                );
+                if (parts.length > 0) wall.finishParts = parts;
                 return wall;
             });
         // Plans saved before openings and stairs existed simply have none.

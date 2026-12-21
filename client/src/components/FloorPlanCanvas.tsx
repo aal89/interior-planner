@@ -76,7 +76,7 @@ import {
 import { catalogItem, placeFurniture } from '@shared/furniture';
 import { type Region, roomAt } from '@shared/rooms';
 import { coveringSymbol, doorSymbol } from '@shared/openings';
-import { sunlight } from '@/lib/sunlight';
+import { sunlight } from '@shared/sunlight';
 import { finishBands } from '@shared/wall-finish';
 import { anchorAt, notePoints, noteText as calloutText } from '@/lib/callouts';
 import { furnitureName } from '@/components/FurnitureLibrary';

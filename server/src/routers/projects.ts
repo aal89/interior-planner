@@ -244,9 +244,9 @@ projectsRouter.patch('/plans/:id', authMiddleware, (req, res) => {
 projectsRouter.get('/plans/:id/revision', authMiddleware, (req, res) => {
     ok(req.params.id && typeof req.params.id === 'string');
     const user = res.locals.user as AuthUser;
-    const revision = getPlanRevision(req.params.id, user.sub);
-    if (revision === null) return res.status(404).json({ ok: false, message: 'Plan not found' });
-    return res.json({ ok: true, data: { revision } });
+    const revisions = getPlanRevision(req.params.id, user.sub);
+    if (revisions === null) return res.status(404).json({ ok: false, message: 'Plan not found' });
+    return res.json({ ok: true, data: revisions });
 });
 
 projectsRouter.delete('/plans/:id', authMiddleware, (req, res) => {

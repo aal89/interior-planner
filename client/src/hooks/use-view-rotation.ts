@@ -1,9 +1,6 @@
 import type { Slot } from '@/hooks/use-editor-settings';
 
-export const parseRotation = (raw: unknown) => {
-    const n = Number(raw);
-    return Number.isInteger(n) ? ((n % 4) + 4) % 4 : 0;
-};
+export { parseRotation } from '@shared/drawing-styles';
 
 /**
  * How far the editor's view is turned, in quarter turns clockwise (0–3). Drawings are often upright

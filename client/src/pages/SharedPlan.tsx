@@ -28,12 +28,21 @@ type Shared = {
     data: unknown;
     revision: number;
     settings: unknown;
+    /** Goes up with every change to the settings, such as the drawing style. */
+    settings_revision: number;
     updated_at: number;
     /** The Studio pieces the plan uses, to draw them. */
     studio: StudioPiece[];
 };
 
-type Loaded = { name: string; projectName: string; plan: FloorPlan; settings: EditorSettings; revision: number };
+type Loaded = {
+    name: string;
+    projectName: string;
+    plan: FloorPlan;
+    settings: EditorSettings;
+    revision: number;
+    settingsRevision: number;
+};
 
 /** The catalogue is not React state: it is filled before the plan that needs it is rendered. */
 const toLoaded = (shared: Shared): Loaded => {
@@ -44,6 +53,7 @@ const toLoaded = (shared: Shared): Loaded => {
         plan: parsePlan(JSON.stringify(shared.data)),
         settings: parseSettings(shared.settings),
         revision: shared.revision,
+        settingsRevision: shared.settings_revision,
     };
 };
 
@@ -85,26 +95,32 @@ export const SharedPlan = () => {
     }, [token, t]);
 
     const revision = loaded?.revision ?? null;
+    const settingsRevision = loaded?.settingsRevision ?? null;
     useEffect(() => {
         if (revision === null) return;
         const poll = async () => {
             if (document.hidden) return;
             const res = await http
-                .get<{ revision: number }>(`/api/shared/${encodeURIComponent(token)}/revision`)
+                .get<{ revision: number; settings_revision: number }>(
+                    `/api/shared/${encodeURIComponent(token)}/revision`,
+                )
                 .catch(() => null);
             if (res && !res.ok && res.status === 404) {
                 setNotFound(true);
                 return;
             }
-            if (!res?.ok || res.data.revision === revision) return;
+            if (!res?.ok) return;
+            const planChanged = res.data.revision !== revision;
+            // The drawing style (or the sheet, not shown here) changed: drawn in place, without a toast.
+            if (!planChanged && res.data.settings_revision === settingsRevision) return;
             const full = await http.get<Shared>(`/api/shared/${encodeURIComponent(token)}`).catch(() => null);
             if (!full?.ok) return;
             setLoaded(toLoaded(full.data));
-            toast.info(t.viewer.updated);
+            if (planChanged) toast.info(t.viewer.updated);
         };
         const interval = setInterval(() => void poll(), POLL_MS);
         return () => clearInterval(interval);
-    }, [token, revision, t]);
+    }, [token, revision, settingsRevision, t]);
 
     useEffect(() => {
         if (!loaded) return;

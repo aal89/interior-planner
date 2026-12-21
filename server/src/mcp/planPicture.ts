@@ -12,11 +12,14 @@ import {
     wallPieces,
     wallPolygons,
 } from '../../../shared/floor-plan';
+import type { MarkerStyle, ShadowStyle, SketchStyle, SunStyle } from '../../../shared/drawing-styles';
 import { catalogItem, hangsOnWall } from '../../../shared/furniture';
 import { type Arc, coveringSymbol, doorSymbol } from '../../../shared/openings';
 import { allRooms } from '../../../shared/rooms';
+import { sunlight } from '../../../shared/sunlight';
 import { finishBands } from '../../../shared/wall-finish';
 import { darken, type Pt, Raster, type RGB, rgb } from './modelPreview';
+import { freehand, Mask, noise, PENCIL } from './pictureStyles';
 import { furnitureLabel } from './planSummary';
 
 // A plan seen from above, for the AI assistant that drew it to look at its own work: floors, walls with
@@ -132,8 +135,34 @@ const arcPoints = ({ from, to, radius, sweep }: Arc): Point[] => {
 /** What each label stands for: its id for edit_plan (a room without a name has none), and what it is. */
 export type PlanLegend = Record<string, { id?: string; what: string }>;
 
-/** The plan from above as a PNG, with what each label on it stands for. Null for an empty plan. */
-export const planPicture = (plan: FloorPlan): { png: Buffer; legend: PlanLegend } | null => {
+/** The drawing style to draw the plan in, as the plan's settings keep it, with the view's rotation. */
+export type PictureLook = {
+    sketch: SketchStyle;
+    shadow: ShadowStyle;
+    sun: SunStyle;
+    marker: MarkerStyle;
+    rotation: number;
+};
+
+/** Marker strokes run at this angle (degrees, clockwise from the plan's x axis), as in the editor. */
+const MARKER_ANGLE = (35 * Math.PI) / 180;
+const SUNLIGHT: RGB = [255, 247, 220];
+
+/**
+ * A direction kept on screen (degrees clockwise from screen right, with the view turned `rotation`
+ * quarter turns) as a unit vector in the plan, which the picture draws north up.
+ */
+const planVector = (direction: number, rotation: number): Point => {
+    const rad = ((direction - rotation * 90) * Math.PI) / 180;
+    return { x: Math.cos(rad), y: Math.sin(rad) };
+};
+
+/**
+ * The plan from above as a PNG, with what each label on it stands for. Null for an empty plan. With
+ * `look`, drawn in that drawing style (pencil, drop shadows, sunlight, marker floors) as the editor
+ * shows it; without, plain.
+ */
+export const planPicture = (plan: FloorPlan, look?: PictureLook): { png: Buffer; legend: PlanLegend } | null => {
     const bounds = planBounds(plan);
     if (!bounds) return null;
     const bw = Math.max(bounds.max.x - bounds.min.x, 1);
@@ -161,13 +190,120 @@ export const planPicture = (plan: FloorPlan): { png: Buffer; legend: PlanLegend 
         const fill = plan.fills.find((f) => room.contains(f.seed));
         return fill ? rgb(fill.color) : FLOOR;
     });
+    const marker = look?.marker.enabled ? look.marker : null;
     if (rooms.length > 0) {
+        const roomOf = new Int16Array(width * height).fill(-1);
         for (let y = 0; y < height; y++)
             for (let x = 0; x < width; x++) {
                 const p = world(x, y);
-                const i = rooms.findIndex((room) => room.contains(p));
-                if (i >= 0) raster.blend(x, y, colours[i]!, 0.8);
+                roomOf[y * width + x] = rooms.findIndex((room) => room.contains(p));
             }
+        // Marker floors darken along their edges, where the strokes overlap: how far inside each pixel
+        // is, from a blurred copy of the floors.
+        const inside = marker ? new Mask(width, height) : null;
+        if (inside) {
+            roomOf.forEach((r, i) => {
+                if (r >= 0) inside.data[i] = 1;
+            });
+            inside.blur(7 * s);
+        }
+        for (let y = 0; y < height; y++)
+            for (let x = 0; x < width; x++) {
+                const i = roomOf[y * width + x]!;
+                if (i < 0) continue;
+                const colour = colours[i]!;
+                if (!marker || !inside) {
+                    raster.blend(x, y, colour, 0.8);
+                    continue;
+                }
+                // The editor's marker filter: streaks of deeper colour along the strokes, paper showing
+                // between them, and a deeper rim along the edges.
+                const p = world(x, y);
+                const u = p.x * Math.cos(MARKER_ANGLE) + p.y * Math.sin(MARKER_ANGLE);
+                const v = -p.x * Math.sin(MARKER_ANGLE) + p.y * Math.cos(MARKER_ANGLE);
+                const deeper: RGB = [colour[0] * 0.7, colour[1] * 0.66, colour[2] * 0.6];
+                const k = marker.streaks;
+                const streak = Math.min(1, Math.max(0, 2.4 * k * noise(u * 0.006, v * 0.12, 2, 3) - 1.05 * k));
+                const rim = Math.min(1, Math.max(0, (0.95 - inside.data[y * width + x]!) / 0.45)) * 0.9 * marker.edges;
+                const mix = Math.max(streak, rim);
+                const tone: RGB = [
+                    colour[0] + (deeper[0] - colour[0]) * mix,
+                    colour[1] + (deeper[1] - colour[1]) * mix,
+                    colour[2] + (deeper[2] - colour[2]) * mix,
+                ];
+                const q = marker.paper;
+                const paper = Math.min(1, Math.max(0, 3 * q * noise(u * 0.008, v * 0.3, 11) - 1.65 * q));
+                raster.blend(x, y, tone, 0.85 * (1 - paper * (1 - rim)));
+            }
+    }
+
+    // Furniture: flat things (rugs) first, then sunlight on the floor, then the rest; numbered in plan
+    // order.
+    const sketch = look?.sketch.enabled ? look.sketch : null;
+    const pencil = sketch ? PENCIL[sketch.color] : null;
+    const shadow = look?.shadow.enabled ? look.shadow : null;
+    const shadowOffset = shadow ? planVector(shadow.direction, look?.rotation ?? 0) : null;
+    const items = plan.furniture.map((f, i) => ({ f, n: i + 1, entry: catalogItem(f.type) }));
+    const labels: { key: string; at: Pt }[] = [];
+
+    /**
+     * Draws a layer of furniture. In pencil each piece gets a fainter second pass beside its lines,
+     * under the fills, then the lines themselves, both with graphite grain; a layer at a time, so the
+     * grain is worked out once per layer.
+     */
+    const drawLayer = (layer: typeof items) => {
+        const shapes = layer.map((item) => {
+            const corners = furnitureCorners(item.f).map(px);
+            return { ...item, corners: sketch && item.entry.flat ? freehand(corners, sketch.rugWander) : corners };
+        });
+        const passes = sketch && sketch.secondPass > 0 ? new Mask(width, height) : null;
+        const lines = sketch ? new Mask(width, height) : null;
+        for (const { f, n, entry, corners } of shapes) {
+            const colour = rgb(f.color ?? entry.color ?? '#d8d2c8');
+            const front = !entry.flat && !hangsOnWall(entry.shape);
+            if (sketch) {
+                passes?.outline(
+                    corners.map(([x, y]): Pt => [x + sketch.offset, y + sketch.offset * 0.75]),
+                    Math.max(0.4, sketch.thickness * 0.55),
+                );
+                lines?.outline(corners, Math.max(1, sketch.thickness));
+                // Its front: corners 2 and 3 (front-right, front-left).
+                if (front) lines?.stroke(corners[2]!, corners[3]!, sketch.thickness + 1.5);
+            }
+            const key = String(n);
+            legend[key] = { id: f.id, what: furnitureLabel(f.type) };
+            // A rug lies under other furniture: its number goes towards a corner, clear of what stands on it.
+            const [cx, cy] = px({ x: f.x, y: f.y });
+            const at: Pt = entry.flat ? [cx + (corners[0]![0] - cx) * 0.7, cy + (corners[0]![1] - cy) * 0.7] : [cx, cy];
+            labels.push({ key, at });
+            if (sketch) continue;
+            raster.fill(corners, colour, entry.flat ? 0.55 : 0.92);
+            raster.outline(corners, darken(colour, 0.5), entry.flat ? 4 : 0);
+            if (front) thick(raster, corners[2]!, corners[3]!, darken(colour, 0.35), 3);
+        }
+        if (!sketch || !pencil) return;
+        passes?.grained(sketch.grain).paint(raster, pencil, sketch.secondPass);
+        for (const { f, entry, corners } of shapes)
+            raster.fill(corners, rgb(f.color ?? entry.color ?? '#d8d2c8'), entry.flat ? 0.55 : 0.92);
+        lines?.grained(sketch.grain).paint(raster, pencil, 1);
+    };
+    const rugs = items.filter((i) => i.entry.flat);
+    const standing = items.filter((i) => !i.entry.flat);
+    drawLayer(rugs);
+
+    // Sunlight through the windows on the floor and rugs, kept to the room it falls in, with the
+    // shadows of the furniture standing in it.
+    if (look?.sun.enabled) {
+        const light = sunlight(plan, planVector(look.sun.direction, look.rotation), look.sun.height);
+        if (light.patches.length > 0) {
+            const lit = new Mask(width, height);
+            for (const patch of light.patches) {
+                const inRoom = patch.inRoom;
+                lit.fill(patch.polygon.map(px), 1, inRoom ? (x, y) => inRoom(world(x, y)) : undefined);
+            }
+            for (const shade of light.shadows) lit.fill(shade.map(px), 0);
+            lit.blur((look.sun.softness * s) / 2).paint(raster, SUNLIGHT, look.sun.strength);
+        }
     }
 
     // Stairs: outline and treads.
@@ -181,26 +317,15 @@ export const planPicture = (plan: FloorPlan): { png: Buffer; legend: PlanLegend 
         label(raster, key, px({ x: st.x, y: st.y }), OUTLINE);
     });
 
-    // Furniture: flat things (rugs) first, then the rest; numbered in plan order.
-    const order = plan.furniture
-        .map((f, i) => ({ f, n: i + 1 }))
-        .sort((a, b) => Number(!catalogItem(a.f.type).flat) - Number(!catalogItem(b.f.type).flat));
-    const labels: { key: string; at: Pt }[] = [];
-    for (const { f, n } of order) {
-        const entry = catalogItem(f.type);
-        const colour = rgb(f.color ?? entry.color ?? '#d8d2c8');
-        const corners = furnitureCorners(f).map(px);
-        raster.fill(corners, colour, entry.flat ? 0.55 : 0.92);
-        raster.outline(corners, darken(colour, 0.5), entry.flat ? 4 : 0);
-        // Its front: corners 2 and 3 (front-right, front-left).
-        if (!entry.flat && !hangsOnWall(entry.shape)) thick(raster, corners[2]!, corners[3]!, darken(colour, 0.35), 3);
-        const key = String(n);
-        legend[key] = { id: f.id, what: furnitureLabel(f.type) };
-        // A rug lies under other furniture: its number goes towards a corner, clear of what stands on it.
-        const [cx, cy] = px({ x: f.x, y: f.y });
-        const at: Pt = entry.flat ? [cx + (corners[0]![0] - cx) * 0.7, cy + (corners[0]![1] - cy) * 0.7] : [cx, cy];
-        labels.push({ key, at });
+    // Drop shadows under the furniture, then the furniture itself.
+    if (shadow && shadowOffset) {
+        const shade = new Mask(width, height);
+        const off = { x: shadowOffset.x * shadow.distance, y: shadowOffset.y * shadow.distance };
+        for (const { f } of standing)
+            shade.fill(furnitureCorners(f).map((p) => px({ x: p.x + off.x, y: p.y + off.y })));
+        shade.blur((shadow.softness * s) / 2).paint(raster, [0, 0, 0], shadow.strength);
     }
+    drawLayer(standing);
 
     // Wall finishes: a band of colour along each finished face, with tile and panel joints and
     // wallpaper dots, as the editor draws them.
@@ -214,11 +339,23 @@ export const planPicture = (plan: FloorPlan): { png: Buffer; legend: PlanLegend 
         for (const d of band.dots) raster.blend(Math.round(px(d)[0]), Math.round(px(d)[1]), edge, 1);
     }
 
-    // Walls, with the openings cut out.
-    for (const { id, points } of wallPolygons(plan.walls)) {
+    // Walls, with the openings cut out: casting a shadow too, and in pencil, when the style says so.
+    const pieces = wallPolygons(plan.walls).flatMap(({ id, points }) => {
         const wall = plan.walls.find((w) => w.id === id);
-        if (!wall) continue;
-        for (const piece of wallPieces(wall, points, plan.openings)) raster.fill(piece.map(px), WALL);
+        return wall ? wallPieces(wall, points, plan.openings) : [];
+    });
+    if (shadow?.walls && shadowOffset) {
+        const shade = new Mask(width, height);
+        const off = { x: shadowOffset.x * shadow.distance, y: shadowOffset.y * shadow.distance };
+        for (const piece of pieces) shade.fill(piece.map((p) => px({ x: p.x + off.x, y: p.y + off.y })));
+        shade.blur((shadow.softness * s) / 2).paint(raster, [0, 0, 0], shadow.strength);
+    }
+    if (sketch?.walls) {
+        const solid = new Mask(width, height);
+        for (const piece of pieces) solid.fill(piece.map(px));
+        solid.grained(sketch.grain).paint(raster, WALL, 0.9);
+    } else {
+        for (const piece of pieces) raster.fill(piece.map(px), WALL);
     }
 
     // Windows and doors.

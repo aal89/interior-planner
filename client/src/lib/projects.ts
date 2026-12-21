@@ -24,5 +24,7 @@ export type SavedPlan = PlanSummary & {
     underlay: Underlay | null;
     /** View and sheet settings as stored; read with parseSettings. */
     settings: unknown;
+    /** Goes up with every change to the settings. */
+    settings_revision: number;
 };
 export type { FloorPlan };

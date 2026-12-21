@@ -75,6 +75,7 @@ const forViewer = (plan: SharedPlan) => {
         data,
         revision: plan.revision,
         settings: viewSettings(plan.settings),
+        settings_revision: plan.settings_revision,
         updated_at: plan.updated_at,
         studio: studioPiecesOf(data),
     };
@@ -113,8 +114,8 @@ sharingRouter.get('/shared/:token', (req, res) => {
 // designer's changes as they make them.
 sharingRouter.get('/shared/:token/revision', (req, res) => {
     const token = req.params.token;
-    const revision = typeof token === 'string' && TOKEN.test(token) ? getSharedPlanRevision(token) : null;
+    const revisions = typeof token === 'string' && TOKEN.test(token) ? getSharedPlanRevision(token) : null;
     res.set('Cache-Control', 'no-store');
-    if (revision === null) return res.status(404).json({ ok: false, message: 'This link does not work (anymore)' });
-    return res.json({ ok: true, data: { revision } });
+    if (revisions === null) return res.status(404).json({ ok: false, message: 'This link does not work (anymore)' });
+    return res.json({ ok: true, data: revisions });
 });

@@ -53,7 +53,12 @@ export const parseSettings = (raw: unknown): EditorSettings => {
 /** One part of the settings, with a setter taking an update function: what each style hook works on. */
 export type Slot<T> = readonly [T, (update: (value: T) => T) => void];
 
-export type SettingsSource = { initial: EditorSettings; onChange: (settings: EditorSettings) => void };
+export type SettingsSource = {
+    initial: EditorSettings;
+    onChange: (settings: EditorSettings) => void;
+    /** Hands over settings changed elsewhere (an AI assistant, another tab); returns the unsubscribe. */
+    subscribe?: (receive: (settings: EditorSettings) => void) => () => void;
+};
 
 /** The editor's settings, handing every change after the first render to `source.onChange`. */
 export const useEditorSettings = (source: SettingsSource) => {
@@ -67,6 +72,15 @@ export const useEditorSettings = (source: SettingsSource) => {
     useEffect(() => {
         if (settings !== loaded.current) onChange.current(settings);
     }, [settings]);
+    // Settings from elsewhere are already saved: shown, not sent back.
+    useEffect(
+        () =>
+            source.subscribe?.((remote) => {
+                loaded.current = remote;
+                setSettings(remote);
+            }),
+        [source.subscribe],
+    );
 
     const slot = <K extends keyof EditorSettings>(key: K): Slot<EditorSettings[K]> => [
         settings[key],

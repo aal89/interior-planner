@@ -13,6 +13,7 @@ import * as m20261215130000_studio_hq_model from './migrations/20261215130000_st
 import * as m20261217120000_feedback from './migrations/20261217120000_feedback';
 import * as m20261219120000_plan_share from './migrations/20261219120000_plan_share';
 import * as m20261221120000_studio_source from './migrations/20261221120000_studio_source';
+import * as m20261221130000_plan_settings_revision from './migrations/20261221130000_plan_settings_revision';
 
 export const bundledMigrations: Record<string, Knex.Migration> = {
     '20261031120000_init.ts': m20261031120000_init,
@@ -26,4 +27,5 @@ export const bundledMigrations: Record<string, Knex.Migration> = {
     '20261217120000_feedback.ts': m20261217120000_feedback,
     '20261219120000_plan_share.ts': m20261219120000_plan_share,
     '20261221120000_studio_source.ts': m20261221120000_studio_source,
+    '20261221130000_plan_settings_revision.ts': m20261221130000_plan_settings_revision,
 };

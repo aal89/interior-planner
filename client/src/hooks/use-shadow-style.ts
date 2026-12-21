@@ -1,56 +1,14 @@
+import { DEFAULT_SHADOW, type ShadowStyle } from '@shared/drawing-styles';
+
 import type { Slot } from '@/hooks/use-editor-settings';
 
-/** Drop shadows under furniture (and optionally walls), for a sense of depth. */
-export type ShadowStyle = {
-    enabled: boolean;
-    /** Darkness of the shadow, 0–1. */
-    strength: number;
-    /** Blur radius in cm, so it scales with the plan. */
-    softness: number;
-    /** How far the shadow falls, in cm. */
-    distance: number;
-    /** Where the shadow falls, in degrees clockwise from screen right: 45 is down and to the right. */
-    direction: number;
-    /** Walls cast shadows too. */
-    walls: boolean;
-};
-
-export const DEFAULT_SHADOW: ShadowStyle = {
-    enabled: false,
-    strength: 0.25,
-    softness: 8,
-    distance: 10,
-    direction: 45,
-    walls: false,
-};
-
-export const SHADOW_LIMITS = {
-    strength: { min: 0.05, max: 0.8, step: 0.05 },
-    softness: { min: 0, max: 30, step: 1 },
-    distance: { min: 0, max: 40, step: 1 },
-} as const;
-
-/** The eight directions offered, in degrees. */
-export const SHADOW_DIRECTIONS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
-
-export const parseShadow = (raw: unknown): ShadowStyle => {
-    try {
-        const data = (raw ?? {}) as Partial<Record<keyof ShadowStyle, unknown>>;
-        const style = { ...DEFAULT_SHADOW };
-        if (typeof data.enabled === 'boolean') style.enabled = data.enabled;
-        if (typeof data.walls === 'boolean') style.walls = data.walls;
-        if ((SHADOW_DIRECTIONS as readonly unknown[]).includes(data.direction))
-            style.direction = data.direction as number;
-        for (const key of Object.keys(SHADOW_LIMITS) as (keyof typeof SHADOW_LIMITS)[]) {
-            const n = data[key];
-            const { min, max } = SHADOW_LIMITS[key];
-            if (typeof n === 'number' && Number.isFinite(n)) style[key] = Math.min(max, Math.max(min, n));
-        }
-        return style;
-    } catch {
-        return DEFAULT_SHADOW;
-    }
-};
+export {
+    SHADOW_LIMITS,
+    type ShadowStyle,
+    DEFAULT_SHADOW,
+    parseShadow,
+    LIGHT_DIRECTIONS as SHADOW_DIRECTIONS,
+} from '@shared/drawing-styles';
 
 /** Shadow settings: a way of viewing the plan, out of undo history, like the pencil style. */
 export const useShadowStyle = (slot: Slot<ShadowStyle>) => {

@@ -37,6 +37,8 @@ export type Plan = PlanSummary & {
     underlay: string | null;
     /** How the plan is shown and presented (styles, sheet), as JSON text; null means the defaults. */
     settings: string | null;
+    /** Goes up by one with every change to `settings`. */
+    settings_revision: number;
 };
 
 export const listProjects = (userId: string): ProjectSummary[] =>
@@ -85,7 +87,8 @@ export const listPlans = (projectId: string, userId: string): PlanListing[] =>
 export const getPlan = (id: string, userId: string): Plan | null =>
     getDb()
         .prepare(
-            `SELECT pl.id, pl.project_id, pl.name, pl.data, pl.revision, pl.underlay, pl.settings, pl.share_token,
+            `SELECT pl.id, pl.project_id, pl.name, pl.data, pl.revision, pl.underlay, pl.settings, pl.settings_revision,
+                    pl.share_token,
                     pl.created_at, pl.updated_at
              FROM plans pl JOIN projects p ON p.id = pl.project_id
              WHERE pl.id = ? AND p.user_id = ?`,
@@ -129,7 +132,7 @@ export type PlanPatch = {
     baseRevision?: number;
 };
 
-export type PlanUpdate = { updated_at: number; revision: number } | { conflict: Plan };
+export type PlanUpdate = { updated_at: number; revision: number; settings_revision: number } | { conflict: Plan };
 
 /**
  * Null when the plan is not the user's. A patch whose data is based on an older revision changes
@@ -157,7 +160,7 @@ export const updatePlan = (id: string, userId: string, patch: PlanPatch): PlanUp
         values.push(patch.underlay);
     }
     if (patch.settings !== undefined) {
-        updates.push('settings = ?');
+        updates.push('settings = ?', 'settings_revision = settings_revision + 1');
         values.push(patch.settings);
     }
 
@@ -170,19 +173,23 @@ export const updatePlan = (id: string, userId: string, patch: PlanPatch): PlanUp
         db.prepare(`UPDATE plans SET ${updates.join(', ')} WHERE id = ?`).run(...values);
         touchProject(plan.project_id, now);
     })();
-    return { updated_at: now, revision: patch.data !== undefined ? plan.revision + 1 : plan.revision };
+    return {
+        updated_at: now,
+        revision: patch.data !== undefined ? plan.revision + 1 : plan.revision,
+        settings_revision: patch.settings !== undefined ? plan.settings_revision + 1 : plan.settings_revision,
+    };
 };
 
-/** The plan's current revision, or null when it is not the user's: what an open editor polls. */
-export const getPlanRevision = (id: string, userId: string): number | null =>
-    (
-        getDb()
-            .prepare(
-                `SELECT pl.revision FROM plans pl JOIN projects p ON p.id = pl.project_id
-                 WHERE pl.id = ? AND p.user_id = ?`,
-            )
-            .get(id, userId) as { revision: number } | null
-    )?.revision ?? null;
+export type PlanRevisions = { revision: number; settings_revision: number };
+
+/** The plan's current revisions, or null when it is not the user's: what an open editor polls. */
+export const getPlanRevision = (id: string, userId: string): PlanRevisions | null =>
+    (getDb()
+        .prepare(
+            `SELECT pl.revision, pl.settings_revision FROM plans pl JOIN projects p ON p.id = pl.project_id
+             WHERE pl.id = ? AND p.user_id = ?`,
+        )
+        .get(id, userId) as PlanRevisions | null) ?? null;
 
 export const deletePlan = (id: string, userId: string): boolean => {
     const plan = getPlan(id, userId);
@@ -218,6 +225,7 @@ export type SharedPlan = {
     data: string;
     revision: number;
     settings: string | null;
+    settings_revision: number;
     updated_at: number;
 };
 
@@ -225,13 +233,15 @@ export type SharedPlan = {
 export const getSharedPlan = (token: string): SharedPlan | null =>
     getDb()
         .prepare(
-            `SELECT pl.name, p.name AS project_name, pl.data, pl.revision, pl.settings, pl.updated_at
+            `SELECT pl.name, p.name AS project_name, pl.data, pl.revision, pl.settings, pl.settings_revision,
+                    pl.updated_at
              FROM plans pl JOIN projects p ON p.id = pl.project_id
              WHERE pl.share_token = ?`,
         )
         .get(token) as SharedPlan | null;
 
-/** The revision of a shared plan, or null: what an open view-only page polls. */
-export const getSharedPlanRevision = (token: string): number | null =>
-    (getDb().prepare('SELECT revision FROM plans WHERE share_token = ?').get(token) as { revision: number } | null)
-        ?.revision ?? null;
+/** The revisions of a shared plan, or null: what an open view-only page polls. */
+export const getSharedPlanRevision = (token: string): PlanRevisions | null =>
+    (getDb()
+        .prepare('SELECT revision, settings_revision FROM plans WHERE share_token = ?')
+        .get(token) as PlanRevisions | null) ?? null;

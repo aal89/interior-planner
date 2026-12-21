@@ -15,7 +15,7 @@ import { ThemeSelector } from '@/components/ThemeSelector';
 import { buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/context/LanguageContext';
-import { type EditorSettings, parseSettings } from '@/hooks/use-editor-settings';
+import { type EditorSettings, parseSettings, type SettingsSource } from '@/hooks/use-editor-settings';
 import type { PlanSource } from '@/hooks/use-floor-plan';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { Underlay } from '@/hooks/use-underlay';
@@ -33,6 +33,8 @@ type SaveStatus = 'saved' | 'saving' | 'error';
 
 type Conflict = { message?: string; plan?: { data: unknown; revision: number } };
 
+type Revisions = { revision: number; settings_revision: number };
+
 /**
  * Keeps an open plan in step with the server. Saves a moment after the last change, one request at a
  * time, retrying when a save fails; whatever is still pending is sent when the page unmounts, and the
@@ -43,7 +45,7 @@ type Conflict = { message?: string; plan?: { data: unknown; revision: number } }
  * waiting to be saved, the hook also polls for newer revisions and hands those plans over in the same
  * way, through `subscribe` (see PlanSource in use-floor-plan).
  */
-const usePlanSync = (planId: string) => {
+const usePlanSync = (planId: string, onPoll?: (revisions: Revisions) => void) => {
     const [status, setStatus] = useState<SaveStatus>('saved');
     const pending = useRef<FloorPlan | null>(null);
     const inFlight = useRef(false);
@@ -53,6 +55,10 @@ const usePlanSync = (planId: string) => {
     const revision = useRef<number | null>(null);
     const receivers = useRef(new Set<(plan: FloorPlan) => void>());
     const { t } = useLanguage();
+    const polled = useRef(onPoll);
+    useEffect(() => {
+        polled.current = onPoll;
+    });
 
     const receive = useCallback((data: unknown, rev: number) => {
         revision.current = rev;
@@ -133,7 +139,8 @@ const usePlanSync = (planId: string) => {
         const idle = () => !document.hidden && !pending.current && !inFlight.current && revision.current !== null;
         const poll = async () => {
             if (!idle()) return;
-            const res = await http.get<{ revision: number }>(`/api/plans/${planId}/revision`).catch(() => null);
+            const res = await http.get<Revisions>(`/api/plans/${planId}/revision`).catch(() => null);
+            if (res?.ok) polled.current?.(res.data);
             if (!res?.ok || res.data.revision === revision.current || !idle()) return;
             const full = await http.get<{ plan: SavedPlan }>(`/api/plans/${planId}`).catch(() => null);
             if (!full?.ok || !idle() || full.data.plan.revision === revision.current) return;
@@ -180,9 +187,11 @@ const SaveStatusLabel = ({ status }: { status: SaveStatus }) => {
 };
 
 /** The plan on a phone: to look at, following changes made elsewhere (an AI assistant, a computer). */
-const PhonePlan = ({ source, settings }: { source: PlanSource; settings: EditorSettings }) => {
+const PhonePlan = ({ source, settings: look }: { source: PlanSource; settings: SettingsSource }) => {
     const [plan, setPlan] = useState(source.initial);
+    const [settings, setSettings] = useState(look.initial);
     useEffect(() => source.subscribe?.(setPlan), [source]);
+    useEffect(() => look.subscribe?.(setSettings), [look]);
     return <PlanViewer plan={plan} settings={settings} />;
 };
 
@@ -196,12 +205,37 @@ export const PlanEditor = () => {
     const [renaming, setRenaming] = useState(false);
     const [sharing, setSharing] = useState(false);
     const [shareToken, setShareToken] = useState<string | null>(null);
-    const { status, schedule, subscribe, track } = usePlanSync(id);
+    // Settings saved elsewhere (an AI assistant setting the drawing style, another tab) are handed to
+    // the editor while it has none of its own waiting to be saved.
+    const pendingSettings = useRef<EditorSettings | null>(null);
+    const settingsRevision = useRef<number | null>(null);
+    const settingsBusy = useRef(false);
+    const settingsReceivers = useRef(new Set<(settings: EditorSettings) => void>());
+    const subscribeSettings = useCallback((r: (settings: EditorSettings) => void) => {
+        settingsReceivers.current.add(r);
+        return () => {
+            settingsReceivers.current.delete(r);
+        };
+    }, []);
+    const onPoll = useCallback(
+        async ({ settings_revision }: { settings_revision: number }) => {
+            const quiet = () => !settingsBusy.current && !pendingSettings.current;
+            if (settingsRevision.current === null || settings_revision === settingsRevision.current || !quiet()) return;
+            const full = await http.get<{ plan: SavedPlan }>(`/api/plans/${id}`).catch(() => null);
+            if (!full?.ok || !quiet()) return;
+            settingsRevision.current = full.data.plan.settings_revision;
+            const remote = parseSettings(full.data.plan.settings);
+            for (const r of settingsReceivers.current) r(remote);
+        },
+        [id],
+    );
+    const { status, schedule, subscribe, track } = usePlanSync(id, (r) => void onPoll(r));
 
     useEffect(() => {
         http.get<{ plan: SavedPlan; project: Project }>(`/api/plans/${id}`).then((res) => {
             if (res.ok) {
                 track(res.data.plan.revision);
+                settingsRevision.current = res.data.plan.settings_revision;
                 setLoaded(res.data);
                 setName(res.data.plan.name);
                 setShareToken(res.data.plan.share_token ?? null);
@@ -223,15 +257,17 @@ export const PlanEditor = () => {
 
     // Settings change continuously while a slider moves: save the last of them once it rests, and
     // whatever is still waiting when the editor closes.
-    const pendingSettings = useRef<EditorSettings | null>(null);
     const settingsTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const flushSettings = useCallback(async () => {
         clearTimeout(settingsTimer.current);
         const settings = pendingSettings.current;
         if (!settings) return;
         pendingSettings.current = null;
-        const res = await http.patch(`/api/plans/${id}`, { settings }).catch(() => null);
-        if (!res?.ok) toast.error((res && !res.ok && res.data.message) || t.plans.saveError);
+        settingsBusy.current = true;
+        const res = await http.patch<{ settings_revision: number }>(`/api/plans/${id}`, { settings }).catch(() => null);
+        settingsBusy.current = false;
+        if (res?.ok) settingsRevision.current = res.data.settings_revision;
+        else toast.error((res && !res.ok && res.data.message) || t.plans.saveError);
     }, [id, t]);
     const saveSettings = useCallback(
         (settings: EditorSettings) => {
@@ -249,9 +285,13 @@ export const PlanEditor = () => {
             loaded && {
                 plan: { initial: parsePlan(JSON.stringify(loaded.plan.data)), onChange: schedule, subscribe },
                 underlay: { initial: loaded.plan.underlay, onChange: saveUnderlay },
-                settings: { initial: parseSettings(loaded.plan.settings), onChange: saveSettings },
+                settings: {
+                    initial: parseSettings(loaded.plan.settings),
+                    onChange: saveSettings,
+                    subscribe: subscribeSettings,
+                },
             },
-        [loaded, schedule, subscribe, saveUnderlay, saveSettings],
+        [loaded, schedule, subscribe, saveUnderlay, saveSettings, subscribeSettings],
     );
 
     const studio = useStudioFurniture();
@@ -309,8 +349,7 @@ export const PlanEditor = () => {
                     <p className="p-6 text-sm text-muted-foreground">{t.plans.notFound}</p>
                 ) : isMobile ? (
                     // No room to draw on a phone: the plan to look at, as a view-only link shows it.
-                    source &&
-                    studio.ready && <PhonePlan key={id} source={source.plan} settings={source.settings.initial} />
+                    source && studio.ready && <PhonePlan key={id} source={source.plan} settings={source.settings} />
                 ) : (
                     source &&
                     studio.ready && (

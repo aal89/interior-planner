@@ -2,6 +2,7 @@ import {
     AiChat02Icon,
     CheckmarkCircle02Icon,
     InformationCircleIcon,
+    Link01Icon,
     MoreVerticalIcon,
     Plug01Icon,
     SparklesIcon,
@@ -36,7 +37,7 @@ import {
     SHAPE_HEIGHT,
 } from '@shared/furniture';
 import { http } from '@/lib/http';
-import { pieceSwatch, type StudioPiece } from '@/lib/studio';
+import { pieceSwatch, sourceUrl, type StudioPiece } from '@/lib/studio';
 import type { HqModelInfo } from '@shared/furniture-models';
 import { FINISHES, type Finish } from '@shared/materials';
 import { cn } from '@/lib/utils';
@@ -52,6 +53,8 @@ type Draft = {
     color: string;
     againstWall: boolean;
     material: string;
+    /** Where it came from: a product link or words; empty when not known. */
+    source: string;
     /** How its body is filled: a finish, its photo sample, or its plain colour. */
     look: Finish | 'photo' | 'plain';
     accentColor: string | null;
@@ -84,6 +87,7 @@ const toDraft = (p: StudioPiece): Draft => ({
     color: p.color ?? DEFAULT_COLOR,
     againstWall: p.against_wall,
     material: p.material,
+    source: p.source ?? '',
     look: p.finish ?? (p.swatch ? 'photo' : 'plain'),
     accentColor: p.accent_color,
     photoSwatch: p.swatch,
@@ -458,6 +462,7 @@ const PieceCard = ({ piece, onEdit, onRemove }: { piece: StudioPiece; onEdit: ()
                               ? t.studio.by.replace('{name}', piece.creator_name)
                               : t.studio.byUnknown}
                     </p>
+                    {piece.source && <SourceLine source={piece.source} />}
                 </div>
                 {piece.can_edit && (
                     <DropdownMenu>
@@ -549,6 +554,7 @@ const Composer = ({
             color: draft.color,
             against_wall: draft.againstWall,
             material: draft.material.trim(),
+            source: draft.source.trim() || null,
             ...lookFields(draft),
             height,
         };
@@ -739,6 +745,15 @@ const Composer = ({
                             </div>
                         </Field>
                     )}
+                    <Field label={t.studio.source} className="sm:col-span-2">
+                        <Input
+                            value={draft.source}
+                            maxLength={500}
+                            placeholder={t.studio.sourcePlaceholder}
+                            onChange={(e) => set({ source: e.target.value })}
+                        />
+                        <span className="text-xs text-muted-foreground">{t.studio.sourceHint}</span>
+                    </Field>
                     <label className="flex items-start gap-3 sm:col-span-2">
                         <Switch checked={draft.againstWall} onCheckedChange={(on) => set({ againstWall: on })} />
                         <span>
@@ -762,6 +777,29 @@ const Composer = ({
                 </form>
             </div>
         </section>
+    );
+};
+
+/** Where a piece came from: a link to the product page, or the words its maker gave. */
+const SourceLine = ({ source }: { source: string }) => {
+    const { t } = useLanguage();
+    const url = sourceUrl(source);
+    return (
+        <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground" title={source}>
+            <HugeiconsIcon icon={Link01Icon} className="size-3 shrink-0" aria-label={t.studio.source} />
+            {url ? (
+                <a
+                    href={url.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="truncate underline underline-offset-2 hover:text-foreground"
+                >
+                    {url.hostname.replace(/^www\./, '')}
+                </a>
+            ) : (
+                <span className="truncate">{source}</span>
+            )}
+        </p>
     );
 };
 

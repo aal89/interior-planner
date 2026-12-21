@@ -28,6 +28,7 @@ export const studioRouter = Router();
 
 const MAX_NAME = 80;
 const MAX_MATERIAL = 80;
+const MAX_SOURCE = 500;
 // The size of a swatch's base64 data: URL, with room to spare.
 const MAX_SWATCH_CHARS = 60_000;
 
@@ -36,7 +37,8 @@ const isJpeg = (v: unknown, max: number): v is string =>
 
 /** The editable fields of a piece, checked, or a message saying what is wrong. */
 const checkFields = (body: Record<string, unknown>): StudioFurnitureFields | { message: string } => {
-    const { name, category, shape, width, depth, color, against_wall, material, swatch, finish, accent_color } = body;
+    const { name, category, shape, width, depth, color, against_wall, material, swatch, finish, accent_color, source } =
+        body;
     if (typeof name !== 'string' || !name.trim()) return { message: 'name is required' };
     if (name.trim().length > MAX_NAME) return { message: `name must be ${MAX_NAME} characters or fewer` };
     if (!(FURNITURE_CATEGORIES as readonly unknown[]).includes(category)) return { message: 'category is not known' };
@@ -61,6 +63,9 @@ const checkFields = (body: Record<string, unknown>): StudioFurnitureFields | { m
     if (accent_color != null && !(typeof accent_color === 'string' && /^#[0-9a-f]{6}$/i.test(accent_color))) {
         return { message: 'accent_color must be #rrggbb or null' };
     }
+    if (source !== null && !(typeof source === 'string' && source.trim().length <= MAX_SOURCE)) {
+        return { message: `source must be ${MAX_SOURCE} characters or fewer, or null` };
+    }
     return {
         name: name.trim(),
         category: category as string,
@@ -74,6 +79,7 @@ const checkFields = (body: Record<string, unknown>): StudioFurnitureFields | { m
         swatch: finish != null ? null : (swatch as string | null),
         finish: finish ?? null,
         accent_color: finish != null && typeof accent_color === 'string' ? accent_color.toLowerCase() : null,
+        source: typeof source === 'string' && source.trim() ? source.trim() : null,
     };
 };
 
@@ -97,9 +103,9 @@ studioRouter.get('/studio/furniture', authMiddleware, (_req, res) => {
 
 // New pieces are made by the user's AI assistant, through the MCP tool create_furniture.
 
-// PATCH /api/studio/furniture/:id: all of its editable fields (the photo stays as it is), and its height
-// when `height` is sent (cm, or null for the usual height of its shape). Its 3D model stays as it is:
-// AI assistants make and change those, through MCP.
+// PATCH /api/studio/furniture/:id: all of its editable fields (the photo stays as it is, and its source
+// when `source` is not sent), and its height when `height` is sent (cm, or null for the usual height of
+// its shape). Its 3D model stays as it is: AI assistants make and change those, through MCP.
 studioRouter.patch('/studio/furniture/:id', authMiddleware, (req, res) => {
     ok(req.params.id && typeof req.params.id === 'string');
     const user = res.locals.user as AuthUser;
@@ -108,7 +114,7 @@ studioRouter.patch('/studio/furniture/:id', authMiddleware, (req, res) => {
     if (!mayChange(user, existing.user_id)) {
         return res.status(403).json({ ok: false, message: 'Only its maker can change this piece' });
     }
-    const fields = checkFields(req.body ?? {});
+    const fields = checkFields({ source: existing.source, ...(req.body ?? {}) });
     if ('message' in fields) return res.status(400).json({ ok: false, message: fields.message });
     const { height } = req.body ?? {};
     if (height !== undefined && height !== null && !(Number.isInteger(height) && height >= 1 && height <= 400)) {

@@ -85,7 +85,7 @@ To work on a plan: call get_plan first. It lists the rooms the walls enclose, ev
 
 Furniture: find a type with search_furniture (the built-in catalogue plus the Studio, furniture people made, shared by everyone). Only when nothing comes close, make a new piece with create_furniture; it joins the shared Studio library.
 
-Making furniture for the Studio: when the user asks you to make or generate a piece of furniture for the InterieurPlanner (often from a photo, a product link or a description they share with you), use create_furniture. Work out from what they shared its name, the closest top-down shape, its real size in cm (a typical size for its kind when nothing gives the scale), its main colour, and the finish that matches its main material (wood, bouclé, marble, …) with an accent colour for its grain, veins or stripes: the finish is what makes it look like the real piece on the plan. Tell them what you made; it shows up in their Studio library and in the editor's furniture library right away. To correct a piece (another size, colour or finish), use update_furniture on it rather than making a new one.
+Making furniture for the Studio: when the user asks you to make or generate a piece of furniture for the InterieurPlanner (often from a photo, a product link or a description they share with you), use create_furniture. Work out from what they shared its name, the closest top-down shape, its real size in cm (a typical size for its kind when nothing gives the scale), its main colour, and the finish that matches its main material (wood, bouclé, marble, …) with an accent colour for its grain, veins or stripes: the finish is what makes it look like the real piece on the plan. Always pass source: where the piece came from, so the original can be found again when a client wants to buy it: the product link they shared (the full URL), or else what identifies it (brand, product name, article number, shop). Tell them what you made; it shows up in their Studio library and in the editor's furniture library right away. To correct a piece (another size, colour or finish), use update_furniture on it rather than making a new one.
 
 Furniture in 3D: the editor has a 3D view, where a Studio piece is drawn as the usual model of its shape unless it has a model of its own. When you make a piece for the Studio, also give it a model: pass height (cm) and model, a list of simple parts (boxes, cylinders, spheres) that together look like the real piece. Work out its proportions from what the user shared: a dining chair is four legs, a seat and a back; a sideboard a plinth or legs, a body and handles; a floor lamp a base, a stem and a shade. Use about 5 to 30 parts: enough to recognise the piece, not every screw. Every part is a box with its centre at x (across the width, 0 in the middle) and y (back to front: negative is the back, positive the front), its bottom at z above the floor, sized w × d × h; a cylinder or sphere fills its box. Keep every part within ±width/2 and ±depth/2 and below the height, let parts touch (legs reach up to the seat, the seat rests on the legs), and give most parts material body (the piece's colour and finish). The result says what looks wrong (parts floating or sticking out) and shows a picture of the model from the front, the right side and above: look at it, and when it does not look like the piece, correct it with update_furniture.
 
@@ -163,6 +163,14 @@ const pieceFields = {
         ),
     stands_against_wall: z.boolean().describe('Sofas, beds, cabinets: true'),
     material: z.string().max(80).describe('In words, e.g. "cognac leather", "smoked oak"'),
+    source: z
+        .string()
+        .trim()
+        .max(500)
+        .nullable()
+        .describe(
+            'Where it came from, so the original can be found and bought again: the product page URL the user shared (in full), or else words that identify it, e.g. "HAY Mags sofa, 3-seater, from Fonq" or "Client\'s own, bought at a flea market". Null when nothing is known',
+        ),
 };
 
 const part = z
@@ -376,6 +384,7 @@ const studioResult = (p: StudioCatalogEntry) => ({
     accent_color: p.accent_color,
     stands_against_wall: p.against_wall,
     material: p.material,
+    source: p.source,
     height: pieceHeight(p),
     has_3d_hq: p.hq_model !== null,
     studio_url: `${appUrl()}/dashboard/studio`,
@@ -658,7 +667,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null) =
                           ...(without_hq_model
                               ? { used_in_plans: countPlansUsing(`${STUDIO_TYPE_PREFIX}${p.id}`) }
                               : {}),
-                          text: `${p.name} ${p.material} ${p.shape} ${p.finish ?? ''}`,
+                          text: `${p.name} ${p.material} ${p.shape} ${p.finish ?? ''} ${p.source ?? ''}`,
                       }))),
             ].filter(
                 (i) =>
@@ -691,6 +700,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null) =
                 finish: pieceFields.finish.optional(),
                 accent_color: pieceFields.accent_color.optional(),
                 material: pieceFields.material.optional(),
+                source: pieceFields.source.optional(),
                 height: modelFields.height.optional(),
                 model: modelFields.model.optional(),
             },
@@ -709,6 +719,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null) =
                 swatch: null,
                 finish: args.finish ?? null,
                 accent_color: args.finish ? (args.accent_color?.toLowerCase() ?? null) : null,
+                source: args.source || null,
                 height,
                 model: args.model
                     ? storedModel(args.model, args.width, args.depth, height ?? SHAPE_HEIGHT[args.shape])
@@ -788,7 +799,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null) =
         {
             title: 'Update furniture',
             description:
-                'Corrects a Studio piece the user made: give only what changes (size, colour, finish, name, height, model…). A new model replaces the whole model; a new size or height without a model stretches the model it has (and its 3D HQ model). Plans that use it are redrawn with the change. Only its maker can change a piece; pieces from the built-in catalogue cannot be changed. Without a 3D HQ model, the result has a link to upload one.',
+                'Corrects a Studio piece the user made: give only what changes (size, colour, finish, name, source, height, model…). A new model replaces the whole model; a new size or height without a model stretches the model it has (and its 3D HQ model). Plans that use it are redrawn with the change. Only its maker can change a piece; pieces from the built-in catalogue cannot be changed. Without a 3D HQ model, the result has a link to upload one.',
             inputSchema: {
                 type: z
                     .string()
@@ -833,6 +844,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null) =
                 swatch: finish ? null : piece.swatch,
                 finish,
                 accent_color: finish ? (accent?.toLowerCase() ?? null) : null,
+                source: changes.source === undefined ? piece.source : changes.source || null,
             };
             updateStudioFurniture(id, fields);
             // A new model is made for the piece's size now; without one, the model it has stretches.

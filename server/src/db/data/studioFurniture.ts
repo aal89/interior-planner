@@ -20,6 +20,8 @@ export type StudioFurnitureFields = {
     /** A finish drawn in its colour (shared/materials.ts), or null. */
     finish: string | null;
     accent_color: string | null;
+    /** What it was made from, to find the original again: a product URL or words (shop, article number); null when not known. */
+    source: string | null;
 };
 
 /**
@@ -67,7 +69,7 @@ type Row = Omit<StudioFurniture, 'against_wall' | 'deleted' | 'model' | 'hq_mode
 };
 
 const COLUMNS = `f.id, f.user_id, u.name AS creator_name, f.name, f.category, f.shape, f.width, f.depth, f.color,
-    f.against_wall, f.material, f.swatch, f.finish, f.accent_color, f.height, f.model, f.hq_model, f.hq_model_info, f.thumbnail, f.created_at,
+    f.against_wall, f.material, f.swatch, f.finish, f.accent_color, f.source, f.height, f.model, f.hq_model, f.hq_model_info, f.thumbnail, f.created_at,
     f.deleted_at`;
 
 const toPiece = ({ against_wall, deleted_at, model, hq_model_info, ...row }: Row): StudioFurniture => ({
@@ -104,8 +106,8 @@ export const createStudioFurniture = (
     getDb()
         .prepare(
             `INSERT INTO studio_furniture (id, user_id, name, category, shape, width, depth, color, against_wall,
-                material, swatch, finish, accent_color, height, model, thumbnail, photo, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                material, swatch, finish, accent_color, source, height, model, thumbnail, photo, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
             id,
@@ -121,6 +123,7 @@ export const createStudioFurniture = (
             fields.swatch,
             fields.finish,
             fields.accent_color,
+            fields.source,
             fields.height,
             fields.model ? JSON.stringify(fields.model) : null,
             fields.thumbnail,
@@ -134,7 +137,7 @@ export const updateStudioFurniture = (id: string, fields: StudioFurnitureFields)
     getDb()
         .prepare(
             `UPDATE studio_furniture SET name = ?, category = ?, shape = ?, width = ?, depth = ?, color = ?,
-                against_wall = ?, material = ?, swatch = ?, finish = ?, accent_color = ? WHERE id = ?`,
+                against_wall = ?, material = ?, swatch = ?, finish = ?, accent_color = ?, source = ? WHERE id = ?`,
         )
         .run(
             fields.name,
@@ -148,6 +151,7 @@ export const updateStudioFurniture = (id: string, fields: StudioFurnitureFields)
             fields.swatch,
             fields.finish,
             fields.accent_color,
+            fields.source,
             id,
         );
 };
@@ -211,7 +215,7 @@ export const listStudioCatalog = (): StudioCatalogEntry[] =>
         getDb()
             .prepare(
                 `SELECT f.id, f.name, f.category, f.shape, f.width, f.depth, f.color, f.against_wall, f.material,
-                    NULL AS swatch, f.finish, f.accent_color, f.height, f.model, f.hq_model, f.hq_model_info, f.user_id,
+                    NULL AS swatch, f.finish, f.accent_color, f.source, f.height, f.model, f.hq_model, f.hq_model_info, f.user_id,
                     f.deleted_at,
                     u.name AS creator_name
                  FROM studio_furniture f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.created_at DESC`,

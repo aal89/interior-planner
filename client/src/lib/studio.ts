@@ -19,6 +19,8 @@ export type StudioPiece = {
     /** The texture it is drawn with, in its colour and accent colour; null for a plain colour. */
     finish: Finish | null;
     accent_color: string | null;
+    /** What it was made from, to find the original again: a product URL or words (shop, article number). */
+    source: string | null;
     /** How tall it is in cm, or null for the usual height of its shape. */
     height: number | null;
     /** A 3D model of its own, made by an AI assistant; null to draw its shape's. */
@@ -61,6 +63,16 @@ export const toCatalogItem = (p: StudioPiece): CatalogItem => ({
     ...(p.model ? { model: p.model } : {}),
     ...(p.hq_model_url ? { hqModel: p.hq_model_url } : {}),
 });
+
+/** A source that is a web address, as a URL to link to; null for one in words (or anything but http/https). */
+export const sourceUrl = (source: string | null): URL | null => {
+    if (!source || !/^https?:\/\//i.test(source)) return null;
+    try {
+        return new URL(source);
+    } catch {
+        return null;
+    }
+};
 
 /** How many cm of the plan one tile of a swatch covers. */
 export const SWATCH_TILE_CM = 45;

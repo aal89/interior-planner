@@ -3,6 +3,17 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { EMPTY_PLAN, parsePlan } from '../../../shared/floor-plan';
 import {
+    DEFAULT_UNDERLAY_OPACITY,
+    MAX_UNDERLAY_SIZE,
+    MIN_UNDERLAY_OPACITY,
+    MIN_UNDERLAY_SIZE,
+    type Underlay,
+    underlayByPoints,
+    underlayCentre,
+    underlayCorners,
+    underlaySized,
+} from '../../../shared/underlay';
+import {
     CATALOG,
     type CatalogItem,
     FURNITURE_CATEGORIES,
@@ -68,6 +79,15 @@ import {
     pictureLook,
     pictureOverhead,
 } from './drawingStyle';
+import {
+    createDrawingTicket,
+    jpegOf,
+    MAX_DRAWING_BYTES,
+    type Pixels,
+    planUnderlay,
+    resized,
+    underlayPixels,
+} from './drawings';
 import { applyOperations, EditError, operationSchema } from './planEdits';
 import { readGlb } from './glb';
 import {
@@ -97,6 +117,8 @@ Projects are folders (one per client or home) holding floor plans. Each plan is 
 Coordinates are in centimetres, seen from above with north up: x grows to the east (right), y grows to the south (down). Directions are given as north, east, south and west. Furniture "facing south" has its front towards the bottom of the plan.
 
 To work on a plan: call get_plan first. It lists the rooms the walls enclose, every wall with its id and the room on each of its sides (or, for a wall along several rooms, the rooms with the stretch of the wall each lies along), and every item with its id. Then make changes with edit_plan: a list of operations applied together, or not at all. Pass the revision get_plan gave you as base_revision, so you never overwrite edits the user made in the editor meanwhile; when that fails, call get_plan again. The edit result says what changed, with the ids of new elements and warnings (overlapping furniture, items outside rooms) worth checking, and checks of the whole plan (windows with furniture in front of them below their sill, doors that would hit furniture as they open). Furniture can stand on other furniture (on_top_of, or elevation in cm above the floor: a vase on a sideboard) and paintings hang with their back against a wall at the elevation of their lower edge; both show in the 3D view. Name the rooms (name_room: living room, bedroom 1, bathroom): the names are written on the plan, so do not use notes for that. A canopy, veranda, carport, terrace or other area without walls on every side is drawn with open edges: boundaries with nothing built on them, dashed on the plan (add_room with open_sides, or add_walls with open: true from wall to wall). Such an area gets a floor and a name like a room; never put up walls that are not there, or use notes, to show one. What is built there, a veranda, canopy, carport or pergola with its posts, beams and roof, is one element: add_canopy (and update_canopy), not separate beams and panels. The plan of an upper floor gets an opening over the stair of the floor below, with its railing: add_stairwell; other railings are add_railing. Open edges also divide an open-plan space, a kitchen from a living room. To see your work, call get_plan_picture: the plan drawn from above, with door swings, numbered furniture and notes. Look at it after drawing or furnishing a plan, before telling the user it is done. get_3d_picture shows the plan in 3D, from outside, from above or standing in a room: use it when heights matter (a canopy, a stair, things on top of others) or when the user asks how it will look.
+
+Drawings: an architect's drawing (PDF, PNG or JPEG) or a photo of a floor plan can lie faintly under a plan, to draw the plan over it. Send it with get_drawing_upload_link, look at it with get_drawing, put it to scale and in place with place_drawing, then draw the walls over it with edit_plan and compare with get_plan_picture and drawing: true. Take sizes from the dimensions written on it rather than measuring pixels.
 
 Drawing style: a plan can be drawn the way a designer would by hand, with set_drawing_style: pencil lines (graphite, charcoal, sepia or blue), drop shadows under the furniture, sunlight falling through the windows, and floors coloured in with markers, or a ready-made preset (a pencil sketch, a fine liner, a client presentation). It changes only how the plan looks, for everyone who opens it, never the plan itself. Leave it as it is unless the user asks for a look ("make it look hand-drawn", "add the evening sun"); get_plan says what it is now. set_drawing_style answers with a picture of the plan in its new style; get_plan_picture draws it too with drawing_style: true. Look at it before telling the user what you did, and adjust when it does not look the way they asked.
 
@@ -271,6 +293,23 @@ const image = (data: Buffer | string, mimeType: string) => ({
     type: 'image' as const,
     data: typeof data === 'string' ? data : data.toString('base64'),
     mimeType,
+});
+
+/** The longest side of a drawing as shown to an assistant: what models see without shrinking it. */
+const MAX_SHOWN_PX = 1500;
+
+const roundTo = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** digits;
+
+/** Where the drawing under a plan lies, in the terms of place_drawing. */
+const describeDrawing = (u: Underlay, pixels: Pixels | null) => ({
+    ...(pixels ? { pixels: { width: pixels.width, height: pixels.height } } : {}),
+    size_cm: { width: roundTo(u.width), height: roundTo(u.height) },
+    ...(pixels ? { cm_per_pixel: roundTo(u.width / pixels.width, 4) } : {}),
+    ...(u.paper ? { paper_width_cm: roundTo(u.paper), scale: `1:${roundTo(u.width / u.paper)}` } : {}),
+    angle: roundTo(u.angle ?? 0, 2),
+    opacity: u.opacity ?? DEFAULT_UNDERLAY_OPACITY,
+    // Of the picture's top-left, top-right, bottom-right and bottom-left corner.
+    corners_on_plan: underlayCorners(u).map((p) => ({ x: roundTo(p.x), y: roundTo(p.y) })),
 });
 
 /** How a 3D HQ model must be made, so the 3D view places it right. */
@@ -541,6 +580,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null, i
                 revision: plan.revision,
                 url: planUrl(plan.id),
                 drawing_style: describeDrawingStyle(plan.settings),
+                ...(plan.underlay ? { drawing_underneath: 'yes: see it with get_drawing' } : {}),
                 ...describePlan(parsed),
                 ...(checks.length > 0 ? { checks } : {}),
             });
@@ -559,21 +599,33 @@ export const buildMcpServer = (userId: string, clientId: string | null = null, i
                     .boolean()
                     .optional()
                     .describe("Draw it in the plan's drawing style, as set with set_drawing_style; default false"),
+                drawing: z
+                    .boolean()
+                    .optional()
+                    .describe(
+                        'Show the drawing placed under the plan (place_drawing) through it, to compare; default false',
+                    ),
                 overhead: overheadField.describe(
                     'For this picture only, how furniture hanging 200 cm or more above the floor (a canopy’s roof, beams) is drawn: outline (dashed), translucent or hidden. Default: as the plan is set, a dashed outline unless changed with set_drawing_style',
                 ),
             },
             annotations: { readOnlyHint: true },
         },
-        ({ plan_id, drawing_style, overhead }) => {
+        ({ plan_id, drawing_style, drawing, overhead }) => {
             const plan = getPlan(plan_id, userId);
             if (!plan) return fail('Plan not found');
             loadStudio();
             const parsed = parsePlan(plan.data);
+            const underlay = drawing ? planUnderlay(plan.underlay) : null;
+            const pixels = underlay && underlayPixels(underlay);
+            if (drawing && !(underlay && pixels))
+                return fail('This plan has no drawing under it: see get_drawing_upload_link.');
+            const under = underlay && pixels ? { underlay, pixels } : undefined;
             const picture = planPicture(
                 parsed,
                 drawing_style ? pictureLook(plan.settings) : undefined,
                 overhead ?? pictureOverhead(plan.settings),
+                under,
             );
             if (!picture) return fail('The plan is empty: there is nothing to draw yet.');
             const checks = planChecks(parsed);
@@ -691,6 +743,185 @@ export const buildMcpServer = (userId: string, clientId: string | null = null, i
             });
             loadStudio();
             const picture = planPicture(parsePlan(plan.data), pictureLook(now), pictureOverhead(now));
+            return picture ? { content: [...result.content, image(picture.png, 'image/png')] } : result;
+        },
+    );
+
+    // ---- The drawing under a plan ----------------------------------------------------------------
+
+    server.registerTool(
+        'get_drawing_upload_link',
+        {
+            title: 'Get a link to send a drawing',
+            description:
+                "A one-time link (valid an hour) to send an architect's drawing or a photo of a floor plan to, as a PDF, PNG or JPEG: it is laid faintly under the plan, to draw the plan over it to scale. It takes the place of a drawing already there. Send the file from your own environment, then look at it with get_drawing and place it with place_drawing. When your environment cannot reach the link, or you do not have the file itself, ask the user to add it in the editor (More, Drawing underneath): you can place it from there on.",
+            inputSchema: {
+                plan_id: z.string(),
+                page: z.number().int().min(1).max(500).optional().describe('Of a PDF; default the first'),
+                scale: z
+                    .number()
+                    .min(1)
+                    .max(5000)
+                    .optional()
+                    .describe(
+                        'The scale a PDF is drawn at, as its title block says: 50 for 1:50. Makes it exactly to scale',
+                    ),
+            },
+        },
+        ({ plan_id, page, scale }) => {
+            const plan = getPlan(plan_id, userId);
+            if (!plan) return fail('Plan not found');
+            const { token, expiresInMinutes } = createDrawingTicket(plan_id, userId, page ?? 1, scale ?? null);
+            const url = `${appUrl()}/api/drawings/${token}`;
+            return json({
+                upload_url: url,
+                method: 'PUT, the file as the body',
+                example: `curl --fail-with-body -T drawing.pdf "${url}"`,
+                formats: 'PDF, PNG or JPEG',
+                max_file_mb: MAX_DRAWING_BYTES / 1024 / 1024,
+                expires_in_minutes: expiresInMinutes,
+                ...(plan.underlay ? { replaces: 'the drawing the plan has now' } : {}),
+                after: 'Call get_drawing to see it, then place_drawing.',
+            });
+        },
+    );
+
+    server.registerTool(
+        'get_drawing',
+        {
+            title: 'See the drawing under a plan',
+            description:
+                "The drawing placed under a plan as a picture, with its size in pixels and where it lies on the plan. Pass area to look closer at a part of it, to read dimensions or find a corner exactly; pixel positions for place_drawing are always those of the whole drawing (an area's pixels: add its x and y, and multiply by the drawing_pixels_per_picture_pixel given).",
+            inputSchema: {
+                plan_id: z.string(),
+                area: z
+                    .object({
+                        x: z.number().int().min(0),
+                        y: z.number().int().min(0),
+                        width: z.number().int().min(10),
+                        height: z.number().int().min(10),
+                    })
+                    .optional()
+                    .describe('In pixels of the whole drawing'),
+            },
+            annotations: { readOnlyHint: true },
+        },
+        ({ plan_id, area }) => {
+            const plan = getPlan(plan_id, userId);
+            if (!plan) return fail('Plan not found');
+            const underlay = planUnderlay(plan.underlay);
+            if (!underlay) return fail('This plan has no drawing under it: see get_drawing_upload_link.');
+            const pixels = underlayPixels(underlay);
+            if (!pixels) return fail('The drawing under this plan is of a kind that cannot be shown here.');
+            if (area && (area.x >= pixels.width || area.y >= pixels.height))
+                return fail(`The drawing is ${pixels.width} × ${pixels.height} px: the area lies outside it.`);
+            const part = area && {
+                ...area,
+                width: Math.min(area.width, pixels.width - area.x),
+                height: Math.min(area.height, pixels.height - area.y),
+            };
+            const picture = resized(pixels, MAX_SHOWN_PX, part);
+            const result = json({
+                id: plan.id,
+                ...describeDrawing(underlay, pixels),
+                ...(part ? { area: part } : {}),
+                drawing_pixels_per_picture_pixel: roundTo((part ?? pixels).width / picture.width, 4),
+            });
+            return { content: [...result.content, image(jpegOf(picture, 85), 'image/jpeg')] };
+        },
+    );
+
+    server.registerTool(
+        'place_drawing',
+        {
+            title: 'Place the drawing under a plan',
+            description:
+                'Puts the drawing under a plan to scale and in its place; what you leave out stays. Best: points, two spots of the drawing far apart (two outer corners of the house) with where they belong on the plan: that settles scale, turn and position at once. On an empty plan choose the first one as x 0, y 0 and work out the second from a dimension on the drawing. Or set the scale, by scale (a PDF, 1:50) or distance (a dimension line), and move it with one point. The answer shows the plan over the drawing: check that walls and lines meet.',
+            inputSchema: {
+                plan_id: z.string(),
+                points: z
+                    .array(
+                        z.object({
+                            drawing: z.object({ x: z.number(), y: z.number() }).describe('Pixels of the whole drawing'),
+                            plan: z.object({ x: z.number(), y: z.number() }).describe('Centimetres on the plan'),
+                        }),
+                    )
+                    .min(1)
+                    .max(2)
+                    .optional(),
+                scale: z.number().min(1).max(5000).optional().describe('Of a PDF: 50 for 1:50'),
+                distance: z
+                    .object({
+                        from: z.object({ x: z.number(), y: z.number() }),
+                        to: z.object({ x: z.number(), y: z.number() }),
+                        cm: z.number().positive(),
+                    })
+                    .optional()
+                    .describe('Two spots of the drawing, in its pixels, and how far apart they really are'),
+                angle: z.number().optional().describe('Turn in degrees clockwise, around its middle'),
+                opacity: z
+                    .number()
+                    .min(MIN_UNDERLAY_OPACITY)
+                    .max(1)
+                    .optional()
+                    .describe(`How strongly it shows; default ${DEFAULT_UNDERLAY_OPACITY}`),
+                remove: z.boolean().optional().describe('true: take the drawing away. Only when the user asks for it'),
+            },
+        },
+        ({ plan_id, points, scale, distance, angle, opacity, remove }) => {
+            const plan = getPlan(plan_id, userId);
+            if (!plan) return fail('Plan not found');
+            const found = planUnderlay(plan.underlay);
+            if (!found) return fail('This plan has no drawing under it: see get_drawing_upload_link.');
+            if (remove) {
+                updatePlan(plan_id, userId, { underlay: null });
+                return json({ id: plan_id, removed: true });
+            }
+            const pixels = underlayPixels(found);
+            if (!pixels) return fail('The drawing under this plan is of a kind that cannot be placed here.');
+            const [first, second] = points ?? [];
+            const apart = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+                Math.hypot(a.x - b.x, a.y - b.y);
+            if (second && (scale !== undefined || distance || angle !== undefined))
+                return fail('Two points already settle the scale and the turn: leave out scale, distance and angle.');
+            if (scale !== undefined && distance) return fail('Give scale or distance, not both.');
+            if (scale !== undefined && !found.paper)
+                return fail(
+                    'A scale only works for a PDF, whose paper size is known. Give distance (a dimension line) or two points.',
+                );
+            if (distance && apart(distance.from, distance.to) < 5)
+                return fail('The two spots of distance are too close.');
+            if (first && second && (apart(first.drawing, second.drawing) < 5 || apart(first.plan, second.plan) < 1))
+                return fail('The two points are too close together: take two far apart.');
+
+            let next: Underlay = found;
+            if (angle !== undefined) next = { ...next, angle: ((angle % 360) + 360) % 360 };
+            if (opacity !== undefined) next = { ...next, opacity };
+            if (first && second)
+                next = underlayByPoints(next, pixels, [first.drawing, second.drawing], [first.plan, second.plan]);
+            else {
+                let width = next.width;
+                if (scale !== undefined && found.paper) width = found.paper * scale;
+                if (distance) width = (distance.cm / apart(distance.from, distance.to)) * pixels.width;
+                next = first
+                    ? underlaySized(
+                          next,
+                          width,
+                          first.drawing.x / pixels.width,
+                          first.drawing.y / pixels.height,
+                          first.plan,
+                      )
+                    : underlaySized(next, width, 0.5, 0.5, underlayCentre(next));
+            }
+            if (next.width < MIN_UNDERLAY_SIZE || Math.max(next.width, next.height) > MAX_UNDERLAY_SIZE)
+                return fail(`That would make the drawing ${roundTo(next.width)} cm wide: check the numbers.`);
+            if (!updatePlan(plan_id, userId, { underlay: JSON.stringify(next) })) return fail('Plan not found');
+            loadStudio();
+            const picture = planPicture(parsePlan(plan.data), undefined, pictureOverhead(plan.settings), {
+                underlay: next,
+                pixels,
+            });
+            const result = json({ id: plan_id, url: planUrl(plan_id), ...describeDrawing(next, pixels) });
             return picture ? { content: [...result.content, image(picture.png, 'image/png')] } : result;
         },
     );

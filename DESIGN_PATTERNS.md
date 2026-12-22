@@ -460,7 +460,7 @@ and `x-correlation-id` are unprefixed by convention.
 | `app_theme` | `'light'` \| `'dark'`; absent means follow the OS |
 | `app_theme_toggle` | Cached `theme_toggle_enabled` flag |
 | `app_floor_plan` | The anonymous editor's plan (`FloorPlan` JSON from `lib/floor-plan.ts`), so visitors keep their work; a project can take it over after sign-up. Saved plans live on the server instead |
-| `app_floor_plan_underlay` | Imported reference drawing (downscaled JPEG data URL plus its world rectangle); kept out of undo history |
+| `app_floor_plan_underlay` | The drawing under the plan (downscaled JPEG data URL plus its place, turn and visibility); kept out of undo history |
 | `app_floor_plan_rotation` | Editor view rotation in quarter turns (0–3); turns the view only, not the plan |
 | `app_floor_plan_sketch` | Pencil-style settings (JSON: on/off, thickness, grain, second pass, colour, rug wander, walls); a view preference, not part of the plan |
 | `app_floor_plan_shadow` | Shadow settings (JSON: on/off, strength, softness, distance, direction, walls); a view preference, not part of the plan |

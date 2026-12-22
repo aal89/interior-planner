@@ -18,7 +18,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { type EditorSettings, parseSettings, type SettingsSource } from '@/hooks/use-editor-settings';
 import type { PlanSource } from '@/hooks/use-floor-plan';
 import { useIsMobile } from '@/hooks/use-mobile';
-import type { Underlay } from '@/hooks/use-underlay';
+import { parseUnderlay, type Underlay } from '@shared/underlay';
 import { type FloorPlan, parsePlan } from '@shared/floor-plan';
 import { http } from '@/lib/http';
 import type { Project, SavedPlan } from '@/lib/projects';
@@ -33,7 +33,7 @@ type SaveStatus = 'saved' | 'saving' | 'error';
 
 type Conflict = { message?: string; plan?: { data: unknown; revision: number } };
 
-type Revisions = { revision: number; settings_revision: number };
+type Revisions = { revision: number; settings_revision: number; underlay_revision: number };
 
 /**
  * Keeps an open plan in step with the server. Saves a moment after the last change, one request at a
@@ -229,13 +229,40 @@ export const PlanEditor = () => {
         },
         [id],
     );
-    const { status, schedule, subscribe, track } = usePlanSync(id, (r) => void onPoll(r));
+    // The drawing under the plan, followed in the same way.
+    const pendingUnderlay = useRef<{ underlay: Underlay | null } | null>(null);
+    const underlayRevision = useRef<number | null>(null);
+    const underlayBusy = useRef(false);
+    const underlayReceivers = useRef(new Set<(underlay: Underlay | null) => void>());
+    const subscribeUnderlay = useCallback((r: (underlay: Underlay | null) => void) => {
+        underlayReceivers.current.add(r);
+        return () => {
+            underlayReceivers.current.delete(r);
+        };
+    }, []);
+    const onUnderlayPoll = useCallback(
+        async ({ underlay_revision }: { underlay_revision: number }) => {
+            const quiet = () => !underlayBusy.current && !pendingUnderlay.current;
+            if (underlayRevision.current === null || underlay_revision === underlayRevision.current || !quiet()) return;
+            const full = await http.get<{ plan: SavedPlan }>(`/api/plans/${id}`).catch(() => null);
+            if (!full?.ok || !quiet()) return;
+            underlayRevision.current = full.data.plan.underlay_revision;
+            const remote = parseUnderlay(full.data.plan.underlay);
+            for (const r of underlayReceivers.current) r(remote);
+        },
+        [id],
+    );
+    const { status, schedule, subscribe, track } = usePlanSync(id, (r) => {
+        void onPoll(r);
+        void onUnderlayPoll(r);
+    });
 
     useEffect(() => {
         http.get<{ plan: SavedPlan; project: Project }>(`/api/plans/${id}`).then((res) => {
             if (res.ok) {
                 track(res.data.plan.revision);
                 settingsRevision.current = res.data.plan.settings_revision;
+                underlayRevision.current = res.data.plan.underlay_revision;
                 setLoaded(res.data);
                 setName(res.data.plan.name);
                 setShareToken(res.data.plan.share_token ?? null);
@@ -247,13 +274,39 @@ export const PlanEditor = () => {
         });
     }, [id, t, track]);
 
+    // Its picture goes along with every change, so wait until it lies still; one save at a time.
+    const underlayTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const flushUnderlay = useCallback(async () => {
+        clearTimeout(underlayTimer.current);
+        if (underlayBusy.current) return;
+        while (pendingUnderlay.current) {
+            const change = pendingUnderlay.current;
+            pendingUnderlay.current = null;
+            underlayBusy.current = true;
+            const res = await http.patch<{ underlay_revision: number }>(`/api/plans/${id}`, change).catch(() => null);
+            underlayBusy.current = false;
+            if (res?.ok) underlayRevision.current = res.data.underlay_revision;
+            else toast.error((res && !res.ok && res.data.message) || t.plans.saveError);
+        }
+    }, [id, t]);
     const saveUnderlay = useCallback(
-        async (underlay: Underlay | null) => {
-            const res = await http.patch(`/api/plans/${id}`, { underlay }).catch(() => null);
-            if (!res?.ok) toast.error((res && !res.ok && res.data.message) || t.plans.saveError);
+        (underlay: Underlay | null) => {
+            pendingUnderlay.current = { underlay };
+            clearTimeout(underlayTimer.current);
+            underlayTimer.current = setTimeout(flushUnderlay, 600);
         },
-        [id, t],
+        [flushUnderlay],
     );
+    useEffect(() => {
+        const beforeUnload = (e: BeforeUnloadEvent) => {
+            if (pendingUnderlay.current || underlayBusy.current) e.preventDefault();
+        };
+        window.addEventListener('beforeunload', beforeUnload);
+        return () => {
+            window.removeEventListener('beforeunload', beforeUnload);
+            void flushUnderlay();
+        };
+    }, [flushUnderlay]);
 
     // Settings change continuously while a slider moves: save the last of them once it rests, and
     // whatever is still waiting when the editor closes.
@@ -284,14 +337,18 @@ export const PlanEditor = () => {
         () =>
             loaded && {
                 plan: { initial: parsePlan(JSON.stringify(loaded.plan.data)), onChange: schedule, subscribe },
-                underlay: { initial: loaded.plan.underlay, onChange: saveUnderlay },
+                underlay: {
+                    initial: parseUnderlay(loaded.plan.underlay),
+                    onChange: saveUnderlay,
+                    subscribe: subscribeUnderlay,
+                },
                 settings: {
                     initial: parseSettings(loaded.plan.settings),
                     onChange: saveSettings,
                     subscribe: subscribeSettings,
                 },
             },
-        [loaded, schedule, subscribe, saveUnderlay, saveSettings, subscribeSettings],
+        [loaded, schedule, subscribe, saveUnderlay, subscribeUnderlay, saveSettings, subscribeSettings],
     );
 
     const studio = useStudioFurniture();

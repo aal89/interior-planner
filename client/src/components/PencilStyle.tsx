@@ -47,7 +47,7 @@ export const secondPassOf = (style: SketchStyle) => ({
     offset: { x: style.offset, y: style.offset * 0.75 },
 });
 
-const Slider = ({
+export const Slider = ({
     id,
     label,
     value,

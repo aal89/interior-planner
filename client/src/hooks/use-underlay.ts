@@ -1,21 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** A reference drawing placed under the plan, in world centimetres. */
-export type Underlay = { src: string; x: number; y: number; width: number; height: number };
+import type { Underlay } from '@shared/underlay';
 
-export type UnderlaySource = { initial: Underlay | null; onChange: (underlay: Underlay | null) => void };
-
-/** An underlay as stored, or null when it is missing or malformed. */
-export const parseUnderlay = (raw: unknown): Underlay | null => {
-    if (typeof raw !== 'object' || raw === null) return null;
-    const u = raw as Partial<Underlay>;
-    if (typeof u.src !== 'string' || !u.src.startsWith('data:image/')) return null;
-    if (![u.x, u.y, u.width, u.height].every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
-    return u as Underlay;
+export type UnderlaySource = {
+    initial: Underlay | null;
+    onChange: (underlay: Underlay | null) => void;
+    /** Hands over drawings placed elsewhere (an AI assistant, another tab). */
+    subscribe?: (receive: (underlay: Underlay | null) => void) => () => void;
 };
 
 /**
- * The imported drawing shown faintly under the walls, for checking and tracing. Kept apart from the
+ * The drawing shown faintly under the walls, for checking and tracing. Kept apart from the
  * plan: it is not part of undo history, and it is saved separately so a large image never slows
  * down saving the plan.
  */
@@ -27,11 +22,21 @@ export const useUnderlay = (source: UnderlaySource) => {
     useEffect(() => {
         onChange.current = source.onChange;
     });
-    const loaded = useRef(underlay);
+    /** What is saved already, or came from elsewhere: not to be saved again. */
+    const known = useRef(underlay);
 
     useEffect(() => {
-        if (underlay !== loaded.current) onChange.current(underlay);
+        if (underlay === known.current) return;
+        known.current = underlay;
+        onChange.current(underlay);
     }, [underlay]);
+
+    const { subscribe } = source;
+    const receive = useCallback((remote: Underlay | null) => {
+        known.current = remote;
+        setUnderlay(remote);
+    }, []);
+    useEffect(() => subscribe?.(receive), [subscribe, receive]);
 
     return { underlay, setUnderlay, visible, setVisible };
 };

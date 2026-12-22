@@ -1,5 +1,6 @@
 import { ok } from 'node:assert';
 import { Router } from 'express';
+import { parseUnderlay } from '../../../shared/underlay';
 import {
     createPlan,
     createProject,
@@ -14,6 +15,7 @@ import {
     renameProject,
     updatePlan,
 } from '../db/data/projects';
+import { MAX_UNDERLAY_CHARS } from '../mcp/drawings';
 import { authMiddleware, type AuthUser } from '../middlewares/auth';
 
 export const projectsRouter = Router();
@@ -21,7 +23,6 @@ export const projectsRouter = Router();
 const MAX_NAME = 100;
 // Well under express.json's 2 MB: a plan is a few hundred KB at most, the underlay a downscaled JPEG.
 const MAX_PLAN_CHARS = 1_000_000;
-const MAX_UNDERLAY_CHARS = 1_900_000;
 // The sheet's logo is the bulk of it: a PNG of at most 600 px.
 const MAX_SETTINGS_CHARS = 1_000_000;
 
@@ -72,22 +73,9 @@ const checkSettings = (settings: unknown): { settings: string | null } | { messa
 
 const checkUnderlay = (underlay: unknown): { underlay: string | null } | { message: string } => {
     if (underlay === null) return { underlay: null };
-    const numbers = isObject(underlay) ? [underlay.x, underlay.y, underlay.width, underlay.height] : [];
-    if (
-        !isObject(underlay) ||
-        typeof underlay.src !== 'string' ||
-        !underlay.src.startsWith('data:image/') ||
-        !numbers.every((n) => typeof n === 'number' && Number.isFinite(n))
-    ) {
-        return { message: 'underlay must be an image with a position' };
-    }
-    const text = JSON.stringify({
-        src: underlay.src,
-        x: underlay.x,
-        y: underlay.y,
-        width: underlay.width,
-        height: underlay.height,
-    });
+    const parsed = parseUnderlay(underlay);
+    if (!parsed) return { message: 'underlay must be an image with a position' };
+    const text = JSON.stringify(parsed);
     if (text.length > MAX_UNDERLAY_CHARS) return { message: 'This drawing is too large to save' };
     return { underlay: text };
 };

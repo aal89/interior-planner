@@ -39,6 +39,8 @@ export type Plan = PlanSummary & {
     settings: string | null;
     /** Goes up by one with every change to `settings`. */
     settings_revision: number;
+    /** Goes up by one with every change to `underlay`. */
+    underlay_revision: number;
 };
 
 export const listProjects = (userId: string): ProjectSummary[] =>
@@ -88,7 +90,7 @@ export const getPlan = (id: string, userId: string): Plan | null =>
     getDb()
         .prepare(
             `SELECT pl.id, pl.project_id, pl.name, pl.data, pl.revision, pl.underlay, pl.settings, pl.settings_revision,
-                    pl.share_token,
+                    pl.underlay_revision, pl.share_token,
                     pl.created_at, pl.updated_at
              FROM plans pl JOIN projects p ON p.id = pl.project_id
              WHERE pl.id = ? AND p.user_id = ?`,
@@ -132,7 +134,7 @@ export type PlanPatch = {
     baseRevision?: number;
 };
 
-export type PlanUpdate = { updated_at: number; revision: number; settings_revision: number } | { conflict: Plan };
+export type PlanUpdate = ({ updated_at: number } & OwnerRevisions) | { conflict: Plan };
 
 /**
  * Null when the plan is not the user's. A patch whose data is based on an older revision changes
@@ -156,7 +158,7 @@ export const updatePlan = (id: string, userId: string, patch: PlanPatch): PlanUp
         values.push(patch.data);
     }
     if (patch.underlay !== undefined) {
-        updates.push('underlay = ?');
+        updates.push('underlay = ?', 'underlay_revision = underlay_revision + 1');
         values.push(patch.underlay);
     }
     if (patch.settings !== undefined) {
@@ -177,19 +179,22 @@ export const updatePlan = (id: string, userId: string, patch: PlanPatch): PlanUp
         updated_at: now,
         revision: patch.data !== undefined ? plan.revision + 1 : plan.revision,
         settings_revision: patch.settings !== undefined ? plan.settings_revision + 1 : plan.settings_revision,
+        underlay_revision: patch.underlay !== undefined ? plan.underlay_revision + 1 : plan.underlay_revision,
     };
 };
 
 export type PlanRevisions = { revision: number; settings_revision: number };
+/** With the drawing under the plan, which only its owner sees. */
+export type OwnerRevisions = PlanRevisions & { underlay_revision: number };
 
 /** The plan's current revisions, or null when it is not the user's: what an open editor polls. */
-export const getPlanRevision = (id: string, userId: string): PlanRevisions | null =>
+export const getPlanRevision = (id: string, userId: string): OwnerRevisions | null =>
     (getDb()
         .prepare(
-            `SELECT pl.revision, pl.settings_revision FROM plans pl JOIN projects p ON p.id = pl.project_id
+            `SELECT pl.revision, pl.settings_revision, pl.underlay_revision FROM plans pl JOIN projects p ON p.id = pl.project_id
              WHERE pl.id = ? AND p.user_id = ?`,
         )
-        .get(id, userId) as PlanRevisions | null) ?? null;
+        .get(id, userId) as OwnerRevisions | null) ?? null;
 
 export const deletePlan = (id: string, userId: string): boolean => {
     const plan = getPlan(id, userId);

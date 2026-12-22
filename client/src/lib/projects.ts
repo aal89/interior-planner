@@ -1,5 +1,5 @@
 import type { FloorPlan } from '@shared/floor-plan';
-import type { Underlay } from '@/hooks/use-underlay';
+import type { Underlay } from '@shared/underlay';
 
 // The shapes /api/projects and /api/plans return. Timestamps are unix seconds.
 
@@ -26,5 +26,7 @@ export type SavedPlan = PlanSummary & {
     settings: unknown;
     /** Goes up with every change to the settings. */
     settings_revision: number;
+    /** Goes up with every change to the underlay. */
+    underlay_revision: number;
 };
 export type { FloorPlan };

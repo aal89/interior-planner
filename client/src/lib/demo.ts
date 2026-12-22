@@ -1,5 +1,5 @@
 import { type EditorSettings, parseSettings } from '@/hooks/use-editor-settings';
-import { parseUnderlay, type Underlay } from '@/hooks/use-underlay';
+import { parseUnderlay, type Underlay } from '@shared/underlay';
 import { storageKey } from '@/lib/app';
 import { type FloorPlan, parsePlan } from '@shared/floor-plan';
 

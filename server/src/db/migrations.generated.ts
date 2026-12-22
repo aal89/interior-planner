@@ -15,6 +15,7 @@ import * as m20261219120000_plan_share from './migrations/20261219120000_plan_sh
 import * as m20261221120000_studio_source from './migrations/20261221120000_studio_source';
 import * as m20261221130000_plan_settings_revision from './migrations/20261221130000_plan_settings_revision';
 import * as m20261221140000_ip_access from './migrations/20261221140000_ip_access';
+import * as m20261222120000_plan_underlay_revision from './migrations/20261222120000_plan_underlay_revision';
 
 export const bundledMigrations: Record<string, Knex.Migration> = {
     '20261031120000_init.ts': m20261031120000_init,
@@ -30,4 +31,5 @@ export const bundledMigrations: Record<string, Knex.Migration> = {
     '20261221120000_studio_source.ts': m20261221120000_studio_source,
     '20261221130000_plan_settings_revision.ts': m20261221130000_plan_settings_revision,
     '20261221140000_ip_access.ts': m20261221140000_ip_access,
+    '20261222120000_plan_underlay_revision.ts': m20261222120000_plan_underlay_revision,
 };

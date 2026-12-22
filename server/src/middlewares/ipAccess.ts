@@ -4,10 +4,10 @@ import { parseAddress } from '../utils/ipRanges';
 
 /**
  * Paths left open while the site is limited to the Netherlands, besides the MCP endpoint and its
- * OAuth server (mounted before this middleware in app.ts): uploads of 3D HQ models through a one-time
- * link, which come from wherever the AI assistant runs its code.
+ * OAuth server (mounted before this middleware in app.ts): uploads of 3D HQ models and drawings through
+ * a one-time link, which come from wherever the AI assistant runs its code.
  */
-const OPEN_PATHS = [/^\/api\/studio\/hq-models\/[^/]+$/];
+const OPEN_PATHS = [/^\/api\/studio\/hq-models\/[^/]+$/, /^\/api\/drawings\/[^/]+$/];
 
 /**
  * Turns away visitors from outside the Netherlands with 403 Forbidden, while the admin has that on.

@@ -16,7 +16,7 @@ import type { SunStyle } from '@/hooks/use-sun-style';
 import type { MarkerStyle } from '@/hooks/use-marker-style';
 import { MARKER_ANGLE, MarkerFilter } from '@/components/MarkerFilter';
 import type { SketchStyle } from '@/hooks/use-sketch-style';
-import type { Underlay } from '@/hooks/use-underlay';
+import { DEFAULT_UNDERLAY_OPACITY, type Underlay, underlayCentre, underlayCorners } from '@shared/underlay';
 import {
     asOpenEdge,
     builtWalls,
@@ -101,6 +101,7 @@ export type Tool =
     | 'roomName'
     | 'measure'
     | 'rescale'
+    | 'underlay'
     | 'pan';
 export type Selection = { kind: 'wall' | 'opening' | 'stair' | 'furniture' | 'note' | 'roomName'; id: string } | null;
 
@@ -183,7 +184,8 @@ type Drag =
     | { kind: 'note'; id: string; startWorld: Point; original: FloorPlan }
     | { kind: 'roomName'; id: string; startWorld: Point; original: FloorPlan }
     | { kind: 'newStair'; from: Point }
-    | { kind: 'measure'; startScreen: Point };
+    | { kind: 'measure'; startScreen: Point }
+    | { kind: 'underlay'; startWorld: Point; original: Underlay };
 
 /** A distance measured with the measuring tool, from a to b in cm. */
 type Measure = { a: Point; b: Point };
@@ -224,8 +226,24 @@ const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
  * How big the plan can be drawn (px per cm, unclamped) to fit a w × h px box turned by `rotation`,
  * and the middle of it in turned coordinates; null for an empty plan.
  */
-const fitPlan = (plan: FloorPlan, rotation: number, w: number, h: number, padding?: { x: number; y: number }) => {
-    const bounds = planBounds(plan);
+const fitPlan = (
+    plan: FloorPlan,
+    rotation: number,
+    w: number,
+    h: number,
+    padding?: { x: number; y: number },
+    underlay: Underlay | null = null,
+) => {
+    // On an empty plan the drawing under it is what there is to see.
+    const corners = underlay ? underlayCorners(underlay) : [];
+    const xs = corners.map((p) => p.x);
+    const ys = corners.map((p) => p.y);
+    const bounds =
+        planBounds(plan) ??
+        (underlay && {
+            min: { x: Math.min(...xs), y: Math.min(...ys) },
+            max: { x: Math.max(...xs), y: Math.max(...ys) },
+        });
     if (!bounds || w === 0 || h === 0) return null;
     // Fit the bounds as they appear on screen, turned with the view.
     const a = turn(bounds.min, rotation);
@@ -283,7 +301,8 @@ export const FloorPlanCanvas = ({
     openingWidth,
     selection,
     onSelect,
-    underlay,
+    underlay: placedUnderlay,
+    onUnderlayMove,
     fitRequest,
     centerRequest = 0,
     rotation,
@@ -318,6 +337,8 @@ export const FloorPlanCanvas = ({
     onSelect: (selection: Selection) => void;
     /** Reference drawing to show under the walls, or null to hide it. */
     underlay: Underlay | null;
+    /** With the drawing tool: the drawing was dragged to another place. */
+    onUnderlayMove?: (underlay: Underlay) => void;
     /** Bump to fit the view to the plan, e.g. after an import. */
     fitRequest: number;
     /** Bump to move the plan to the middle of the view, at the zoom it has. */
@@ -361,6 +382,9 @@ export const FloorPlanCanvas = ({
     finishHighlight?: FinishStretch | null;
 }) => {
     const { t } = useLanguage();
+    /** The drawing while it is dragged, before that is saved. */
+    const [movedUnderlay, setMovedUnderlay] = useState<Underlay | null>(null);
+    const underlay = placedUnderlay && (movedUnderlay ?? placedUnderlay);
     /** Measuring a distance: to read it, or (rescale) to tell its real length. */
     const measuring = tool === 'measure' || tool === 'rescale';
     // Several canvases can share the page (the editor, a sheet preview, a print copy): keep their SVG ids apart.
@@ -421,22 +445,22 @@ export const FloorPlanCanvas = ({
     /** The whole plan in a w × h box: as big as fits, or at `paperScale` (1:50 → 50) when given. */
     const fitView = useCallback(
         (w: number, h: number, paperScale?: number): View => {
-            const fit = fitPlan(plan, rotation, w, h);
+            const fit = fitPlan(plan, rotation, w, h, undefined, placedUnderlay);
             const s = clampScale(paperScale ? pxPerCmAt(paperScale) : (fit?.s ?? DEFAULT_SCALE));
             if (!fit) return { tx: w / 2, ty: h / 2, s };
             return { tx: w / 2 - fit.cx * s, ty: h / 2 - fit.cy * s, s };
         },
-        [plan, rotation],
+        [plan, rotation, placedUnderlay],
     );
 
     /** `view` moved so the plan sits in the middle of a w × h box, as big as it was. */
     const centerView = useCallback(
         (view: View, w: number, h: number): View => {
-            const fit = fitPlan(plan, rotation, w, h);
+            const fit = fitPlan(plan, rotation, w, h, undefined, placedUnderlay);
             if (!fit) return view;
             return { s: view.s, tx: w / 2 - fit.cx * view.s, ty: h / 2 - fit.cy * view.s };
         },
-        [plan, rotation],
+        [plan, rotation, placedUnderlay],
     );
 
     // Track the container size; the first measurement also sets the initial view.
@@ -769,6 +793,12 @@ export const FloorPlanCanvas = ({
         }
         if (e.button !== 0) return;
 
+        if (tool === 'underlay') {
+            if (!underlay) return;
+            dragRef.current = { kind: 'underlay', startWorld: world, original: underlay };
+            capture();
+            return;
+        }
         if (tool === 'wall') {
             const { point } = snapForDrawing(world, e.shiftKey);
             if (!draft) {
@@ -1006,6 +1036,12 @@ export const FloorPlanCanvas = ({
                 });
                 return;
             }
+            case 'underlay': {
+                const { x, y } = drag.original;
+                const by = sub(world, drag.startWorld);
+                setMovedUnderlay({ ...drag.original, x: x + by.x, y: y + by.y });
+                return;
+            }
             case 'stair': {
                 const raw = sub(world, drag.startWorld);
                 const delta = snap ? snapToGrid(raw, ITEM_SNAP) : raw;
@@ -1106,6 +1142,11 @@ export const FloorPlanCanvas = ({
         dragRef.current = null;
         setPanning(false);
 
+        if (drag?.kind === 'underlay') {
+            if (movedUnderlay) onUnderlayMove?.(movedUnderlay);
+            setMovedUnderlay(null);
+            return;
+        }
         if (drag?.kind === 'newNote') {
             const start = drag.points[0];
             const long = drag.points.some((p) => dist(toScreen(p), toScreen(start)) >= NOTE_MIN_STROKE_PX);
@@ -1791,6 +1832,8 @@ export const FloorPlanCanvas = ({
                 return measureDraft ? t.editor.hintMeasuring : t.editor.hintMeasure;
             case 'rescale':
                 return measureDraft ? t.editor.hintMeasuring : t.rescale.hint;
+            case 'underlay':
+                return t.drawing.hint;
             case 'pan':
                 return t.editor.hintPan;
             default:
@@ -1802,21 +1845,23 @@ export const FloorPlanCanvas = ({
         ? 'cursor-grabbing'
         : spaceHeld || tool === 'pan'
           ? 'cursor-grab'
-          : tool === 'wall' || tool === 'stairs'
-            ? 'cursor-crosshair'
-            : tool === 'furniture'
-              ? 'cursor-copy'
-              : tool === 'note' || tool === 'fill' || tool === 'roomName' || measuring
-                ? 'cursor-crosshair'
-                : tool === 'door' || tool === 'window'
-                  ? openingPreview && !openingPreview.valid
-                      ? 'cursor-not-allowed'
-                      : openingPreview
-                        ? 'cursor-copy'
-                        : 'cursor-crosshair'
-                  : hover
-                    ? 'cursor-move'
-                    : 'cursor-default';
+          : tool === 'underlay'
+            ? 'cursor-move'
+            : tool === 'wall' || tool === 'stairs'
+              ? 'cursor-crosshair'
+              : tool === 'furniture'
+                ? 'cursor-copy'
+                : tool === 'note' || tool === 'fill' || tool === 'roomName' || measuring
+                  ? 'cursor-crosshair'
+                  : tool === 'door' || tool === 'window'
+                    ? openingPreview && !openingPreview.valid
+                        ? 'cursor-not-allowed'
+                        : openingPreview
+                          ? 'cursor-copy'
+                          : 'cursor-crosshair'
+                    : hover
+                      ? 'cursor-move'
+                      : 'cursor-default';
 
     const center = { x: size.w / 2, y: size.h / 2 };
     const selectedShownWall = selection?.kind === 'wall' ? wallById.get(selection.id) : undefined;
@@ -1971,13 +2016,13 @@ export const FloorPlanCanvas = ({
                 {underlay && (
                     <image
                         href={underlay.src}
-                        transform={worldTransform}
+                        transform={`${worldTransform} rotate(${underlay.angle ?? 0} ${underlayCentre(underlay).x} ${underlayCentre(underlay).y})`}
                         x={underlay.x}
                         y={underlay.y}
                         width={underlay.width}
                         height={underlay.height}
                         preserveAspectRatio="none"
-                        opacity={0.4}
+                        opacity={underlay.opacity ?? DEFAULT_UNDERLAY_OPACITY}
                         className="pointer-events-none dark:hue-rotate-180 dark:invert"
                     />
                 )}
@@ -2409,7 +2454,7 @@ export const FloorPlanCanvas = ({
                 })()}
 
             {/* Empty state */}
-            {!presentation && isEmpty && !draft && !stairDraft && !editing && !noteDraft && (
+            {!presentation && isEmpty && !underlay && !draft && !stairDraft && !editing && !noteDraft && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
                     <div className="max-w-sm rounded-2xl border border-border bg-background/90 p-5 text-center shadow-sm backdrop-blur-sm">
                         <h2 className="mb-1 text-base font-semibold text-foreground">{t.editor.emptyTitle}</h2>

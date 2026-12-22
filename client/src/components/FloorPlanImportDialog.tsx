@@ -1,14 +1,13 @@
-import { ImageUpload01Icon } from '@hugeicons/core-free-icons';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { DrawingDropZone, PagePicker } from '@/components/DrawingDropZone';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Spinner } from '@/components/ui/spinner';
 import { useLanguage } from '@/context/LanguageContext';
-import type { Underlay } from '@/hooks/use-underlay';
+import { type DrawingFile, drawingSrc, openDrawing } from '@/lib/drawing-file';
+import type { Underlay } from '@shared/underlay';
 import { dist, type FloorPlan, formatLength, type Point } from '@shared/floor-plan';
 import {
     ASSUMED_EXTERIOR_WALL_CM,
@@ -29,30 +28,12 @@ const SNAP_SCREEN_PX = 10;
 
 type Loaded = { detection: Detection; src: string };
 
-const loadAndDetect = async (file: File): Promise<Loaded> => {
-    const bitmap = await createImageBitmap(file);
-    const k = Math.min(1, MAX_ANALYSIS_PX / Math.max(bitmap.width, bitmap.height));
-    const width = Math.round(bitmap.width * k);
-    const height = Math.round(bitmap.height * k);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('2D canvas unavailable');
-    // Transparent areas become white rather than black, so they are not read as walls.
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close();
-    const { data } = ctx.getImageData(0, 0, width, height);
-
-    const k2 = Math.min(1, MAX_UNDERLAY_PX / Math.max(width, height));
-    const small = document.createElement('canvas');
-    small.width = Math.round(width * k2);
-    small.height = Math.round(height * k2);
-    small.getContext('2d')?.drawImage(canvas, 0, 0, small.width, small.height);
-    const src = small.toDataURL('image/jpeg', 0.8);
+const detect = async (drawing: DrawingFile, page: number): Promise<Loaded> => {
+    const { canvas } = await drawing.page(page, MAX_ANALYSIS_PX);
+    const { width, height } = canvas;
+    const data = canvas.getContext('2d', { willReadFrequently: true })?.getImageData(0, 0, width, height).data;
+    if (!data) throw new Error('2D canvas unavailable');
+    const src = drawingSrc(canvas, MAX_UNDERLAY_PX);
 
     // Let the spinner paint before the (synchronous, ~0.3 s) detection runs.
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -60,65 +41,6 @@ const loadAndDetect = async (file: File): Promise<Loaded> => {
 };
 
 const formatMetres = (cm: number) => `${(cm / 100).toFixed(2)} m`;
-
-const DropZone = ({ onFile, loading }: { onFile: (file: File) => void; loading: boolean }) => {
-    const { t } = useLanguage();
-    const inputRef = useRef<HTMLInputElement>(null);
-    const [over, setOver] = useState(false);
-
-    return (
-        <div
-            className={cn(
-                'flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-border p-8 text-center transition-colors',
-                over && 'border-brand bg-brand/5',
-            )}
-            onDragOver={(e) => {
-                e.preventDefault();
-                setOver(true);
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(e) => {
-                e.preventDefault();
-                setOver(false);
-                const file = e.dataTransfer.files[0];
-                if (file) onFile(file);
-            }}
-        >
-            {loading ? (
-                <>
-                    <Spinner />
-                    <p className="text-sm text-muted-foreground">{t.importer.analysing}</p>
-                </>
-            ) : (
-                <>
-                    <HugeiconsIcon icon={ImageUpload01Icon} size={32} className="text-muted-foreground" />
-                    <p className="text-sm text-foreground">
-                        {t.importer.drop}{' '}
-                        <button
-                            type="button"
-                            className="font-medium text-brand-strong underline-offset-4 hover:underline dark:text-brand"
-                            onClick={() => inputRef.current?.click()}
-                        >
-                            {t.importer.choose}
-                        </button>
-                    </p>
-                    <p className="text-xs text-muted-foreground">{t.importer.formats}</p>
-                </>
-            )}
-            <input
-                ref={inputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="hidden"
-                onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) onFile(file);
-                    e.target.value = '';
-                }}
-            />
-        </div>
-    );
-};
 
 /** `scaleGuessed`: no distance was measured, so the scale is only an estimate from the wall thickness. */
 type OnImport = (
@@ -139,12 +61,23 @@ const ImportBody = ({ onImport }: { onImport: OnImport }) => {
     // Image pixels per screen pixel in the preview, refreshed on pointer events.
     const [unit, setUnit] = useState(1);
 
-    const onFile = async (file: File) => {
+    const drawing = useRef<DrawingFile | null>(null);
+    const [pages, setPages] = useState({ page: 1, count: 1 });
+    useEffect(() => () => drawing.current?.close(), []);
+
+    const read = async (page: number, file?: File) => {
         setLoading(true);
         setError(null);
         try {
-            const result = await loadAndDetect(file);
+            if (file) {
+                drawing.current?.close();
+                drawing.current = null;
+                drawing.current = await openDrawing(file);
+            }
+            if (!drawing.current) return;
+            const result = await detect(drawing.current, page);
             setLoaded(result);
+            setPages({ page, count: drawing.current.pages });
             setPoints([]);
             setDistanceText('');
             setUnit(Math.max(result.detection.width, result.detection.height) / 640);
@@ -155,12 +88,16 @@ const ImportBody = ({ onImport }: { onImport: OnImport }) => {
             setLoading(false);
         }
     };
+    const pagePicker = (
+        <PagePicker page={pages.page} pages={pages.count} disabled={loading} onChange={(n) => read(n)} />
+    );
 
     if (!loaded || loaded.detection.walls.length === 0) {
         return (
             <>
-                <DropZone onFile={onFile} loading={loading} />
+                <DrawingDropZone onFile={(file) => read(1, file)} busy={loading ? t.importer.analysing : null} />
                 {error && <p className="text-sm text-destructive">{error}</p>}
+                {loaded && pagePicker}
             </>
         );
     }
@@ -269,6 +206,7 @@ const ImportBody = ({ onImport }: { onImport: OnImport }) => {
             </div>
 
             <div className="flex w-full shrink-0 flex-col gap-4 md:w-64">
+                {pagePicker}
                 <ul className="flex flex-col gap-0.5 text-sm text-foreground">
                     {[
                         { n: detection.walls.length, label: t.importer.wallsDetected, swatch: 'bg-[#2dd4bf]' },
@@ -347,7 +285,7 @@ const ImportBody = ({ onImport }: { onImport: OnImport }) => {
     );
 };
 
-/** Import walls from an image of a floor plan drawing. */
+/** Import walls from an image or PDF of a floor plan drawing. */
 export const FloorPlanImportDialog = ({
     open,
     onOpenChange,

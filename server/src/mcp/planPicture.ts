@@ -47,6 +47,8 @@ import {
 } from '../../../shared/furniture';
 import { type Arc, coveringSymbol, doorSymbol } from '../../../shared/openings';
 import { allRooms } from '../../../shared/rooms';
+import { DEFAULT_UNDERLAY_OPACITY, planToUnderlay, type Underlay, underlayCorners } from '../../../shared/underlay';
+import type { Pixels } from './drawings';
 import { sunlight } from '../../../shared/sunlight';
 import { finishBands } from '../../../shared/wall-finish';
 import { darken, type Pt, Raster, type RGB, rgb } from './modelPreview';
@@ -59,6 +61,11 @@ import { furnitureLabel } from './planSummary';
 // colour with its front edge drawn thick, numbered. A legend says what each number is. North is up,
 // with a 1 m grid. Wall finishes are a band of their colour along the wall. Notes are their leader line with a label where the text sits. Drawn in plain code,
 // like the model previews.
+
+const boundsOf = (points: Point[]) => ({
+    min: { x: Math.min(...points.map((p) => p.x)), y: Math.min(...points.map((p) => p.y)) },
+    max: { x: Math.max(...points.map((p) => p.x)), y: Math.max(...points.map((p) => p.y)) },
+});
 
 /** What colour an item is drawn in: its paint, its material, or its type's. */
 const bodyColor = (f: FurnitureItem, entry: CatalogItem) =>
@@ -230,8 +237,10 @@ export const planPicture = (
     plan: FloorPlan,
     look?: PictureLook,
     overhead: OverheadMode = DEFAULT_OVERHEAD,
+    /** The drawing under the plan, to show through the floors as in the editor. */
+    drawing?: { underlay: Underlay; pixels: Pixels },
 ): { png: Buffer; legend: PlanLegend } | null => {
-    const bounds = planBounds(plan);
+    const bounds = planBounds(plan) ?? (drawing ? boundsOf(underlayCorners(drawing.underlay)) : null);
     if (!bounds) return null;
     const bw = Math.max(bounds.max.x - bounds.min.x, 1);
     const bh = Math.max(bounds.max.y - bounds.min.y, 1);
@@ -294,6 +303,29 @@ export const planPicture = (
                 const q = marker.paper;
                 const paper = Math.min(1, Math.max(0, 3 * q * noise(u * 0.008, v * 0.3, 11) - 1.65 * q));
                 raster.blend(x, y, tone, 0.85 * (1 - paper * (1 - rim)));
+            }
+    }
+
+    if (drawing) {
+        const { underlay, pixels } = drawing;
+        const opacity = underlay.opacity ?? DEFAULT_UNDERLAY_OPACITY;
+        // One pixel of the picture can cover several of the drawing: their average, so thin lines stay.
+        const across = pixels.width / underlay.width / s;
+        const n = Math.min(4, Math.max(1, Math.ceil(across)));
+        for (let y = 0; y < height; y++)
+            for (let x = 0; x < width; x++) {
+                const sum = [0, 0, 0];
+                let hits = 0;
+                for (let k = 0; k < n * n; k++) {
+                    const p = world(x + ((k % n) + 0.5) / n - 0.5, y + (Math.floor(k / n) + 0.5) / n - 0.5);
+                    const { u, v } = planToUnderlay(underlay, p);
+                    if (u < 0 || v < 0 || u >= 1 || v >= 1) continue;
+                    const i = (Math.floor(v * pixels.height) * pixels.width + Math.floor(u * pixels.width)) * 4;
+                    for (let c = 0; c < 3; c++) sum[c]! += pixels.data[i + c]!;
+                    hits++;
+                }
+                if (hits > 0)
+                    raster.blend(x, y, [sum[0]! / hits, sum[1]! / hits, sum[2]! / hits], (opacity * hits) / (n * n));
             }
     }
 

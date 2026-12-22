@@ -28,16 +28,19 @@ import {
     RotateLeft01Icon,
     RotateRight01Icon,
     Undo02Icon,
+    ViewIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { type FinishStretch, FloorPlanCanvas, type Selection, type Tool } from '@/components/FloorPlanCanvas';
+import { DrawingDialog, type ScaledDrawing } from '@/components/DrawingDialog';
 import { FloorPlanImportDialog } from '@/components/FloorPlanImportDialog';
 import { RescaleDialog } from '@/components/RescaleDialog';
 import {
     CmField,
+    DrawingInspector,
     FurnitureInspector,
     NoteColorPicker,
     NoteInspector,
@@ -69,7 +72,8 @@ import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
 import { type PlanSource, useFloorPlan } from '@/hooks/use-floor-plan';
-import { type Underlay, type UnderlaySource, useUnderlay } from '@/hooks/use-underlay';
+import { type UnderlaySource, useUnderlay } from '@/hooks/use-underlay';
+import { type Underlay, underlaySized } from '@shared/underlay';
 import { useShadowStyle } from '@/hooks/use-shadow-style';
 import { useSunStyle } from '@/hooks/use-sun-style';
 import { useMarkerStyle } from '@/hooks/use-marker-style';
@@ -213,6 +217,8 @@ export const FloorPlanEditor = ({
     const [fitRequest, setFitRequest] = useState(0);
     const [centerRequest, setCenterRequest] = useState(0);
     const [listOpen, setListOpen] = useState(false);
+    /** The dialog for the drawing under the plan: to choose one, or to set the scale of the one there. */
+    const [drawingDialog, setDrawingDialog] = useState<'choose' | 'scale' | null>(null);
     const [sheetOpen, setSheetOpen] = useState(false);
     /** Length (cm) of the distance just measured with the rescale tool, while asking for its real length. */
     const [rescaleMeasured, setRescaleMeasured] = useState<number | null>(null);
@@ -334,6 +340,32 @@ export const FloorPlanEditor = ({
                 },
             },
         });
+    };
+
+    /** Lays a drawing under the plan (or gives the one there another scale), then lets the user drag it in place. */
+    const layDrawing = ({ paper, ...picture }: ScaledDrawing) => {
+        const again = drawingDialog === 'scale' && underlay;
+        const bounds = planBounds(plan);
+        const middle = bounds && scale(add(bounds.min, bounds.max), 0.5);
+        const next: Underlay = { ...picture, x: 0, y: 0, ...(paper ? { paper } : {}) };
+        setUnderlay(
+            again && again.src === picture.src
+                ? underlaySized(again, picture.width)
+                : middle
+                  ? underlaySized(next, picture.width, 0.5, 0.5, middle)
+                  : next,
+        );
+        setUnderlayVisible(true);
+        setDrawingDialog(null);
+        changeTool('underlay');
+        if (!again) setFitRequest((n) => n + 1);
+    };
+
+    const removeDrawing = () => {
+        const before = underlay;
+        setUnderlay(null);
+        if (tool === 'underlay') changeTool('select');
+        toast(t.drawing.removed, { action: { label: t.editor.undo, onClick: () => setUnderlay(before) } });
     };
 
     const importDrawing = (
@@ -549,7 +581,8 @@ export const FloorPlanEditor = ({
             if (key === 'r' && selectedItem)
                 updateItem(selectedItem, { angle: (Math.round(selectedItem.angle) + 90) % 360 });
             if (key === 'l') setDrawer((open) => (open === 'furniture' ? null : 'furniture'));
-            if (e.key === 'Escape' && (tool === 'furniture' || tool === 'rescale')) changeTool('select');
+            if (e.key === 'Escape' && (tool === 'furniture' || tool === 'rescale' || tool === 'underlay'))
+                changeTool('select');
             if ((e.key === 'Delete' || e.key === 'Backspace') && selection) {
                 e.preventDefault();
                 deleteSelected();
@@ -808,16 +841,26 @@ export const FloorPlanEditor = ({
                                     <HugeiconsIcon icon={RulerDimensionLineIcon} />
                                     {t.rescale.open}
                                 </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    onClick={() => {
+                                        if (!underlay) return setDrawingDialog('choose');
+                                        setUnderlayVisible(true);
+                                        changeTool('underlay');
+                                    }}
+                                >
+                                    <HugeiconsIcon icon={Image01Icon} />
+                                    {t.drawing.menu}
+                                </DropdownMenuItem>
                                 {underlay && (
                                     <>
                                         <DropdownMenuCheckboxItem
                                             checked={underlayVisible}
                                             onCheckedChange={setUnderlayVisible}
                                         >
-                                            <HugeiconsIcon icon={Image01Icon} />
+                                            <HugeiconsIcon icon={ViewIcon} />
                                             {t.importer.showUnderlay}
                                         </DropdownMenuCheckboxItem>
-                                        <DropdownMenuItem onClick={() => setUnderlay(null)}>
+                                        <DropdownMenuItem onClick={removeDrawing}>
                                             <HugeiconsIcon icon={ImageDelete01Icon} />
                                             {t.importer.removeUnderlay}
                                         </DropdownMenuItem>
@@ -919,6 +962,7 @@ export const FloorPlanEditor = ({
                         selection={selection}
                         onSelect={setSelection}
                         underlay={underlay && underlayVisible ? underlay : null}
+                        onUnderlayMove={setUnderlay}
                         fitRequest={fitRequest}
                         centerRequest={centerRequest}
                         rotation={rotation}
@@ -976,6 +1020,15 @@ export const FloorPlanEditor = ({
                             onChange={(patch) => updateOpening(selectedOpening, patch)}
                             onDelete={deleteSelected}
                             onClose={() => setSelection(null)}
+                        />
+                    )}
+                    {tool === 'underlay' && underlay && (
+                        <DrawingInspector
+                            underlay={underlay}
+                            onChange={setUnderlay}
+                            onScale={() => setDrawingDialog('scale')}
+                            onDelete={removeDrawing}
+                            onClose={() => changeTool('select')}
                         />
                     )}
                     {tool === 'select' && selectedStair && (
@@ -1036,6 +1089,12 @@ export const FloorPlanEditor = ({
             </div>
 
             <FloorPlanImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importDrawing} />
+            <DrawingDialog
+                open={drawingDialog !== null}
+                existing={drawingDialog === 'scale' ? underlay : null}
+                onOpenChange={(open) => !open && setDrawingDialog(null)}
+                onUse={layDrawing}
+            />
             <RescaleDialog measured={rescaleMeasured} onApply={rescale} onCancel={() => setRescaleMeasured(null)} />
             <PresentationDialog
                 open={sheetOpen}

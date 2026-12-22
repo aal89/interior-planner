@@ -8,6 +8,7 @@ import {
     ArrowDown01Icon,
     RefreshIcon,
     RotateClockwiseIcon,
+    RulerDimensionLineIcon,
     RulerIcon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -93,6 +94,15 @@ import {
     stairwellType,
     withDepth,
 } from '@shared/furniture';
+import {
+    DEFAULT_UNDERLAY_OPACITY,
+    MAX_UNDERLAY_SIZE,
+    MIN_UNDERLAY_OPACITY,
+    MIN_UNDERLAY_SIZE,
+    type Underlay,
+    underlaySized,
+} from '@shared/underlay';
+import { Slider } from '@/components/PencilStyle';
 import { cn } from '@/lib/utils';
 
 /** A numeric input that commits on blur or Enter and reverts on Escape or invalid input. */
@@ -658,6 +668,58 @@ const TurnPicker = ({
                 ))}
             </div>
         </div>
+    );
+};
+
+/** The drawing under the plan, while it is being put in its place. */
+export const DrawingInspector = ({
+    underlay,
+    onChange,
+    onScale,
+    onDelete,
+    onClose,
+}: {
+    underlay: Underlay;
+    onChange: (underlay: Underlay) => void;
+    /** Set its scale again, in the dialog. */
+    onScale: () => void;
+    onDelete: () => void;
+    onClose: () => void;
+}) => {
+    const { t } = useLanguage();
+    const angle = underlay.angle ?? 0;
+    const turnTo = (next: number) => onChange({ ...underlay, angle: ((next % 360) + 360) % 360 });
+    return (
+        <Panel title={t.drawing.menu} onClose={onClose} onDelete={onDelete}>
+            <p className="text-xs text-muted-foreground">{t.drawing.hint}</p>
+            <CmField
+                id="drawing-width"
+                label={t.editor.width}
+                value={underlay.width}
+                min={MIN_UNDERLAY_SIZE}
+                max={MAX_UNDERLAY_SIZE}
+                onCommit={(width) => onChange(underlaySized(underlay, width))}
+            />
+            <CmField
+                id="drawing-angle"
+                label={t.furniture.rotation}
+                value={angle}
+                min={-360}
+                max={360}
+                suffix="°"
+                onCommit={turnTo}
+            />
+            <Slider
+                id="drawing-opacity"
+                label={t.drawing.opacity}
+                value={underlay.opacity ?? DEFAULT_UNDERLAY_OPACITY}
+                format={(n) => `${Math.round(n * 100)}%`}
+                limits={{ min: MIN_UNDERLAY_OPACITY, max: 1, step: 0.05 }}
+                onChange={(opacity) => onChange({ ...underlay, opacity })}
+            />
+            <ActionButton icon={RotateClockwiseIcon} label={t.editor.rotate} onClick={() => turnTo(angle + 90)} />
+            <ActionButton icon={RulerDimensionLineIcon} label={t.drawing.setScale} onClick={onScale} />
+        </Panel>
     );
 };
 

@@ -764,6 +764,9 @@ export const shapeModel = (shape: FurnitureShape, w: number, d: number, h: numbe
             return roomDivider(w, d, h);
         case 'painting':
             return painting(w, d, h);
+        case 'canopy':
+            // Built from its own parts, which slope (see canopy.ts).
+            return [];
     }
 };
 
@@ -813,6 +816,7 @@ export const SHAPE_BODY_COLOR: Record<FurnitureShape, string> = {
     basket: '#c8a678',
     roomDivider: TIMBER,
     painting: '#2b2926',
+    canopy: '#3d4145',
 };
 
 /**

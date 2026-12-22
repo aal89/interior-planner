@@ -53,7 +53,31 @@ import {
     MAX_ROOM_NAME,
     type RoomName,
 } from '@shared/floor-plan';
-import { canBeBuiltIn, catalogItem, furnitureHeight, furnitureSpan } from '@shared/furniture';
+import {
+    CANOPY_MATERIAL_LOOK,
+    CANOPY_MATERIALS,
+    CANOPY_ROOFS,
+    type CanopyMaterial,
+    type CanopySpec,
+    canopyBeams,
+    canopyFall,
+    canopyPosts,
+    MAX_CANOPY_BEAMS,
+    MAX_CANOPY_POSTS,
+    MAX_CANOPY_SLOPE,
+    MIN_CANOPY_BEAMS,
+    MIN_CANOPY_HEIGHT,
+    MIN_CANOPY_POSTS,
+} from '@shared/canopy';
+import {
+    canBeBuiltIn,
+    canopyOf,
+    catalogItem,
+    furnitureHeight,
+    furnitureSpan,
+    isCanopy,
+    withDepth,
+} from '@shared/furniture';
 import { cn } from '@/lib/utils';
 
 /** A numeric input that commits on blur or Enter and reverts on Escape or invalid input. */
@@ -138,6 +162,7 @@ const HeightField = ({
     fallback,
     min = 1,
     max = MAX_WALL_HEIGHT,
+    integer = false,
     resetLabel,
     onChange,
 }: {
@@ -148,6 +173,8 @@ const HeightField = ({
     fallback: number;
     min?: number;
     max?: number;
+    /** A number of things instead of centimetres. */
+    integer?: boolean;
     resetLabel: string;
     onChange: (value: number | undefined) => void;
 }) => (
@@ -158,6 +185,8 @@ const HeightField = ({
             value={value ?? fallback}
             min={min}
             max={max}
+            integer={integer}
+            {...(integer ? { suffix: '' } : {})}
             onCommit={(v) => onChange(v === fallback ? undefined : v)}
             className="min-w-0 flex-1"
         />
@@ -772,6 +801,123 @@ const SpecFields = ({
     );
 };
 
+/** One material out of the canopy's, as swatches with their name. */
+const CanopyMaterialPicker = ({
+    label,
+    value,
+    onChange,
+}: {
+    label: string;
+    value: CanopyMaterial;
+    onChange: (value: CanopyMaterial) => void;
+}) => {
+    const { t } = useLanguage();
+    return (
+        <div>
+            <div className="mb-1 flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">{label}</span>
+                <span className="text-foreground">{t.canopy.materials[value]}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
+                {CANOPY_MATERIALS.map((m) => (
+                    <button
+                        key={m}
+                        type="button"
+                        aria-label={t.canopy.materials[m]}
+                        title={t.canopy.materials[m]}
+                        aria-pressed={m === value}
+                        onClick={() => onChange(m)}
+                        style={{ background: CANOPY_MATERIAL_LOOK[m].color }}
+                        className="size-6 rounded-full border border-border aria-pressed:ring-2 aria-pressed:ring-brand aria-pressed:ring-offset-1 aria-pressed:ring-offset-background"
+                    />
+                ))}
+            </div>
+        </div>
+    );
+};
+
+/** A canopy's roof, slope, posts, beams and materials. */
+const CanopyFields = ({
+    item,
+    onChange,
+}: {
+    item: FurnitureItem;
+    onChange: (patch: Partial<FurnitureItem>) => void;
+}) => {
+    const { t } = useLanguage();
+    const canopy = canopyOf(item);
+    const set = (patch: Partial<CanopySpec>) => onChange({ canopy: { ...canopy, ...patch } });
+    const front = Math.round(furnitureHeight(item) - canopyFall(canopy, item.depth, furnitureHeight(item)));
+    return (
+        <>
+            <Segmented
+                label={t.canopy.roof}
+                options={CANOPY_ROOFS.map((value) => ({ value, label: t.canopy.roofs[value] }))}
+                value={canopy.roof}
+                onChange={(roof) => set({ roof })}
+            />
+            <div>
+                <CmField
+                    id="canopy-slope"
+                    label={t.canopy.slope}
+                    value={canopy.slope}
+                    min={0}
+                    max={MAX_CANOPY_SLOPE}
+                    suffix="°"
+                    onCommit={(slope) => set({ slope })}
+                />
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                    {t.canopy.frontHeight.replace('{cm}', String(front))}
+                </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+                <HeightField
+                    id="canopy-posts"
+                    label={t.canopy.posts}
+                    value={canopy.posts}
+                    fallback={canopyPosts({ ...canopy, posts: undefined }, item.width)}
+                    min={MIN_CANOPY_POSTS}
+                    max={MAX_CANOPY_POSTS}
+                    integer
+                    resetLabel={t.canopy.automatic}
+                    onChange={(posts) => set({ posts })}
+                />
+                <HeightField
+                    id="canopy-beams"
+                    label={t.canopy.beams}
+                    value={canopy.beams}
+                    fallback={canopyBeams({ ...canopy, beams: undefined }, item.width)}
+                    min={MIN_CANOPY_BEAMS}
+                    max={MAX_CANOPY_BEAMS}
+                    integer
+                    resetLabel={t.canopy.automatic}
+                    onChange={(beams) => set({ beams })}
+                />
+            </div>
+            <label className="flex items-center justify-between rounded-xl border border-border px-3 py-2 text-sm text-foreground">
+                <span>
+                    {t.canopy.freestanding}
+                    <span className="block text-[11px] text-muted-foreground">{t.canopy.freestandingHint}</span>
+                </span>
+                <Switch checked={canopy.freestanding} onCheckedChange={(freestanding) => set({ freestanding })} />
+            </label>
+            <CanopyMaterialPicker
+                label={t.canopy.frame}
+                value={canopy.frame}
+                // Paint from the fill tool goes over the material: choosing a material takes it off.
+                onChange={(frame) => onChange({ canopy: { ...canopy, frame }, color: undefined })}
+            />
+            {canopy.roof !== 'glass' && (
+                <CanopyMaterialPicker
+                    label={t.canopy.roofing}
+                    value={canopy.roofing}
+                    onChange={(roofing) => set({ roofing })}
+                />
+            )}
+        </>
+    );
+};
+
 export const FurnitureInspector = ({
     item,
     onChange,
@@ -792,6 +938,7 @@ export const FurnitureInspector = ({
     onClose: () => void;
 }) => {
     const { t } = useLanguage();
+    const canopy = isCanopy(item);
     return (
         <Panel title={furnitureName(t, item.type)} onClose={onClose} onDelete={onDelete}>
             <div className="grid grid-cols-2 gap-2">
@@ -809,7 +956,10 @@ export const FurnitureInspector = ({
                     value={item.depth}
                     min={5}
                     max={2000}
-                    onCommit={(depth) => onChange({ depth })}
+                    onCommit={(depth) => {
+                        const { x, y } = withDepth(item, depth);
+                        onChange({ depth, x, y });
+                    }}
                 />
             </div>
             <CmField
@@ -826,19 +976,22 @@ export const FurnitureInspector = ({
                 label={t.view3d.height}
                 value={item.height}
                 fallback={furnitureHeight({ type: item.type })}
-                min={0}
+                min={canopy ? MIN_CANOPY_HEIGHT : 0}
                 resetLabel={t.view3d.usualHeight}
                 onChange={(height) => onChange({ height })}
             />
-            <HeightField
-                id="furniture-elevation"
-                label={t.view3d.elevation}
-                value={item.elevation}
-                fallback={furnitureSpan({ type: item.type, height: item.height }).bottom}
-                min={0}
-                resetLabel={t.view3d.usualElevation}
-                onChange={(elevation) => onChange({ elevation })}
-            />
+            {canopy && <CanopyFields item={item} onChange={onChange} />}
+            {!canopy && (
+                <HeightField
+                    id="furniture-elevation"
+                    label={t.view3d.elevation}
+                    value={item.elevation}
+                    fallback={furnitureSpan({ type: item.type, height: item.height }).bottom}
+                    min={0}
+                    resetLabel={t.view3d.usualElevation}
+                    onChange={(elevation) => onChange({ elevation })}
+                />
+            )}
             <ActionButton
                 icon={RotateClockwiseIcon}
                 label={t.editor.rotate}
@@ -856,7 +1009,7 @@ export const FurnitureInspector = ({
                     />
                 </label>
             )}
-            <FurnitureColorPicker value={item.color} onChange={(color) => onChange({ color })} />
+            {!canopy && <FurnitureColorPicker value={item.color} onChange={(color) => onChange({ color })} />}
             <ActionButton icon={Copy01Icon} label={t.furniture.duplicate} onClick={onDuplicate} />
             <SpecFields item={item} onChange={(spec) => onChange({ spec })} />
             <ActionButton

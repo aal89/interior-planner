@@ -34,7 +34,8 @@ import {
     wallPieces,
     wallPolygons,
 } from '../floor-plan';
-import { type CatalogItem, catalogItem, hangsOnWall, SHAPE_HEIGHT } from '../furniture';
+import { CANOPY_MATERIAL_LOOK, type CanopyMaterial, canopyParts } from '../canopy';
+import { type CatalogItem, canopyOf, catalogItem, hangsOnWall, SHAPE_HEIGHT } from '../furniture';
 import {
     type ModelPart,
     PART_MATERIAL_COLORS,
@@ -723,6 +724,32 @@ const curtainSheet = (width: number, drop: number, material: THREE.Material) => 
     return mesh;
 };
 
+/**
+ * A canopy's parts, in its frame (x across, y up, z to the front). Each is a box whose top and bottom
+ * may slope from back to front, so the roof is as steep as it is drawn.
+ */
+const buildCanopy = (item: FurnitureItem, height: number, mats: Materials, group: THREE.Group) => {
+    const spec = canopyOf(item);
+    const look = (m: CanopyMaterial, paint?: string) => {
+        const { color, roughness, metalness } = CANOPY_MATERIAL_LOOK[m];
+        return mats.standard(paint ?? color, { roughness, metalness });
+    };
+    const frame = look(spec.frame, item.color);
+    const roofing = spec.roof === 'glass' ? mats.fixed('glass') : look(spec.roofing);
+    for (const p of canopyParts(spec, item.width, item.depth, height)) {
+        const geometry = new THREE.BoxGeometry(p.x1 - p.x0, 1, p.y1 - p.y0);
+        const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < position.count; i++) {
+            const end = position.getZ(i) < 0 ? 0 : 1;
+            const y = position.getY(i) > 0 ? p.top[end] : p.bottom[end];
+            position.setXYZ(i, (p.x0 + p.x1) / 2 + position.getX(i), y, (p.y0 + p.y1) / 2 + position.getZ(i));
+        }
+        geometry.computeVertexNormals();
+        const material = p.kind === 'roof' ? roofing : frame;
+        addMesh(group, geometry, material, !material.transparent);
+    }
+};
+
 /** Stands `object` (built along its own x from 0) at `origin`, running in plan direction `u`. */
 const placeAlong = (group: THREE.Group, object: THREE.Object3D, origin: Point, u: Point) => {
     object.position.x += origin.x;
@@ -1010,7 +1037,8 @@ const buildFurniture = (
                 : null;
             built.set(key, detailed);
         }
-        if (detailed) {
+        if (entry.shape === 'canopy') buildCanopy(item, height, mats, partsGroup);
+        else if (detailed) {
             const paint = detailedMaterial(item, entry, mats);
             for (const template of detailed) {
                 const m = new THREE.Mesh(template.geometry, paint(template.userData.kitMaterial as KitMaterial));

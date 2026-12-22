@@ -3,6 +3,8 @@
 // World units are centimetres. +x is right, +y is down (screen orientation), so the plan can be
 // drawn in SVG without flipping.
 
+import { type CanopySpec, parseCanopy } from './canopy';
+
 export type Point = { x: number; y: number };
 
 export type Wall = {
@@ -178,6 +180,8 @@ export type FurnitureItem = {
      * or for a painting where its lower edge hangs. Undefined: on the floor, a painting at eye level.
      */
     elevation?: number;
+    /** A canopy's roof, slope, posts, beams and materials (see canopy.ts); missing: as its type comes. */
+    canopy?: CanopySpec;
 };
 
 /** Product details of a piece of furniture. Every field is optional; empty ones are left out. */
@@ -1373,10 +1377,12 @@ export const parsePlan = (raw: string | null): FloorPlan => {
             )
             .map((f) => {
                 // Drop a colour that is not a plain hex colour, and a built-in mark that is not `true`.
-                const { color, builtIn, spec, height, elevation, ...rest } = f;
+                const { color, builtIn, spec, height, elevation, canopy, ...rest } = f;
                 const item: FurnitureItem = builtIn === true ? { ...rest, builtIn } : rest;
                 if (isHeight(height)) item.height = height;
                 if (isHeight(elevation)) item.elevation = elevation;
+                const parsedCanopy = parseCanopy(canopy);
+                if (parsedCanopy) item.canopy = parsedCanopy;
                 // Keep only the known spec fields that hold text.
                 if (isObject(spec)) {
                     const kept: FurnitureSpec = {};

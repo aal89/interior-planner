@@ -30,6 +30,7 @@ import {
     type RoomName,
     type Opening,
     offsetEndpoints,
+    onFurniture,
     openingOverlaps,
     type PlanHeights,
     type Point,
@@ -52,13 +53,30 @@ import {
     withoutOrphans,
 } from '../../../shared/floor-plan';
 import {
+    CANOPY_MATERIALS,
+    CANOPY_ROOFS,
+    canopyClearance,
+    MAX_CANOPY_BEAMS,
+    MAX_CANOPY_POSTS,
+    MAX_CANOPY_SLOPE,
+    MIN_CANOPY_BEAMS,
+    MIN_CANOPY_HEIGHT,
+    MIN_CANOPY_POSTS,
+} from '../../../shared/canopy';
+import {
     CATALOG,
     canBeBuiltIn,
+    canopyOf,
+    canopyPostItems,
     catalogItem,
+    furnitureHeight,
     furnitureSpan,
+    HEAD_HEIGHT,
     hangsOnWall,
+    isCanopy,
     isKnownType,
     placeFurniture,
+    withDepth,
 } from '../../../shared/furniture';
 import { FURNITURE_NAMES } from '../../../shared/furniture-names';
 import { allRooms, clearOfWalls, FLUSH, roomAt, roomsAlong } from '../../../shared/rooms';
@@ -118,6 +136,41 @@ const spec = z
         notes: z.string().max(500).optional(),
     })
     .describe("What it actually is, for the client's item list and callouts");
+
+const canopyFields = {
+    width: size.min(50).max(2000).optional().describe('Along the wall or the front, cm'),
+    depth: size.min(50).max(2000).optional().describe('From its back to its front, cm'),
+    height: z
+        .number()
+        .min(MIN_CANOPY_HEIGHT)
+        .max(MAX_WALL_HEIGHT)
+        .optional()
+        .describe('Top of the roof at its back, the high side, cm'),
+    slope: z
+        .number()
+        .min(0)
+        .max(MAX_CANOPY_SLOPE)
+        .optional()
+        .describe('Degrees the roof falls towards its front; 0 is flat'),
+    roof: z.enum(CANOPY_ROOFS).optional().describe('glass, solid (closed) or slats (open laths)'),
+    posts: z
+        .number()
+        .int()
+        .min(MIN_CANOPY_POSTS)
+        .max(MAX_CANOPY_POSTS)
+        .optional()
+        .describe('Posts in a row; default as many as its width needs'),
+    beams: z
+        .number()
+        .int()
+        .min(MIN_CANOPY_BEAMS)
+        .max(MAX_CANOPY_BEAMS)
+        .optional()
+        .describe('Beams under the roof, from back to front; default as many as its width needs'),
+    freestanding: z.boolean().optional().describe('Posts at the back too; false: its back rests on a wall'),
+    frame_material: z.enum(CANOPY_MATERIALS).optional().describe('Of the posts and beams'),
+    roof_material: z.enum(CANOPY_MATERIALS).optional().describe('Of a solid or slatted roof'),
+};
 
 export const operationSchema = z.discriminatedUnion('op', [
     z
@@ -280,6 +333,45 @@ export const operationSchema = z.discriminatedUnion('op', [
         })
         .describe(
             'Places a piece of furniture. Items that stand against walls (sofas, beds, cabinets) placed by x and y with their back within about 25 cm of a wall move flush against it, like in the editor. With facing or angle given they keep that and only go against the wall behind them; without, they turn to face the room from the nearest wall. snap: false places it exactly.',
+        ),
+    z
+        .object({
+            op: z.literal('add_canopy'),
+            kind: z
+                .enum(['veranda', 'canopy', 'pergola'])
+                .optional()
+                .describe(
+                    'What to start from: veranda (glass, sloped, against a wall), canopy (solid, freestanding) or pergola (flat slats, freestanding). Default: veranda with against_wall, else canopy',
+                ),
+            against_wall: z
+                .object({
+                    wall_id: z.string(),
+                    along: cm
+                        .optional()
+                        .describe("Distance from the wall's first end to the canopy's centre; default the middle"),
+                    side: side.optional().describe('Default: the outside'),
+                })
+                .optional()
+                .describe('Put its high side (its back) flush against this wall'),
+            x: cm.optional().describe('Centre, unless against_wall is given'),
+            y: cm.optional(),
+            facing: z.enum(COMPASS).optional().describe('Which way its front, the low side, faces; default south'),
+            angle: cm.optional().describe('Exact turn in degrees instead of facing, as for furniture'),
+            ...canopyFields,
+        })
+        .describe(
+            'A canopy, veranda or pergola as one element: posts, beams and a sloped roof, all worked out from its size. Do not build one from separate beams and panels. It is only what is built: for a floor and a name under it, close the area off with open edges (add_room with open_sides).',
+        ),
+    z
+        .object({
+            op: z.literal('update_canopy'),
+            canopy_id: z.string(),
+            ...canopyFields,
+            posts: canopyFields.posts.nullable().describe('null: as many as its width needs'),
+            beams: canopyFields.beams.nullable().describe('null: as many as its width needs'),
+        })
+        .describe(
+            'Changes a canopy; what you leave out stays, and every part adjusts to a new size. A canopy against a wall stays against it when its depth changes. Move or turn it with update_furniture.',
         ),
     z
         .object({
@@ -525,15 +617,31 @@ const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
     const hangs = hangsOnWall(entry.shape);
     if (!entry.flat) {
         // Only things that also meet in height: a vase on a sideboard or a painting above it is fine.
-        const span = furnitureSpan(item);
-        const meet = (o: FurnitureItem) => {
+        const meet = (o: FurnitureItem, p: FurnitureItem) => {
+            const span = furnitureSpan(p);
             const s = furnitureSpan(o);
             return Math.min(s.top, span.top) - Math.max(s.bottom, span.bottom) > 1;
         };
+        // Things stand under a canopy: only its posts are in the way.
+        const solid = (f: FurnitureItem) => (isCanopy(f) ? canopyPostItems(f) : [f]);
         const hit = plan.furniture.filter(
-            (o) => o.id !== item.id && !catalogItem(o.type).flat && meet(o) && overlaps(o, item),
+            (o) =>
+                o.id !== item.id &&
+                !catalogItem(o.type).flat &&
+                solid(o).some((p) => solid(item).some((q) => meet(p, q) && overlaps(p, q))),
         );
-        if (hit.length > 0) warnings.push(`${where(item)} overlaps ${hit.map(where).join(', ')}`);
+        if (hit.length > 0)
+            warnings.push(
+                `${isCanopy(item) ? 'A post of ' : ''}${where(item)} overlaps ${hit.map((o) => (isCanopy(o) ? `a post of ${where(o)}` : where(o))).join(', ')}`,
+            );
+    }
+    if (isCanopy(item)) {
+        const { front } = canopyClearance(canopyOf(item), item.width, item.depth, furnitureHeight(item));
+        if (front < HEAD_HEIGHT)
+            warnings.push(
+                `${where(item)} leaves only ${round(front)} cm under the beam along its front: make it higher, or its slope or depth less`,
+            );
+        return warnings;
     }
     if (plan.walls.length > 0) {
         const centre = { x: item.x, y: item.y };
@@ -544,8 +652,11 @@ const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
         const region = indoors === 'open' ? roomAt(walls, clearOfWalls(centre, walls), false) : indoors;
         if (region === null && indoors === 'open') warnings.push(`${item.id} has its centre on an open edge`);
         else if (region === null) warnings.push(`${item.id} has its centre inside a wall`);
-        else if (region === 'open') warnings.push(`${item.id} is not inside a closed room`);
-        else if (!entry.flat) {
+        else if (region === 'open') {
+            // Out under a canopy is as good a place as a room.
+            const covered = plan.furniture.some((f) => isCanopy(f) && onFurniture(centre, f, 0));
+            if (!covered) warnings.push(`${item.id} is not inside a closed room`);
+        } else if (!entry.flat) {
             // Corners pulled in a little from each side, so standing flush against a wall or along an
             // open edge is not counted, however thin the item. A painting hangs with its back on the
             // wall: only its front counts, and it should be against one.
@@ -605,6 +716,44 @@ export const applyOperations = (start: FloorPlan, operations: Operation[]): Edit
         return item ? placementWarnings(plan, item) : [];
     });
     return { plan, results, warnings: [...new Set(warnings)] };
+};
+
+type CanopyChanges = {
+    [K in keyof typeof canopyFields]?: z.infer<(typeof canopyFields)[K]> | null;
+};
+
+/** A canopy with the choices given in an operation; null takes a number of posts or beams back to automatic. */
+const withCanopy = (item: FurnitureItem, op: CanopyChanges): FurnitureItem => {
+    const canopy = { ...canopyOf(item) };
+    if (op.roof) canopy.roof = op.roof;
+    if (typeof op.slope === 'number') canopy.slope = op.slope;
+    if (typeof op.freestanding === 'boolean') canopy.freestanding = op.freestanding;
+    if (op.frame_material) canopy.frame = op.frame_material;
+    if (op.roof_material) canopy.roofing = op.roof_material;
+    for (const key of ['posts', 'beams'] as const) {
+        const value = op[key];
+        if (value === null) delete canopy[key];
+        else if (value !== undefined) canopy[key] = value;
+    }
+    const next: FurnitureItem = { ...item, canopy };
+    if (op.width) next.width = op.width;
+    if (op.depth) next.depth = op.depth;
+    if (op.height) next.height = op.height;
+    // Paint goes over the material: a new one shows.
+    if (op.frame_material) delete next.color;
+    return next;
+};
+
+/** What came of a canopy, to place things under it: where it stands, its posts, and the room under its beams. */
+const canopyResult = (item: FurnitureItem) => {
+    const { front, back } = canopyClearance(canopyOf(item), item.width, item.depth, furnitureHeight(item));
+    return {
+        x: item.x,
+        y: item.y,
+        facing: facingOf(item.angle),
+        clear_height: { front: round(front), back: round(back) },
+        posts_at: canopyPostItems(item).map(roundPoint),
+    };
 };
 
 /** One operation's outcome; `furniture` names a piece it placed or changed, to check at the end. */
@@ -815,6 +964,51 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 furniture: item.id,
             };
         }
+        case 'add_canopy': {
+            const type = op.kind ?? (op.against_wall ? 'veranda' : 'canopy');
+            const entry = catalogItem(type);
+            const depth = op.depth ?? entry.depth;
+            const width = op.width ?? entry.width;
+            let spot: Pick<FurnitureItem, 'x' | 'y' | 'angle'>;
+            if (op.against_wall) {
+                if (op.x !== undefined || op.y !== undefined || op.facing || op.angle !== undefined)
+                    throw new EditError('give against_wall, or x and y with a facing or angle, not both');
+                const wall = builtWallById(plan, op.against_wall.wall_id);
+                const { len, d, half } = wallFrame(wall);
+                const out = sideNormal(
+                    wall,
+                    op.against_wall.side ?? (roomSide(plan, wall) === 'left' ? 'right' : 'left'),
+                );
+                const centre = add(
+                    add(wall.a, scale(d, op.against_wall.along ?? len / 2)),
+                    scale(out, half + depth / 2),
+                );
+                spot = { ...roundPoint(centre), angle: angleFacing(out) };
+            } else {
+                if (op.x === undefined || op.y === undefined) throw new EditError('give x and y, or against_wall');
+                spot = { x: op.x, y: op.y, angle: angleFrom(op) ?? 0 };
+            }
+            const freestanding = op.freestanding ?? !op.against_wall;
+            const base: FurnitureItem = { id: newId(), type, ...spot, width, depth };
+            const item = withCanopy(base, { ...op, freestanding });
+            return {
+                plan: { ...plan, furniture: [...plan.furniture, item] },
+                result: { canopy: item.id, ...canopyResult(item) },
+                furniture: item.id,
+            };
+        }
+        case 'update_canopy': {
+            const found = furnitureById(plan, op.canopy_id);
+            if (!isCanopy(found)) throw new EditError(`${where(found)} is not a canopy: use update_furniture.`);
+            const changed = withCanopy(found, op);
+            const deeper = withDepth({ ...changed, depth: found.depth }, changed.depth);
+            const next = { ...deeper, ...roundPoint(deeper) };
+            return {
+                plan: { ...plan, furniture: plan.furniture.map((f) => (f.id === next.id ? next : f)) },
+                result: { canopy: next.id, ...canopyResult(next) },
+                furniture: next.id,
+            };
+        }
         case 'update_furniture': {
             const found = plan.furniture.find((f) => f.id === op.furniture_id);
             if (!found) throw new EditError(`There is no furniture ${op.furniture_id}.`);
@@ -827,6 +1021,7 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 // too: what was set for the old piece rarely suits the new one.
                 next.width = catalogItem(op.type).width;
                 next.depth = catalogItem(op.type).depth;
+                delete next.canopy;
                 if (next.color && op.color === undefined) {
                     dropped.push(`its colour ${next.color}`);
                     delete next.color;

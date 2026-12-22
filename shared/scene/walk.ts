@@ -14,7 +14,7 @@ import {
     wallPieces,
     wallPolygons,
 } from '../floor-plan';
-import { type CatalogItem, catalogItem, hangsOnWall } from '../furniture';
+import { type CatalogItem, canopyPostItems, catalogItem, hangsOnWall } from '../furniture';
 import { allRooms, type RoomInfo } from '../rooms';
 
 /**
@@ -72,7 +72,9 @@ export const walkColliders = (plan: FloorPlan, entryOf: (type: string) => Catalo
     for (const item of plan.furniture) {
         const entry = entryOf(item.type);
         if (entry.flat || hangsOnWall(entry.shape)) continue;
-        if (item.width > 0 && item.depth > 0) out.push(collider(itemCorners(item)));
+        // Under a canopy only its posts are in the way.
+        if (entry.shape === 'canopy') out.push(...canopyPostItems(item).map((post) => collider(itemCorners(post))));
+        else if (item.width > 0 && item.depth > 0) out.push(collider(itemCorners(item)));
     }
     for (const stair of plan.stairs) for (const step of stairSteps(stair)) out.push(collider(step));
     return out;

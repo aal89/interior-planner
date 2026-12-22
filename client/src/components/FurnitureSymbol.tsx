@@ -1,5 +1,6 @@
 import { useId } from 'react';
 
+import { type CanopySpec, canopyParts, DEFAULT_CANOPY } from '@shared/canopy';
 import { canBeBuiltIn, type CatalogItem, type FurnitureShape } from '@shared/furniture';
 import { SWATCH_TILE_CM } from '@shared/materials';
 import { isSeamlessSwatch } from '@shared/materials';
@@ -24,9 +25,22 @@ type Props = {
     width: number;
     depth: number;
     builtIn?: boolean;
+    /** What a canopy is like; its type's usual look when missing. */
+    canopy?: CanopySpec;
     /** Draw the finer things too: cushions, wood grain, a hob on the island, fringes on rugs. */
     detail?: boolean;
 };
+
+/** The posts of a canopy: solid, as they stand on the floor under it. */
+export const CanopyPosts = ({ canopy, width, depth }: { canopy: CanopySpec; width: number; depth: number }) => (
+    <>
+        {canopyParts(canopy, width, depth, 260)
+            .filter((p) => p.kind === 'post')
+            .map((p, i) => (
+                <Rect key={i} x={p.x0} y={p.y0} w={p.x1 - p.x0} h={p.y1 - p.y0} className="fill-foreground/70" />
+            ))}
+    </>
+);
 
 /** Accent fabric (cushions, throws), soft enough to sit with any paint. */
 const accent = 'fill-[#e8c8bb] dark:fill-[#7a5b52]';
@@ -369,7 +383,7 @@ const Bed = ({ w, d, detail = false }: { w: number; d: number; detail?: boolean 
     );
 };
 
-export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, detail = false }: Props) => {
+export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, canopy, detail = false }: Props) => {
     const hw = w / 2;
     const hd = d / 2;
     const m = Math.min(w, d);
@@ -747,6 +761,23 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, de
                 </>
             );
         }
+        case 'canopy': {
+            const parts = canopyParts(canopy ?? DEFAULT_CANOPY, w, d, 260);
+            return (
+                <>
+                    <Rect x={-hw} y={-hd} w={w} h={d} />
+                    {parts.map((p, i) =>
+                        p.kind === 'post' || (p.kind === 'roof' && parts.length > 60 && !detail) ? null : p.kind ===
+                          'roof' ? (
+                            <Line key={i} x1={p.x0} y1={p.y0} x2={p.x1} y2={p.y0} />
+                        ) : (
+                            <Rect key={i} x={p.x0} y={p.y0} w={p.x1 - p.x0} h={p.y1 - p.y0} className={line} />
+                        ),
+                    )}
+                    <CanopyPosts canopy={canopy ?? DEFAULT_CANOPY} width={w} depth={d} />
+                </>
+            );
+        }
         case 'lamp':
             return (
                 <>
@@ -825,6 +856,7 @@ export const FurnitureThumbnail = ({
     depth,
     swatch,
     color,
+    canopy,
     className,
 }: Props & Pick<CatalogItem, 'swatch' | 'color'> & { className?: string }) => {
     const id = patternId(`thumb${useId()}`);
@@ -846,7 +878,7 @@ export const FurnitureThumbnail = ({
                 strokeWidth={1}
                 style={furnitureFill(undefined, { swatch, color }, id, (c) => c)}
             >
-                <FurnitureSymbol shape={shape} width={width} depth={depth} detail />
+                <FurnitureSymbol shape={shape} width={width} depth={depth} canopy={canopy} detail />
             </g>
         </svg>
     );

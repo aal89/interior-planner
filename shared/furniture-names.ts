@@ -62,6 +62,9 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         portraitPainting: 'Portrait painting',
         largeArtwork: 'Large canvas',
         artPrint: 'Framed print',
+        veranda: 'Veranda',
+        canopy: 'Canopy',
+        pergola: 'Pergola',
     },
     nl: {
         sofa2: 'Bank, 2-zits',
@@ -121,5 +124,8 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         portraitPainting: 'Staand schilderij',
         largeArtwork: 'Groot doek',
         artPrint: 'Ingelijste print',
+        veranda: 'Veranda',
+        canopy: 'Overkapping',
+        pergola: 'Pergola',
     },
 };

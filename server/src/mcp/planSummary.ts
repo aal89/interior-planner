@@ -1,5 +1,6 @@
 import {
     type FloorPlan,
+    type FurnitureItem,
     innerLength,
     openingHeights,
     planBounds,
@@ -9,7 +10,15 @@ import {
     wallLength,
     wallMeasurements,
 } from '../../../shared/floor-plan';
-import { catalogItem, furnitureHeight, furnitureSpan } from '../../../shared/furniture';
+import { canopyBeams, canopyClearance, canopyPosts } from '../../../shared/canopy';
+import {
+    canopyOf,
+    canopyPostItems,
+    catalogItem,
+    furnitureHeight,
+    furnitureSpan,
+    isCanopy,
+} from '../../../shared/furniture';
 import { allRooms, isOutdoors, roomsAlong } from '../../../shared/rooms';
 import { compassOf, facingOf, furnitureLabel, sideNormal } from './planEdits';
 
@@ -20,6 +29,23 @@ const r = (v: number) => Math.round(v * 10) / 10;
 const rp = (p: Point) => ({ x: r(p.x), y: r(p.y) });
 
 export { furnitureLabel };
+
+/** A canopy in the terms of add_canopy and update_canopy, with what stands under it. */
+const describeCanopy = (f: FurnitureItem) => {
+    const canopy = canopyOf(f);
+    const { front, back } = canopyClearance(canopy, f.width, f.depth, furnitureHeight(f));
+    return {
+        roof: canopy.roof,
+        slope: canopy.slope,
+        posts: canopyPosts(canopy, f.width),
+        beams: canopyBeams(canopy, f.width),
+        freestanding: canopy.freestanding,
+        frame_material: canopy.frame,
+        ...(canopy.roof === 'glass' ? {} : { roof_material: canopy.roofing }),
+        clear_height: { front: r(front), back: r(back) },
+        posts_at: canopyPostItems(f).map(rp),
+    };
+};
 
 export const describePlan = (plan: FloorPlan) => {
     const rooms = allRooms(plan.walls);
@@ -135,6 +161,7 @@ export const describePlan = (plan: FloorPlan) => {
                 ...(entry.flat ? { lies_flat: true } : {}),
                 ...(f.color ? { color: f.color } : {}),
                 ...(f.builtIn ? { built_in: true } : {}),
+                ...(isCanopy(f) ? { canopy: describeCanopy(f) } : {}),
                 ...(f.spec ? { spec: f.spec } : {}),
             };
         }),

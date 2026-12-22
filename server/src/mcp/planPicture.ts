@@ -4,7 +4,9 @@ import {
     add,
     builtWalls,
     type FloorPlan,
+    type FurnitureItem,
     furnitureCorners,
+    furnitureFrame,
     type NoteColor,
     notePoints,
     openingCorners,
@@ -25,7 +27,17 @@ import {
     type SketchStyle,
     type SunStyle,
 } from '../../../shared/drawing-styles';
-import { catalogItem, furnitureOutline, furnitureSpan, hangsOnWall, isOverhead } from '../../../shared/furniture';
+import { CANOPY_MATERIAL_LOOK, type CanopyPart, canopyClearance, canopyParts } from '../../../shared/canopy';
+import {
+    canopyOf,
+    catalogItem,
+    furnitureHeight,
+    furnitureOutline,
+    furnitureSpan,
+    hangsOnWall,
+    isCanopy,
+    isOverhead,
+} from '../../../shared/furniture';
 import { type Arc, coveringSymbol, doorSymbol } from '../../../shared/openings';
 import { allRooms } from '../../../shared/rooms';
 import { sunlight } from '../../../shared/sunlight';
@@ -40,6 +52,13 @@ import { furnitureLabel } from './planSummary';
 // colour with its front edge drawn thick, numbered. A legend says what each number is. North is up,
 // with a 1 m grid. Wall finishes are a band of their colour along the wall. Notes are their leader line with a label where the text sits. Drawn in plain code,
 // like the model previews.
+
+/** A part of a canopy as an item of its own, to draw it where it is on the plan. */
+const partItem = (f: FurnitureItem, p: CanopyPart): FurnitureItem => {
+    const frame = furnitureFrame(f);
+    const centre = add(f, add(scale(frame.d, (p.x0 + p.x1) / 2), scale(frame.f, (p.y0 + p.y1) / 2)));
+    return { ...f, ...centre, width: p.x1 - p.x0, depth: p.y1 - p.y0 };
+};
 
 /** The longest side of the picture, in px, and the margin around the plan. */
 const MAX_SIDE = 1400;
@@ -438,17 +457,31 @@ export const planPicture = (
     const lines = sketch && overhead === 'outline' ? new Mask(width, height) : null;
     for (const { f, n, entry } of above) {
         const key = String(n);
-        const at = `overhead, from ${Math.round(furnitureSpan(f).bottom)} cm up`;
+        // A canopy's posts stand on the floor: they show however its roof does.
+        const canopy = isCanopy(f)
+            ? canopyParts(canopyOf(f), f.width, f.depth, furnitureHeight(f)).map((p) => ({
+                  kind: p.kind,
+                  item: partItem(f, p),
+              }))
+            : [];
+        const colour = rgb(
+            f.color ?? (isCanopy(f) ? CANOPY_MATERIAL_LOOK[canopyOf(f).frame].color : (entry.color ?? '#d8d2c8')),
+        );
+        for (const p of canopy) if (p.kind === 'post') raster.fill(furnitureCorners(p.item).map(px), OUTLINE);
+        const under = canopy.length > 0 ? canopyClearance(canopyOf(f), f.width, f.depth, furnitureHeight(f)).front : 0;
+        const at = `overhead, from ${Math.round(canopy.length > 0 ? under : furnitureSpan(f).bottom)} cm up`;
         legend[key] = {
             id: f.id,
             what: `${furnitureLabel(f.type)} (${at}${overhead === 'hidden' ? ', not drawn' : ''})`,
         };
         if (overhead === 'hidden') continue;
         const outline = furnitureOutline(f).map(px);
-        const colour = rgb(f.color ?? entry.color ?? '#d8d2c8');
         if (overhead === 'translucent') {
             raster.fill(outline, colour, OVERHEAD_OPACITY);
             raster.outline(outline, darken(colour, 0.5));
+            for (const p of canopy)
+                if (p.kind === 'rafter' || p.kind === 'purlin')
+                    raster.fill(furnitureCorners(p.item).map(px), colour, OVERHEAD_OPACITY);
         } else {
             for (const [a, b] of dashes(outline, 11, 7)) {
                 if (lines && sketch) lines.stroke(a, b, Math.max(1, sketch.thickness));

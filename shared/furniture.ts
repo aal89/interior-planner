@@ -1,5 +1,6 @@
 // Furniture catalogue and placement rules. Pure: no React, no DOM.
 
+import { type CanopySpec, canopyParts, DEFAULT_CANOPY } from './canopy';
 import { type FurnitureModel, paintingBottom } from './furniture-models';
 
 import {
@@ -27,6 +28,7 @@ export const FURNITURE_CATEGORIES = [
     'office',
     'rugs',
     'decor',
+    'outdoor',
 ] as const;
 export type FurnitureCategory = (typeof FURNITURE_CATEGORIES)[number];
 
@@ -68,7 +70,8 @@ export type FurnitureShape =
     | 'piano'
     | 'basket'
     | 'roomDivider'
-    | 'painting';
+    | 'painting'
+    | 'canopy';
 
 export type CatalogItem = {
     type: string;
@@ -95,6 +98,8 @@ export type CatalogItem = {
     model?: FurnitureModel;
     /** URL of a high-quality model (GLB) an admin made; drawn in 3D in place of `model`, fitted to the item. */
     hqModel?: string;
+    /** Canopies: the roof, slope, frame and materials it comes with. */
+    canopy?: CanopySpec;
 };
 
 const item = (
@@ -146,10 +151,11 @@ export const SHAPE_DESCRIPTIONS: Record<FurnitureShape, string> = {
     basket: 'a round woven or fabric basket: storage, laundry or a plant basket',
     roomDivider: 'a freestanding room divider or screen: an upright panel of slats on two feet',
     painting: "a framed painting, print or artwork hung on a wall (its height is the artwork's own height)",
+    canopy: 'a canopy, veranda or pergola: a roof on posts',
 };
 
 /** Every shape, in the order SHAPE_DESCRIPTIONS lists them. */
-export const FURNITURE_SHAPES = Object.keys(SHAPE_DESCRIPTIONS) as FurnitureShape[];
+export const FURNITURE_SHAPES = (Object.keys(SHAPE_DESCRIPTIONS) as FurnitureShape[]).filter((s) => s !== 'canopy');
 
 /** Rough height of each shape in cm: how long a shadow it throws in the sun. Rugs throw none. */
 export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
@@ -190,6 +196,7 @@ export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
     basket: 45,
     roomDivider: 180,
     painting: 60,
+    canopy: 260,
 };
 
 /**
@@ -223,7 +230,39 @@ export const HEAD_HEIGHT = 200;
 
 /** Whether a placed item hangs above head height, like a canopy's roof: see OVERHEAD_MODES. */
 export const isOverhead = (item: Pick<FurnitureItem, 'type' | 'height' | 'elevation'>) =>
-    furnitureSpan(item).bottom >= HEAD_HEIGHT;
+    isCanopy(item) || furnitureSpan(item).bottom >= HEAD_HEIGHT;
+
+/** Canopies, verandas and pergolas: a roof overhead on posts, built from parts (see canopy.ts). */
+export const isCanopy = (item: Pick<FurnitureItem, 'type'>) => catalogItem(item.type).shape === 'canopy';
+
+/** What a placed canopy is like: its own choices, else those its type comes with. */
+export const canopyOf = (item: Pick<FurnitureItem, 'type' | 'canopy'>): CanopySpec =>
+    item.canopy ?? catalogItem(item.type).canopy ?? DEFAULT_CANOPY;
+
+/** An item made this deep. A canopy against a wall keeps its back where it is; the rest grows around its middle. */
+export const withDepth = (item: FurnitureItem, depth: number): FurnitureItem => {
+    if (!isCanopy(item) || canopyOf(item).freestanding) return { ...item, depth };
+    const { f } = furnitureFrame(item);
+    return { ...item, ...add(item, scale(f, (depth - item.depth) / 2)), depth };
+};
+
+/** The posts of a canopy as things standing on the floor, for what cannot stand or swing there. */
+export const canopyPostItems = (item: FurnitureItem): FurnitureItem[] => {
+    const { d, f } = furnitureFrame(item);
+    return canopyParts(canopyOf(item), item.width, item.depth, furnitureHeight(item)).flatMap((p) =>
+        p.kind === 'post'
+            ? [
+                  {
+                      ...item,
+                      ...add(item, add(scale(d, (p.x0 + p.x1) / 2), scale(f, (p.y0 + p.y1) / 2))),
+                      width: p.x1 - p.x0,
+                      depth: p.y1 - p.y0,
+                      height: p.top[0],
+                  },
+              ]
+            : [],
+    );
+};
 
 /** Shapes that are round (or oval) seen from above. */
 const ROUND_SHAPES: FurnitureShape[] = ['roundTable', 'ovalTable', 'roundRug', 'stool', 'plant', 'lamp', 'basket'];
@@ -308,6 +347,17 @@ export const CATALOG: CatalogItem[] = [
     { ...item('portraitPainting', 'decor', 'painting', 50, 4, true), height: 70 },
     { ...item('largeArtwork', 'decor', 'painting', 160, 5, true), height: 100 },
     { ...item('artPrint', 'decor', 'painting', 40, 3, true), height: 50 },
+
+    { ...item('veranda', 'outdoor', 'canopy', 500, 300, true), canopy: DEFAULT_CANOPY },
+    {
+        ...item('canopy', 'outdoor', 'canopy', 400, 300),
+        canopy: { roof: 'solid', slope: 3, freestanding: true, frame: 'douglas', roofing: 'bitumen' },
+    },
+    {
+        ...item('pergola', 'outdoor', 'canopy', 400, 300),
+        height: 240,
+        canopy: { roof: 'slats', slope: 0, freestanding: true, frame: 'oak', roofing: 'oak' },
+    },
 ];
 
 const BY_TYPE = new Map(CATALOG.map((c) => [c.type, c]));
@@ -363,7 +413,8 @@ export const placeFurniture = (
     // The nearest face in front of the cursor whose wall the item's back would reach.
     let best: { run: FaceRun; foot: Point; ahead: number } | null = null;
     for (const run of runs) {
-        if (run.exterior || run.cavity) continue;
+        // Furniture stands inside, a veranda outside.
+        if (run.exterior !== isCanopy(item) || run.cavity) continue;
         if (keepAngle && turnBetween(item.angle, angleFacing(run.outward)) > 1) continue;
         const { point: foot, t } = projectOnSegment(centre, run.a, run.b);
         if (t <= 0 || t >= 1) continue;

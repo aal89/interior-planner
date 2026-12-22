@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 import type { Paint } from '@/components/FillPalette';
 import { FloorPatternDef, floorFill } from '@/components/FloorPattern';
-import { FurnitureSymbol, furnitureFill, MaterialPattern, patternId } from '@/components/FurnitureSymbol';
+import { CanopyPosts, FurnitureSymbol, furnitureFill, MaterialPattern, patternId } from '@/components/FurnitureSymbol';
 import { PencilFilters, SKETCH_COLOR_CLASS, secondPassOf } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
@@ -77,7 +77,7 @@ import {
 } from '@shared/floor-plan';
 import { type OverheadMode, OVERHEAD_OPACITY } from '@shared/drawing-styles';
 import { shade } from '@shared/floor-patterns';
-import { catalogItem, furnitureOutline, isOverhead, placeFurniture } from '@shared/furniture';
+import { canopyOf, catalogItem, furnitureOutline, isCanopy, isOverhead, placeFurniture } from '@shared/furniture';
 import { type Region, roomAt } from '@shared/rooms';
 import { coveringSymbol, doorSymbol } from '@shared/openings';
 import { sunlight } from '@shared/sunlight';
@@ -1555,6 +1555,7 @@ export const FloorPlanCanvas = ({
                 width={item.width}
                 depth={item.depth}
                 builtIn={item.builtIn}
+                canopy={item.canopy ?? entry.canopy}
                 detail={detail}
             />
         );
@@ -1579,6 +1580,22 @@ export const FloorPlanCanvas = ({
                 <g transform={transform} strokeWidth={state === 'selected' ? Math.max(1.75, width + 0.4) : width}>
                     {symbol}
                 </g>
+            </g>
+        );
+    };
+    /** What of a canopy stands on the floor, however its roof is shown: its posts. */
+    const renderCanopyPosts = (item: FurnitureItem) => {
+        const c = toScreen(item);
+        return (
+            <g
+                key={`${item.id}posts`}
+                transform={`translate(${c.x} ${c.y}) rotate(${item.angle + rotation * 90}) scale(${v.s})`}
+                className={cn(
+                    '[&_*]:[vector-effect:non-scaling-stroke]',
+                    sketch.enabled ? SKETCH_COLOR_CLASS[sketch.color] : 'stroke-foreground/70',
+                )}
+            >
+                <CanopyPosts canopy={canopyOf(item)} width={item.width} depth={item.depth} />
             </g>
         );
     };
@@ -2086,7 +2103,10 @@ export const FloorPlanCanvas = ({
                 </g>
 
                 {/* What hangs above head height (a canopy's roof and beams), over everything it hangs over. */}
-                <g filter={sketch.enabled ? `url(#${uid}sketch-ruler)` : undefined}>{above.map(renderOverhead)}</g>
+                <g filter={sketch.enabled ? `url(#${uid}sketch-ruler)` : undefined}>
+                    {above.filter(isCanopy).map(renderCanopyPosts)}
+                    {above.map(renderOverhead)}
+                </g>
 
                 {/* Labels */}
                 <g

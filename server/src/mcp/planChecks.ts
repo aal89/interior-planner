@@ -12,18 +12,19 @@ import {
     type Wall,
     wallFrame,
 } from '../../../shared/floor-plan';
-import { catalogItem, furnitureSpan, hangsOnWall } from '../../../shared/furniture';
+import { canopyPostItems, catalogItem, furnitureSpan, hangsOnWall, isCanopy } from '../../../shared/furniture';
 import { furnitureLabel } from './planSummary';
 
 // Things a plan drawn from above hides, worth telling the AI assistant that drew it: a window whose
 // sill is below the furniture standing in front of it (a floor-to-ceiling window behind a kitchen
 // counter), and a door that cannot swing open because furniture stands in its way.
 
-/** Furniture that stands in the room: not flat (rugs) and not hung on a wall (paintings). */
+/** Furniture that stands in the room: not flat (rugs) and not hung on a wall (paintings); of a canopy, its posts. */
 const standing = (plan: FloorPlan) =>
-    plan.furniture.filter((f) => {
+    plan.furniture.flatMap((f) => {
         const entry = catalogItem(f.type);
-        return !entry.flat && !hangsOnWall(entry.shape);
+        if (entry.flat || hangsOnWall(entry.shape)) return [];
+        return isCanopy(f) ? canopyPostItems(f) : [f];
     });
 
 /** A point `t` cm along a wall from its `a` end, `off` cm out from its centre line (+ to its left). */

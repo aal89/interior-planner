@@ -36,20 +36,23 @@ export const useFloorPlan = (source: PlanSource) => {
     useEffect(() => {
         onChange.current = source.onChange;
     });
-    const loaded = useRef(history.present);
+    // The plan the source has: the last one it gave us or we handed to it. Not just the one it loaded,
+    // or undoing back to that would look like nothing to save while the source still has the undone change.
+    const synced = useRef(history.present);
 
     const subscribe = source.subscribe;
     useEffect(() => {
         if (!subscribe) return;
         return subscribe((remote) => {
-            // Marked as loaded, so the save effect below does not send it straight back.
-            loaded.current = remote;
+            // The source already has it, so the save effect below does not send it straight back.
+            synced.current = remote;
             setHistory((h) => ({ past: [...h.past, h.present].slice(-HISTORY_LIMIT), present: remote, future: [] }));
         });
     }, [subscribe]);
 
     useEffect(() => {
-        if (history.present !== loaded.current) {
+        if (history.present !== synced.current) {
+            synced.current = history.present;
             onChange.current(history.present);
         }
     }, [history.present]);

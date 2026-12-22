@@ -88,13 +88,16 @@ const leaves = (o: Opening, w: Wall) => {
     }
 };
 
-/** Doors whose leaf would hit furniture as it opens. */
+/** Doors whose leaf would hit furniture as it opens. What hangs above the leaf (a canopy's roof) is clear of it. */
 const doorChecks = (plan: FloorPlan, items: FurnitureItem[]): string[] => {
+    const heights = planHeights(plan);
     const out: string[] = [];
     for (const o of plan.openings) {
         if (o.kind !== 'door') continue;
         const wall = plan.walls.find((w) => w.id === o.wallId);
         if (!wall) continue;
+        const { top: head } = openingHeights(o, wall, heights);
+        const inReach = items.filter((f) => furnitureSpan(f).bottom < head);
         const side = o.flip ? -1 : 1;
         const hit = new Set<FurnitureItem>();
         for (const { hT, cT, off, r } of leaves(o, wall)) {
@@ -106,7 +109,7 @@ const doorChecks = (plan: FloorPlan, items: FurnitureItem[]): string[] => {
                     const along = hT + toward * Math.sin(rad) * r * k;
                     const out = off + side * Math.cos(rad) * r * k;
                     const p = pointOn(wall, along, out);
-                    for (const f of items) if (onFurniture(p, f, -1)) hit.add(f);
+                    for (const f of inReach) if (onFurniture(p, f, -1)) hit.add(f);
                 }
             }
         }

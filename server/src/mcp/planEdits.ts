@@ -518,6 +518,30 @@ const checkType = (type: string) => {
     );
 };
 
+/** How far (cm) an item may reach into a wall or over an open edge before it is said to stick out. */
+const FLUSH = 3;
+
+/**
+ * `p` moved off the walls and open edges it lies close beside, square to them, to where the room grid
+ * (4 cm cells, open edges blocked as strips) is sure to tell which area it is in. A point inside a
+ * wall stays there, and one past an open edge moves further out, so neither ends up in the room.
+ */
+const clearOfWalls = (p: Point, walls: Wall[]): Point => {
+    let out = p;
+    for (const w of walls) {
+        const { point, t } = projectOnSegment(p, w.a, w.b);
+        if (t <= 0 || t >= 1) continue;
+        const { n, half } = wallFrame(w);
+        const off = sub(p, point);
+        const signed = off.x * n.x + off.y * n.y;
+        const away = Math.abs(signed);
+        const clear = half + FLUSH;
+        if (away < 0.01 || away >= clear || (!w.open && away < half)) continue;
+        out = add(out, scale(n, Math.sign(signed) * (clear - away)));
+    }
+    return out;
+};
+
 /** Warnings worth telling the model about a placed item: overlaps, standing outside every room. */
 const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
     const warnings: string[] = [];
@@ -538,21 +562,22 @@ const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
     if (plan.walls.length > 0) {
         const centre = { x: item.x, y: item.y };
         // Standing across an open edge between two rooms is fine; under a canopy, its open edges count.
-        const indoors = roomAt(builtWalls(plan.walls), centre, false);
-        const region = indoors === 'open' ? roomAt(plan.walls, centre, false) : indoors;
+        const built = builtWalls(plan.walls);
+        const indoors = built.length === 0 ? 'open' : roomAt(built, clearOfWalls(centre, built), false);
+        const walls = indoors === 'open' ? plan.walls : built;
+        const region = indoors === 'open' ? roomAt(walls, clearOfWalls(centre, walls), false) : indoors;
         if (region === null && indoors === 'open') warnings.push(`${item.id} has its centre on an open edge`);
         else if (region === null) warnings.push(`${item.id} has its centre inside a wall`);
         else if (region === 'open') warnings.push(`${item.id} is not inside a closed room`);
         else if (!entry.flat) {
-            // Corners pulled in a little, so standing flush against a wall is not counted. A painting
-            // hangs with its back on the wall: only its front counts, and it should be against one.
+            // Corners pulled in a little from each side, so standing flush against a wall or along an
+            // open edge is not counted, however thin the item. A painting hangs with its back on the
+            // wall: only its front counts, and it should be against one.
             const all = furnitureCorners(item);
-            const corners = (hangs ? all.slice(2) : all).map((c) => {
-                const v = sub(centre, c);
-                const len = Math.hypot(v.x, v.y) || 1;
-                return add(c, scale(v, 3 / len));
-            });
-            if (!corners.every((c) => region.contains(c)))
+            const inset = (size: number) => size - 2 * Math.min(FLUSH, size / 4);
+            const pulledIn = furnitureCorners({ ...item, width: inset(item.width), depth: inset(item.depth) });
+            const corners = hangs ? pulledIn.slice(2) : pulledIn;
+            if (!corners.every((c) => region.contains(clearOfWalls(c, walls))))
                 warnings.push(
                     indoors === 'open'
                         ? `${item.id} sticks out of its area, through a wall or over an open edge`

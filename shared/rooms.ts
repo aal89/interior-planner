@@ -269,7 +269,11 @@ const upToOpenEdges = (g: Grid, walls: Wall[], cells: number[]): number => {
 };
 
 /** Whether `p` is out of doors: not closed off by walls that are really there, whatever open edges say. */
-export const isOutdoors = (walls: Wall[], p: Point): boolean => roomAt(builtWalls(walls), p) === 'open';
+export const isOutdoors = (walls: Wall[], p: Point): boolean => {
+    const built = builtWalls(walls);
+    // Without any walls (a pergola on its own) everywhere is.
+    return built.length === 0 || roomAt(built, p) === 'open';
+};
 
 /** An enclosed area of a plan, as the MCP tools describe it. */
 export type RoomInfo = {

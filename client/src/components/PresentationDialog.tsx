@@ -19,6 +19,7 @@ import type { ShadowStyle } from '@/hooks/use-shadow-style';
 import { readLogo, type SheetSettings } from '@/hooks/use-sheet-settings';
 import type { SketchStyle } from '@/hooks/use-sketch-style';
 import type { SunStyle } from '@/hooks/use-sun-style';
+import type { OverheadMode } from '@shared/drawing-styles';
 import { type FloorPlan, PAPER_SCALES } from '@shared/floor-plan';
 import { itemList } from '@/lib/item-list';
 
@@ -77,6 +78,7 @@ export type SheetLook = {
     sun: SunStyle;
     marker: MarkerStyle;
     detail: boolean;
+    overhead: OverheadMode;
     rotation: number;
     /** The 3D page stands the house in its garden. */
     garden: boolean;
@@ -119,6 +121,7 @@ const PlanPicture = ({
         sun={look.sun}
         marker={look.marker}
         detail={look.detail}
+        overhead={look.overhead}
         paint={DEFAULT_PAINT}
         presentation={{ dimensions, scale }}
     />

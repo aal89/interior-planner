@@ -16,8 +16,16 @@ import {
     wallPieces,
     wallPolygons,
 } from '../../../shared/floor-plan';
-import type { MarkerStyle, ShadowStyle, SketchStyle, SunStyle } from '../../../shared/drawing-styles';
-import { catalogItem, hangsOnWall } from '../../../shared/furniture';
+import {
+    DEFAULT_OVERHEAD,
+    type MarkerStyle,
+    OVERHEAD_OPACITY,
+    type OverheadMode,
+    type ShadowStyle,
+    type SketchStyle,
+    type SunStyle,
+} from '../../../shared/drawing-styles';
+import { catalogItem, furnitureOutline, furnitureSpan, hangsOnWall, isOverhead } from '../../../shared/furniture';
 import { type Arc, coveringSymbol, doorSymbol } from '../../../shared/openings';
 import { allRooms } from '../../../shared/rooms';
 import { sunlight } from '../../../shared/sunlight';
@@ -117,6 +125,26 @@ const thick = (raster: Raster, a: Pt, b: Pt, color: RGB, width: number) => {
     );
 };
 
+/** A closed outline cut into dashes, `on` px long and `off` px apart, running on round its corners. */
+const dashes = (points: Pt[], on: number, off: number): [Pt, Pt][] => {
+    const out: [Pt, Pt][] = [];
+    let phase = 0;
+    points.forEach((a, i) => {
+        const b = points[(i + 1) % points.length]!;
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const at = (t: number): Pt => [a[0] + ((b[0] - a[0]) * t) / len, a[1] + ((b[1] - a[1]) * t) / len];
+        let t = 0;
+        while (len - t > 1e-6) {
+            const drawing = phase < on;
+            const step = Math.min(len - t, (drawing ? on : on + off) - phase);
+            if (drawing) out.push([at(t), at(t + step)]);
+            t += step;
+            phase = (phase + step) % (on + off);
+        }
+    });
+    return out;
+};
+
 /** Points along an arc (world cm): around the centre that turns `from` to `to` the short way, as `sweep` says. */
 const arcPoints = ({ from, to, radius, sweep }: Arc): Point[] => {
     const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
@@ -164,9 +192,13 @@ const planVector = (direction: number, rotation: number): Point => {
 /**
  * The plan from above as a PNG, with what each label on it stands for. Null for an empty plan. With
  * `look`, drawn in that drawing style (pencil, drop shadows, sunlight, marker floors) as the editor
- * shows it; without, plain.
+ * shows it; without, plain. `overhead` says how furniture above head height is drawn.
  */
-export const planPicture = (plan: FloorPlan, look?: PictureLook): { png: Buffer; legend: PlanLegend } | null => {
+export const planPicture = (
+    plan: FloorPlan,
+    look?: PictureLook,
+    overhead: OverheadMode = DEFAULT_OVERHEAD,
+): { png: Buffer; legend: PlanLegend } | null => {
     const bounds = planBounds(plan);
     if (!bounds) return null;
     const bw = Math.max(bounds.max.x - bounds.min.x, 1);
@@ -291,8 +323,9 @@ export const planPicture = (plan: FloorPlan, look?: PictureLook): { png: Buffer;
             raster.fill(corners, rgb(f.color ?? entry.color ?? '#d8d2c8'), entry.flat ? 0.55 : 0.92);
         lines?.grained(sketch.grain).paint(raster, pencil, 1);
     };
-    const rugs = items.filter((i) => i.entry.flat);
-    const standing = items.filter((i) => !i.entry.flat);
+    const above = items.filter((i) => isOverhead(i.f));
+    const rugs = items.filter((i) => i.entry.flat && !isOverhead(i.f));
+    const standing = items.filter((i) => !i.entry.flat && !isOverhead(i.f));
     drawLayer(rugs);
 
     // Sunlight through the windows on the floor and rugs, kept to the room it falls in, with the
@@ -406,6 +439,34 @@ export const planPicture = (plan: FloorPlan, look?: PictureLook): { png: Buffer;
             labels.push({ key, at: mid });
         }
     }
+
+    // What hangs above head height, over everything it hangs over, without hiding it. Numbered towards a
+    // corner, clear of what is under its middle.
+    const lines = sketch && overhead === 'outline' ? new Mask(width, height) : null;
+    for (const { f, n, entry } of above) {
+        const key = String(n);
+        const at = `overhead, from ${Math.round(furnitureSpan(f).bottom)} cm up`;
+        legend[key] = {
+            id: f.id,
+            what: `${furnitureLabel(f.type)} (${at}${overhead === 'hidden' ? ', not drawn' : ''})`,
+        };
+        if (overhead === 'hidden') continue;
+        const outline = furnitureOutline(f).map(px);
+        const colour = rgb(f.color ?? entry.color ?? '#d8d2c8');
+        if (overhead === 'translucent') {
+            raster.fill(outline, colour, OVERHEAD_OPACITY);
+            raster.outline(outline, darken(colour, 0.5));
+        } else {
+            for (const [a, b] of dashes(outline, 11, 7)) {
+                if (lines && sketch) lines.stroke(a, b, Math.max(1, sketch.thickness));
+                else thick(raster, a, b, OUTLINE, 2);
+            }
+        }
+        const [cx, cy] = px({ x: f.x, y: f.y });
+        const corner = px(furnitureCorners(f)[1]!);
+        labels.push({ key, at: [cx + (corner[0] - cx) * 0.8, cy + (corner[1] - cy) * 0.8] });
+    }
+    if (lines && sketch && pencil) lines.grained(sketch.grain).paint(raster, pencil, 1);
 
     // Notes: the leader line from what it points at (a dot) to the text, labelled where the text sits.
     plan.notes.forEach((note, i) => {

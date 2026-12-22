@@ -6,6 +6,7 @@ import { DEFAULT_SHEET, parseSheet, type SheetSettings } from '@/hooks/use-sheet
 import { DEFAULT_SKETCH, parseSketch, type SketchStyle } from '@/hooks/use-sketch-style';
 import { DEFAULT_SUN, parseSun, type SunStyle } from '@/hooks/use-sun-style';
 import { parseRotation } from '@/hooks/use-view-rotation';
+import { DEFAULT_OVERHEAD, type OverheadMode, parseOverhead } from '@shared/drawing-styles';
 
 /**
  * How a plan is shown and presented: the drawing styles, furniture detail, view rotation and the
@@ -19,6 +20,8 @@ export type EditorSettings = {
     sun: SunStyle;
     marker: MarkerStyle;
     detail: boolean;
+    /** How furniture above head height (a canopy's roof) is drawn on the plan. */
+    overhead: OverheadMode;
     rotation: number;
     /** The 3D view stands the house in a garden (lawn, paths, trees). */
     garden: boolean;
@@ -31,6 +34,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
     sun: DEFAULT_SUN,
     marker: DEFAULT_MARKER,
     detail: true,
+    overhead: DEFAULT_OVERHEAD,
     rotation: 0,
     garden: true,
 };
@@ -45,6 +49,7 @@ export const parseSettings = (raw: unknown): EditorSettings => {
         sun: parseSun(data.sun),
         marker: parseMarker(data.marker),
         detail: data.detail !== false,
+        overhead: parseOverhead(data.overhead),
         rotation: parseRotation(data.rotation),
         garden: data.garden !== false,
     };

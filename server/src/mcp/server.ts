@@ -60,7 +60,14 @@ import {
 } from '../db/data/feedback';
 import { clientName, getOAuthClient } from '../db/data/oauth';
 import { findUserById } from '../db/data/users';
-import { applyDrawingStyle, describeDrawingStyle, drawingStyleFields, pictureLook } from './drawingStyle';
+import {
+    applyDrawingStyle,
+    describeDrawingStyle,
+    drawingStyleFields,
+    overheadField,
+    pictureLook,
+    pictureOverhead,
+} from './drawingStyle';
 import { applyOperations, EditError, operationSchema } from './planEdits';
 import { readGlb } from './glb';
 import {
@@ -544,22 +551,29 @@ export const buildMcpServer = (userId: string, clientId: string | null = null, i
         {
             title: 'Picture of a plan',
             description:
-                'The plan drawn from above as a PNG, to check your work as the user will see it: floors, walls, open edges (dashed lines), windows (blue), doors with their leaf and dashed swing, stairs, notes, wall finishes (a band of their colour along the face: lines across it for tiles or panels, dots for wallpaper), and furniture in its colour, each piece with its front edge drawn thick. North is up, on a 1 m grid. Notes are drawn as their leader line, from a dot at what they point at to a T label where their text sits. Labels (furniture numbers, D for doors, W for windows, S for stairs, T for notes, R for rooms, at their name or in their middle) are explained in the legend, with ids for edit_plan and the text of each note. Plain by default, the clearest for checking the layout; with drawing_style, in the plan’s drawing style (pencil, shadows, sun, marker) roughly as the editor shows it.',
+                'The plan drawn from above as a PNG, to check your work as the user will see it: floors, walls, open edges (dashed lines), windows (blue), doors with their leaf and dashed swing, stairs, notes, wall finishes (a band of their colour along the face: lines across it for tiles or panels, dots for wallpaper), and furniture in its colour, each piece with its front edge drawn thick; what hangs above head height (a canopy’s roof, beams) only as a dashed outline, so the floor under it shows (overhead changes that). North is up, on a 1 m grid. Notes are drawn as their leader line, from a dot at what they point at to a T label where their text sits. Labels (furniture numbers, D for doors, W for windows, S for stairs, T for notes, R for rooms, at their name or in their middle) are explained in the legend, with ids for edit_plan and the text of each note. Plain by default, the clearest for checking the layout; with drawing_style, in the plan’s drawing style (pencil, shadows, sun, marker) roughly as the editor shows it.',
             inputSchema: {
                 plan_id: z.string(),
                 drawing_style: z
                     .boolean()
                     .optional()
                     .describe("Draw it in the plan's drawing style, as set with set_drawing_style; default false"),
+                overhead: overheadField.describe(
+                    'For this picture only, how furniture hanging 200 cm or more above the floor (a canopy’s roof, beams) is drawn: outline (dashed), translucent or hidden. Default: as the plan is set, a dashed outline unless changed with set_drawing_style',
+                ),
             },
             annotations: { readOnlyHint: true },
         },
-        ({ plan_id, drawing_style }) => {
+        ({ plan_id, drawing_style, overhead }) => {
             const plan = getPlan(plan_id, userId);
             if (!plan) return fail('Plan not found');
             loadStudio();
             const parsed = parsePlan(plan.data);
-            const picture = planPicture(parsed, drawing_style ? pictureLook(plan.settings) : undefined);
+            const picture = planPicture(
+                parsed,
+                drawing_style ? pictureLook(plan.settings) : undefined,
+                overhead ?? pictureOverhead(plan.settings),
+            );
             if (!picture) return fail('The plan is empty: there is nothing to draw yet.');
             const checks = planChecks(parsed);
             const result = json({
@@ -628,15 +642,15 @@ export const buildMcpServer = (userId: string, clientId: string | null = null, i
         {
             title: 'Set drawing style',
             description:
-                'Changes how a plan is drawn, to look the way an interior designer draws one by hand: pencil lines, drop shadows, sunlight through the windows and floors coloured in with markers. Start from a preset, or change only what you pass (anything left out stays as it is); turn a style off with enabled: false, or all of them with preset plain. Passing settings for a style that is off does not turn it on: pass enabled: true. Only for when the user asks for a look: it changes the plan for everyone who opens it, in the editor, the presentation sheet and view-only links, but not the plan itself or its revision. Directions are compass directions in the plan (north is up). Returns the style as it now is, with a picture of the plan drawn in it.',
-            inputSchema: { plan_id: z.string(), ...drawingStyleFields },
+                'Changes how a plan is drawn, to look the way an interior designer draws one by hand: pencil lines, drop shadows, sunlight through the windows and floors coloured in with markers; and how furniture hanging above head height shows (overhead). Start from a preset, or change only what you pass (anything left out stays as it is); turn a style off with enabled: false, or all of them with preset plain. Passing settings for a style that is off does not turn it on: pass enabled: true. Only for when the user asks for a look: it changes the plan for everyone who opens it, in the editor, the presentation sheet and view-only links, but not the plan itself or its revision. Directions are compass directions in the plan (north is up). Returns the style as it now is, with a picture of the plan drawn in it.',
+            inputSchema: { plan_id: z.string(), ...drawingStyleFields, overhead: overheadField },
             annotations: { idempotentHint: true },
         },
         ({ plan_id, ...input }) => {
             const plan = getPlan(plan_id, userId);
             if (!plan) return fail('Plan not found');
-            if (!input.preset && !input.pencil && !input.shadows && !input.sun && !input.marker) {
-                return fail('Nothing to change: pass a preset, or pencil, shadows, sun or marker.');
+            if (!input.preset && !input.pencil && !input.shadows && !input.sun && !input.marker && !input.overhead) {
+                return fail('Nothing to change: pass a preset, or pencil, shadows, sun, marker or overhead.');
             }
             const settings = applyDrawingStyle(plan.settings, input);
             if (settings !== null && !updatePlan(plan_id, userId, { settings })) return fail('Plan not found');
@@ -648,7 +662,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null, i
                 drawing_style: describeDrawingStyle(now),
             });
             loadStudio();
-            const picture = planPicture(parsePlan(plan.data), pictureLook(now));
+            const picture = planPicture(parsePlan(plan.data), pictureLook(now), pictureOverhead(now));
             return picture ? { content: [...result.content, image(picture.png, 'image/png')] } : result;
         },
     );

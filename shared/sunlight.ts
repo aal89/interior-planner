@@ -16,7 +16,7 @@ import {
     scale,
     wallFrame,
 } from './floor-plan';
-import { catalogItem, furnitureSpan, hangsOnWall } from './furniture';
+import { catalogItem, furnitureSpan, hangsOnWall, isOverhead } from './furniture';
 import { roomAt } from './rooms';
 
 /** How far past a wall face to look for the room (or the outside) on that side, in cm. */
@@ -98,7 +98,8 @@ export const sunlight = (plan: FloorPlan, direction: Point, elevation: number): 
     if (patches.length > 0) {
         for (const item of plan.furniture) {
             const { top } = furnitureSpan(item);
-            if (!top || hangsOnWall(catalogItem(item.type).shape)) continue;
+            // The light comes in below what hangs overhead.
+            if (!top || hangsOnWall(catalogItem(item.type).shape) || isOverhead(item)) continue;
             const foot = furnitureCorners(item);
             const t = throwOf(top);
             shadows.push(hull([...foot, ...foot.map((p) => add(p, t))]));

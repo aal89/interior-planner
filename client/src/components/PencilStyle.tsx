@@ -11,6 +11,7 @@ import { MARKER_LIMITS, type MarkerStyle } from '@/hooks/use-marker-style';
 import { SUN_LIMITS, type SunStyle } from '@/hooks/use-sun-style';
 import { SKETCH_COLORS, SKETCH_LIMITS, type SketchColor, type SketchStyle } from '@/hooks/use-sketch-style';
 import { cn } from '@/lib/utils';
+import { OVERHEAD_MODES, type OverheadMode } from '@shared/drawing-styles';
 
 /** Stroke colour of furniture drawn in each pencil, lighter on dark paper. */
 export const SKETCH_COLOR_CLASS: Record<SketchColor, string> = {
@@ -404,6 +405,8 @@ export const StylePanel = ({
     onMarkerReset,
     detail,
     onDetailChange,
+    overhead,
+    onOverheadChange,
     onClose,
 }: {
     sketch: SketchStyle;
@@ -420,6 +423,8 @@ export const StylePanel = ({
     onMarkerReset: () => void;
     detail: boolean;
     onDetailChange: (detail: boolean) => void;
+    overhead: OverheadMode;
+    onOverheadChange: (mode: OverheadMode) => void;
     onClose: () => void;
 }) => {
     const { t } = useLanguage();
@@ -553,6 +558,29 @@ export const StylePanel = ({
                     </h3>
                     <SectionSwitch label={t.detail.enabled} checked={detail} onChange={onDetailChange} />
                     <p className="-mt-1 text-[11px] text-muted-foreground">{t.detail.hint}</p>
+                </section>
+                <section aria-labelledby="style-overhead" className="mt-5">
+                    <h3
+                        id="style-overhead"
+                        className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                    >
+                        {t.overhead.title}
+                    </h3>
+                    <div className="grid grid-cols-3 gap-1" role="group" aria-label={t.overhead.title}>
+                        {OVERHEAD_MODES.map((mode) => (
+                            <Toggle
+                                key={mode}
+                                size="sm"
+                                variant="outline"
+                                pressed={overhead === mode}
+                                onPressedChange={() => onOverheadChange(mode)}
+                                className="px-1 text-xs aria-pressed:border-brand aria-pressed:bg-brand/15"
+                            >
+                                {t.overhead.modes[mode]}
+                            </Toggle>
+                        ))}
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">{t.overhead.hint}</p>
                 </section>
             </div>
         </aside>

@@ -272,6 +272,11 @@ export const en = {
         attachedTo: 'Pinned to {name}',
         detach: 'Unpin',
     },
+    overhead: {
+        title: 'Overhead items',
+        modes: { outline: 'Dashed', translucent: 'See-through', hidden: 'Hidden' },
+        hint: 'Items hanging 2 m or higher, such as a glass roof or beams, so the floor under them stays visible.',
+    },
     detail: {
         title: 'Furniture',
         enabled: 'Detailed furniture',
@@ -1174,6 +1179,11 @@ export const nl: typeof en = {
         fromSpecHint: 'Toont de specificatie van het meubel. Typ je hier, dan wordt het je eigen tekst.',
         attachedTo: 'Vast aan {name}',
         detach: 'Losmaken',
+    },
+    overhead: {
+        title: 'Boven hoofdhoogte',
+        modes: { outline: 'Stippellijn', translucent: 'Doorzichtig', hidden: 'Verborgen' },
+        hint: 'Wat op 2 m of hoger hangt, zoals een glazen dak of balken, zodat de vloer eronder zichtbaar blijft.',
     },
     detail: {
         title: 'Meubels',

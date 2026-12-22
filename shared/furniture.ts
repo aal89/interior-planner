@@ -8,6 +8,8 @@ import {
     dist,
     type FaceRun,
     type FurnitureItem,
+    furnitureCorners,
+    furnitureFrame,
     ITEM_SNAP,
     type Point,
     projectOnSegment,
@@ -214,6 +216,26 @@ export const furnitureSpan = (item: { type: string; height?: number | undefined;
     const height = furnitureHeight(item);
     const bottom = item.elevation ?? (hangsOnWall(catalogItem(item.type).shape) ? paintingBottom(height) : 0);
     return { bottom, top: bottom + height };
+};
+
+/** What hangs with its underside this high (cm) or higher is overhead: people walk and look under it. */
+export const HEAD_HEIGHT = 200;
+
+/** Whether a placed item hangs above head height, like a canopy's roof: see OVERHEAD_MODES. */
+export const isOverhead = (item: Pick<FurnitureItem, 'type' | 'height' | 'elevation'>) =>
+    furnitureSpan(item).bottom >= HEAD_HEIGHT;
+
+/** Shapes that are round (or oval) seen from above. */
+const ROUND_SHAPES: FurnitureShape[] = ['roundTable', 'ovalTable', 'roundRug', 'stool', 'plant', 'lamp', 'basket'];
+
+/** An item's outline seen from above, for drawing only that: an ellipse for round things, else its rectangle. */
+export const furnitureOutline = (item: FurnitureItem): Point[] => {
+    if (!ROUND_SHAPES.includes(catalogItem(item.type).shape)) return furnitureCorners(item);
+    const { d, f } = furnitureFrame(item);
+    return Array.from({ length: 48 }, (_, i) => {
+        const a = (i / 48) * Math.PI * 2;
+        return add(item, add(scale(d, (Math.cos(a) * item.width) / 2), scale(f, (Math.sin(a) * item.depth) / 2)));
+    });
 };
 
 /** Storage that can be marked as built in, drawn the way designers draw fitted cupboards: a cross per unit. */

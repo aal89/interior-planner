@@ -184,6 +184,22 @@ export const parseMarker = (raw: unknown): MarkerStyle => {
     return style;
 };
 
+// ---- Overhead items --------------------------------------------------------------------------------
+
+/**
+ * How furniture that hangs above head height (a canopy's roof and beams) is drawn on the plan, where it
+ * would otherwise hide the floor under it: its outline dashed, as architects draw what is overhead,
+ * see-through, or not at all.
+ */
+export const OVERHEAD_MODES = ['outline', 'translucent', 'hidden'] as const;
+export type OverheadMode = (typeof OVERHEAD_MODES)[number];
+export const DEFAULT_OVERHEAD: OverheadMode = 'outline';
+/** How solid see-through overhead items are, 0–1. */
+export const OVERHEAD_OPACITY = 0.3;
+
+export const parseOverhead = (raw: unknown): OverheadMode =>
+    (OVERHEAD_MODES as readonly unknown[]).includes(raw) ? (raw as OverheadMode) : DEFAULT_OVERHEAD;
+
 // ---- View rotation ---------------------------------------------------------------------------------
 
 /** How far the editor's view is turned, in quarter turns clockwise (0–3). */

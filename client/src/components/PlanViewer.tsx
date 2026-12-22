@@ -175,6 +175,7 @@ export const PlanViewer = ({ plan, settings }: { plan: FloorPlan; settings: Edit
                     sun={settings.sun}
                     marker={settings.marker}
                     detail={settings.detail}
+                    overhead={settings.overhead}
                     paint={DEFAULT_PAINT}
                 />
             </div>

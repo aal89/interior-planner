@@ -9,7 +9,10 @@ import {
     lightFrom,
     MARKER_LIMITS,
     type MarkerStyle,
+    OVERHEAD_MODES,
+    type OverheadMode,
     parseMarker,
+    parseOverhead,
     parseRotation,
     parseShadow,
     parseSketch,
@@ -166,7 +169,15 @@ export const drawingStyleFields = {
         .describe('Floors coloured in with felt-tip markers instead of flat colour'),
 };
 
-const fieldsSchema = z.object(drawingStyleFields);
+/** How items above head height are drawn, for set_drawing_style (kept) and get_plan_picture (once). */
+export const overheadField = z
+    .enum(OVERHEAD_MODES)
+    .optional()
+    .describe(
+        'How furniture hanging 200 cm or more above the floor (a canopy’s roof, beams) is drawn from above, so it does not hide the floor under it: outline = only its outline, dashed; translucent = see-through; hidden = left out',
+    );
+
+const fieldsSchema = z.object({ ...drawingStyleFields, overhead: overheadField });
 export type DrawingStyleInput = z.infer<typeof fieldsSchema>;
 
 /** Settings as stored, or an empty object for none (or something unreadable). */
@@ -257,9 +268,10 @@ export const applyDrawingStyle = (stored: string | null, input: DrawingStyleInpu
     };
     if (marker) styles.marker = { ...styles.marker, ...defined(marker) };
 
-    const before = stylesOf(settings);
-    if (JSON.stringify(before) === JSON.stringify(styles)) return null;
-    return JSON.stringify({ ...settings, ...styles });
+    const before = { ...stylesOf(settings), overhead: parseOverhead(settings.overhead) };
+    const after = { ...styles, overhead: input.overhead ?? before.overhead };
+    if (JSON.stringify(before) === JSON.stringify(after)) return null;
+    return JSON.stringify({ ...settings, ...after });
 };
 
 /** The drawing style to draw the plan picture in, from the stored settings. */
@@ -267,6 +279,9 @@ export const pictureLook = (stored: string | null) => {
     const settings = readSettings(stored);
     return { ...stylesOf(settings), rotation: parseRotation(settings.rotation) };
 };
+
+/** How the plan draws items above head height, from the stored settings. */
+export const pictureOverhead = (stored: string | null): OverheadMode => parseOverhead(readSettings(stored).overhead);
 
 /** The plan's drawing style in the tool's own terms, for get_plan and set_drawing_style's result. */
 export const describeDrawingStyle = (stored: string | null) => {
@@ -308,5 +323,6 @@ export const describeDrawingStyle = (stored: string | null) => {
         marker: marker.enabled
             ? { enabled: true, streaks: marker.streaks, paper: marker.paper, edges: marker.edges }
             : { enabled: false },
+        overhead: parseOverhead(settings.overhead),
     };
 };

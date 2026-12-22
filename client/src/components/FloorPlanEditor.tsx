@@ -230,6 +230,7 @@ export const FloorPlanEditor = ({
     const { style: sun, update: updateSun, reset: resetSun } = useSunStyle(slot('sun'));
     const { style: marker, update: updateMarker, reset: resetMarker } = useMarkerStyle(slot('marker'));
     const { detail, setDetail } = useFurnitureDetail(slot('detail'));
+    const [overhead, setOverhead] = slot('overhead');
     const [garden, setGarden] = slot('garden');
     /** What the fill tool paints with; a null colour erases. */
     const [paint, setPaint] = useState<Paint>(DEFAULT_PAINT);
@@ -901,6 +902,8 @@ export const FloorPlanEditor = ({
                         onMarkerReset={resetMarker}
                         detail={detail}
                         onDetailChange={setDetail}
+                        overhead={overhead}
+                        onOverheadChange={(mode) => setOverhead(() => mode)}
                         onClose={() => setDrawer(null)}
                     />
                 )}
@@ -934,6 +937,7 @@ export const FloorPlanEditor = ({
                         sun={sun}
                         marker={marker}
                         detail={detail}
+                        overhead={overhead}
                         paint={paint}
                         onRescaleMeasured={setRescaleMeasured}
                         finishHighlight={
@@ -1037,7 +1041,7 @@ export const FloorPlanEditor = ({
                 open={sheetOpen}
                 onOpenChange={setSheetOpen}
                 plan={plan}
-                look={{ sketch, shadow, sun, marker, detail, rotation, garden }}
+                look={{ sketch, shadow, sun, marker, detail, overhead, rotation, garden }}
                 settings={sheet}
                 onSettingsChange={updateSheet}
             />

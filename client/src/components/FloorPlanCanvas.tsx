@@ -75,7 +75,8 @@ import {
     type WallSide,
     wallFrame,
 } from '@shared/floor-plan';
-import { catalogItem, placeFurniture } from '@shared/furniture';
+import { type OverheadMode, OVERHEAD_OPACITY } from '@shared/drawing-styles';
+import { catalogItem, furnitureOutline, isOverhead, placeFurniture } from '@shared/furniture';
 import { type Region, roomAt } from '@shared/rooms';
 import { coveringSymbol, doorSymbol } from '@shared/openings';
 import { sunlight } from '@shared/sunlight';
@@ -294,6 +295,7 @@ export const FloorPlanCanvas = ({
     sun,
     marker,
     detail,
+    overhead,
     paint,
     presentation,
     onRescaleMeasured,
@@ -340,6 +342,8 @@ export const FloorPlanCanvas = ({
     marker: MarkerStyle;
     /** Draw furniture with its finer details. */
     detail: boolean;
+    /** How furniture above head height is drawn: a dashed outline, see-through or not at all. */
+    overhead: OverheadMode;
     /** What the fill tool paints: floors get colour and pattern, furniture the colour; null colour erases. */
     paint: Paint;
     /**
@@ -614,13 +618,26 @@ export const FloorPlanCanvas = ({
         onPlaced(id, more);
     };
 
-    /** The topmost piece of furniture at a point, rugs last. */
+    /**
+     * The piece of furniture overhead at a point, unless those are hidden. The smallest one, so the
+     * beams under a canopy's roof can be picked too.
+     */
+    const overheadAt = (world: Point) => {
+        if (overhead === 'hidden') return undefined;
+        const tol = SNAP_PX / 2 / v.s;
+        return plan.furniture
+            .filter((f) => isOverhead(f) && onFurniture(world, f, tol))
+            .sort((p, q) => p.width * p.depth - q.width * q.depth)[0];
+    };
+
+    /** The topmost piece of furniture at a point, then rugs, then what hangs overhead: it is seen through. */
     const furnitureAt = (world: Point) => {
         const tol = SNAP_PX / 2 / v.s;
-        const items = [...plan.furniture].reverse();
+        const items = plan.furniture.filter((f) => !isOverhead(f)).reverse();
         return (
             items.find((f) => !catalogItem(f.type).flat && onFurniture(world, f, tol)) ??
-            items.find((f) => catalogItem(f.type).flat && onFurniture(world, f, tol))
+            items.find((f) => catalogItem(f.type).flat && onFurniture(world, f, tol)) ??
+            overheadAt(world)
         );
     };
 
@@ -653,8 +670,9 @@ export const FloorPlanCanvas = ({
         if (opening) return { kind: 'opening', id: opening.id };
         const wall = hitWall(world, walls, tol);
         if (wall) return { kind: 'wall', id: wall.id };
-        // Topmost first; rugs only when nothing stands on them.
-        const items = [...plan.furniture].reverse();
+        // Topmost first; rugs only when nothing stands on them, and what hangs overhead last, as the
+        // plan shows what is under it.
+        const items = plan.furniture.filter((f) => !isOverhead(f)).reverse();
         const isFlat = (f: FurnitureItem) => !!catalogItem(f.type).flat;
         const standing = items.find((f) => !isFlat(f) && onFurniture(world, f, tol));
         if (standing) return { kind: 'furniture', id: standing.id };
@@ -662,7 +680,8 @@ export const FloorPlanCanvas = ({
         if (stair) return { kind: 'stair', id: stair.id };
         const rug = items.find((f) => isFlat(f) && onFurniture(world, f, tol));
         if (rug) return { kind: 'furniture', id: rug.id };
-        return null;
+        const above = overheadAt(world);
+        return above ? { kind: 'furniture', id: above.id } : null;
     };
 
     /** Screen position of an item's rotation handle, just behind its back edge. */
@@ -1562,13 +1581,45 @@ export const FloorPlanCanvas = ({
             </g>
         );
     };
+    /** Furniture above head height, so it does not hide what is under it. A selected one always shows. */
+    const renderOverhead = (item: FurnitureItem) => {
+        const state = furnitureState(item);
+        if (overhead === 'translucent')
+            return (
+                <g key={item.id} opacity={state === 'selected' ? 0.6 : OVERHEAD_OPACITY}>
+                    {renderFurniture(item, state)}
+                </g>
+            );
+        if (overhead === 'hidden' && state !== 'selected') return null;
+        const width = sketch.enabled ? sketch.thickness : 1.25;
+        return (
+            <polygon
+                key={item.id}
+                points={pointsAttr(furnitureOutline(item), toScreen)}
+                strokeWidth={state === 'selected' ? Math.max(1.75, width + 0.4) : width}
+                strokeDasharray="7 4"
+                strokeLinejoin="round"
+                className={cn(
+                    'fill-none',
+                    state === 'selected'
+                        ? ACCENT
+                        : state === 'hover'
+                          ? 'stroke-muted-foreground'
+                          : sketch.enabled
+                            ? SKETCH_COLOR_CLASS[sketch.color]
+                            : 'stroke-foreground/70',
+                )}
+            />
+        );
+    };
     const furnitureState = (f: FurnitureItem) =>
         isSelected('furniture', f.id)
             ? 'selected'
             : isHovered('furniture', f.id) || (tool === 'fill' && paintHoverItem === f.id)
               ? 'hover'
               : 'normal';
-    const rugs = shown.furniture.filter((f) => catalogItem(f.type).flat);
+    const above = shown.furniture.filter(isOverhead);
+    const rugs = shown.furniture.filter((f) => catalogItem(f.type).flat && !isOverhead(f));
     const studioMaterials = [
         ...new Map(
             shown.furniture.flatMap((f) => {
@@ -1621,7 +1672,7 @@ export const FloorPlanCanvas = ({
             </g>
         );
     })();
-    const standing = shown.furniture.filter((f) => !catalogItem(f.type).flat);
+    const standing = shown.furniture.filter((f) => !catalogItem(f.type).flat && !isOverhead(f));
     const selectedShownItem =
         selection?.kind === 'furniture' ? shown.furniture.find((f) => f.id === selection.id) : undefined;
 
@@ -2032,6 +2083,9 @@ export const FloorPlanCanvas = ({
                         !spaceHeld &&
                         renderOpening(openingPreview.opening, openingPreview.valid ? 'preview' : 'invalid')}
                 </g>
+
+                {/* What hangs above head height (a canopy's roof and beams), over everything it hangs over. */}
+                <g filter={sketch.enabled ? `url(#${uid}sketch-ruler)` : undefined}>{above.map(renderOverhead)}</g>
 
                 {/* Labels */}
                 <g

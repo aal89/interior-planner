@@ -7,6 +7,13 @@ import {
     angleFacing,
     DEFAULT_DOOR_WIDTH,
     DEFAULT_HEIGHTS,
+    asSpiral,
+    DEFAULT_SPIRAL,
+    DEFAULT_SPIRAL_DIAMETER,
+    MAX_SPIRAL_DIAMETER,
+    MAX_SPIRAL_SWEEP,
+    MIN_SPIRAL_DIAMETER,
+    MIN_SPIRAL_SWEEP,
     DEFAULT_STAIR_LENGTH,
     DEFAULT_STAIR_WIDTH,
     DEFAULT_WALL_THICKNESS,
@@ -79,6 +86,7 @@ import {
     withDepth,
 } from '../../../shared/furniture';
 import { FURNITURE_NAMES } from '../../../shared/furniture-names';
+import { stairEnds } from './stairEnds';
 import { allRooms, clearOfWalls, FLUSH, roomAt, roomsAlong } from '../../../shared/rooms';
 
 // Edits an MCP client makes to a plan, as a list of operations applied in order. They work in the
@@ -170,6 +178,28 @@ const canopyFields = {
     freestanding: z.boolean().optional().describe('Posts at the back too; false: its back rests on a wall'),
     frame_material: z.enum(CANOPY_MATERIALS).optional().describe('Of the posts and beams'),
     roof_material: z.enum(CANOPY_MATERIALS).optional().describe('Of a solid or slatted roof'),
+};
+
+const stepCount = z.number().int().min(2).max(60);
+const spiralFields = {
+    diameter: z
+        .number()
+        .min(MIN_SPIRAL_DIAMETER)
+        .max(MAX_SPIRAL_DIAMETER)
+        .optional()
+        .describe(`Spiral only: across the whole stair, cm; default ${DEFAULT_SPIRAL_DIAMETER}, comfortable from 180`),
+    winds: z
+        .enum(['left', 'right'])
+        .optional()
+        .describe('Spiral only: the way it turns as you go up; right is clockwise from above. Default right'),
+    sweep: z
+        .number()
+        .min(MIN_SPIRAL_SWEEP)
+        .max(MAX_SPIRAL_SWEEP)
+        .optional()
+        .describe(
+            'Spiral only: how far it winds from the first step to the last, in degrees; default 360, a full turn',
+        ),
 };
 
 export const operationSchema = z.discriminatedUnion('op', [
@@ -482,26 +512,50 @@ export const operationSchema = z.discriminatedUnion('op', [
     z
         .object({
             op: z.literal('add_stair'),
-            x: cm.describe('Centre of its footprint'),
+            x: cm.describe('Centre of its footprint (a spiral stair: its pole)'),
             y: cm,
-            width: size.optional().describe('Default 90'),
-            length: size.optional().describe('Default 300'),
-            up_towards: z.enum(COMPASS).optional().describe('Which way you walk going up; default north'),
-            bottom_turn: z.enum(['none', 'left', 'right']).optional(),
-            top_turn: z.enum(['none', 'left', 'right']).optional(),
+            shape: z
+                .enum(['straight', 'spiral'])
+                .optional()
+                .describe(
+                    'straight: a flight, with a quarter turn at its ends if asked (the default); spiral: around a pole',
+                ),
+            width: size.optional().describe('Straight: across the flight; default 90'),
+            length: size.optional().describe('Straight: along the flight; default 300'),
+            up_towards: z
+                .enum(COMPASS)
+                .optional()
+                .describe('Which way you walk going up; spiral: which way you walk stepping onto it. Default north'),
+            bottom_turn: z.enum(['none', 'left', 'right']).optional().describe('Straight only'),
+            top_turn: z.enum(['none', 'left', 'right']).optional().describe('Straight only'),
+            ...spiralFields,
+            steps: stepCount.optional().describe('Default: what its size asks for'),
             open: z
                 .boolean()
                 .optional()
                 .describe('An open stair: treads only, no risers between them. Default false: closed'),
         })
-        .describe('A flight of stairs.'),
+        .describe('A stair, straight or spiral. The result says where one steps on and off it.'),
     z
         .object({
             op: z.literal('update_stair'),
             stair_id: z.string(),
-            open: z.boolean().describe('true: an open stair (treads only); false: closed (with risers)'),
+            x: cm.optional().describe('New centre'),
+            y: cm.optional(),
+            shape: z
+                .enum(['straight', 'spiral'])
+                .optional()
+                .describe('Turns it into the other kind, at its default size'),
+            width: size.optional(),
+            length: size.optional(),
+            up_towards: z.enum(COMPASS).optional(),
+            bottom_turn: z.enum(['none', 'left', 'right']).optional(),
+            top_turn: z.enum(['none', 'left', 'right']).optional(),
+            ...spiralFields,
+            steps: stepCount.optional().describe('Kept when left out, unless its size or shape changes'),
+            open: z.boolean().optional().describe('true: an open stair (treads only); false: closed (with risers)'),
         })
-        .describe('Makes a stair open or closed.'),
+        .describe('Changes a stair; what you leave out stays.'),
     z
         .object({
             op: z.literal('set_heights'),
@@ -754,6 +808,56 @@ const canopyResult = (item: FurnitureItem) => {
         clear_height: { front: round(front), back: round(back) },
         posts_at: canopyPostItems(item).map(roundPoint),
     };
+};
+
+/** A stair with the choices given in an operation. Options of the other kind of stair are refused. */
+const withStairOptions = (
+    found: Stair,
+    op: Omit<Extract<Operation, { op: 'update_stair' }>, 'op' | 'stair_id'>,
+): Stair => {
+    const isSpiral = op.shape ? op.shape === 'spiral' : found.spiral !== undefined;
+    const wrong = isSpiral
+        ? (['width', 'length', 'bottom_turn', 'top_turn'] as const).filter(
+              (k) => op[k] !== undefined && op[k] !== 'none',
+          )
+        : (['diameter', 'winds', 'sweep'] as const).filter((k) => op[k] !== undefined);
+    if (wrong.length > 0)
+        throw new EditError(
+            isSpiral
+                ? `a spiral stair has no ${wrong.join(', ')}: give diameter, winds and sweep`
+                : `${wrong.join(', ')} ${wrong.length === 1 ? 'is' : 'are'} for a spiral stair: pass shape: spiral`,
+        );
+    const { spiral, open, ...rest } = found;
+    let next: Stair = rest;
+    if (isSpiral) {
+        const from = spiral ?? DEFAULT_SPIRAL;
+        next = asSpiral(
+            next,
+            { winds: op.winds ?? from.winds, sweep: op.sweep ?? from.sweep },
+            op.diameter ?? (spiral ? found.width : DEFAULT_SPIRAL_DIAMETER),
+        );
+    } else {
+        if (spiral) next = { ...next, width: DEFAULT_STAIR_WIDTH, length: DEFAULT_STAIR_LENGTH };
+        next = {
+            ...next,
+            width: op.width ?? next.width,
+            length: op.length ?? next.length,
+            bottomTurn: op.bottom_turn ?? next.bottomTurn,
+            topTurn: op.top_turn ?? next.topTurn,
+        };
+    }
+    if (op.up_towards) next.angle = STAIR_ANGLE[op.up_towards];
+    next.x = op.x ?? next.x;
+    next.y = op.y ?? next.y;
+    if (op.open ?? open) next.open = true;
+    const reshaped =
+        next.width !== found.width ||
+        next.length !== found.length ||
+        next.bottomTurn !== found.bottomTurn ||
+        next.topTurn !== found.topTurn ||
+        next.spiral?.sweep !== spiral?.sweep;
+    next.steps = op.steps ?? (reshaped ? stepsFor(next) : next.steps);
+    return next;
 };
 
 /** One operation's outcome; `furniture` names a piece it placed or changed, to check at the end. */
@@ -1157,11 +1261,10 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
         case 'update_stair': {
             const found = plan.stairs.find((st) => st.id === op.stair_id);
             if (!found) throw new EditError(`There is no stair ${op.stair_id}.`);
-            const { open: _old, ...rest } = found;
-            const next: Stair = op.open ? { ...rest, open: true } : rest;
+            const next = withStairOptions(found, op);
             return {
                 plan: { ...plan, stairs: plan.stairs.map((st) => (st.id === next.id ? next : st)) },
-                result: { stair: next.id },
+                result: { stair: next.id, steps: next.steps, ...stairEnds(next) },
             };
         }
         case 'name_room': {
@@ -1218,22 +1321,23 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             };
         }
         case 'add_stair': {
-            const shape = {
-                width: op.width ?? DEFAULT_STAIR_WIDTH,
-                length: op.length ?? DEFAULT_STAIR_LENGTH,
-                bottomTurn: op.bottom_turn ?? 'none',
-                topTurn: op.top_turn ?? 'none',
-            } as const;
-            const stair: Stair = {
+            const base: Stair = {
                 id: newId(),
                 x: op.x,
                 y: op.y,
-                angle: STAIR_ANGLE[op.up_towards ?? 'north'],
-                ...shape,
-                steps: stepsFor(shape),
-                ...(op.open ? { open: true } : {}),
+                angle: STAIR_ANGLE.north,
+                width: DEFAULT_STAIR_WIDTH,
+                length: DEFAULT_STAIR_LENGTH,
+                bottomTurn: 'none',
+                topTurn: 'none',
+                steps: 0,
             };
-            return { plan: { ...plan, stairs: [...plan.stairs, stair] }, result: { stair: stair.id } };
+            const made = withStairOptions(base, op);
+            const stair = { ...made, steps: op.steps ?? stepsFor(made) };
+            return {
+                plan: { ...plan, stairs: [...plan.stairs, stair] },
+                result: { stair: stair.id, steps: stair.steps, ...stairEnds(stair) },
+            };
         }
         case 'set_heights': {
             const next: PlanHeights = { ...planHeights(plan) };

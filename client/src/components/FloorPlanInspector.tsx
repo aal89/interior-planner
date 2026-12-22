@@ -52,6 +52,15 @@ import {
     wallLength,
     MAX_ROOM_NAME,
     type RoomName,
+    asSpiral,
+    DEFAULT_SPIRAL,
+    DEFAULT_SPIRAL_DIAMETER,
+    DEFAULT_STAIR_LENGTH,
+    DEFAULT_STAIR_WIDTH,
+    MAX_SPIRAL_DIAMETER,
+    MAX_SPIRAL_SWEEP,
+    MIN_SPIRAL_DIAMETER,
+    MIN_SPIRAL_SWEEP,
 } from '@shared/floor-plan';
 import {
     CANOPY_MATERIAL_LOOK,
@@ -658,24 +667,63 @@ export const StairInspector = ({
     onClose: () => void;
 }) => {
     const { t } = useLanguage();
+    const { spiral } = stair;
     return (
         <Panel title={t.editor.stairs} onClose={onClose} onDelete={onDelete}>
-            <div className="grid grid-cols-2 gap-2">
-                <CmField
-                    id="stair-width"
-                    label={t.editor.width}
-                    value={stair.width}
-                    min={30}
-                    onCommit={(width) => onChange({ width })}
-                />
-                <CmField
-                    id="stair-length"
-                    label={t.editor.length}
-                    value={stair.length}
-                    min={30}
-                    onCommit={(length) => onChange({ length })}
-                />
-            </div>
+            <Segmented
+                label={t.editor.stairShape}
+                options={[
+                    { value: 'straight', label: t.editor.stairStraight },
+                    { value: 'spiral', label: t.editor.stairSpiral },
+                ]}
+                value={spiral ? 'spiral' : 'straight'}
+                onChange={(shape) => {
+                    if ((shape === 'spiral') === !!spiral) return;
+                    onChange(
+                        shape === 'spiral'
+                            ? asSpiral(stair, DEFAULT_SPIRAL, DEFAULT_SPIRAL_DIAMETER)
+                            : { spiral: undefined, width: DEFAULT_STAIR_WIDTH, length: DEFAULT_STAIR_LENGTH },
+                    );
+                }}
+            />
+            {spiral ? (
+                <div className="grid grid-cols-2 gap-2">
+                    <CmField
+                        id="stair-diameter"
+                        label={t.editor.diameter}
+                        value={stair.width}
+                        min={MIN_SPIRAL_DIAMETER}
+                        max={MAX_SPIRAL_DIAMETER}
+                        onCommit={(diameter) => onChange({ width: diameter, length: diameter })}
+                    />
+                    <CmField
+                        id="stair-sweep"
+                        label={t.editor.sweep}
+                        value={spiral.sweep}
+                        min={MIN_SPIRAL_SWEEP}
+                        max={MAX_SPIRAL_SWEEP}
+                        suffix="°"
+                        onCommit={(sweep) => onChange({ spiral: { ...spiral, sweep } })}
+                    />
+                </div>
+            ) : (
+                <div className="grid grid-cols-2 gap-2">
+                    <CmField
+                        id="stair-width"
+                        label={t.editor.width}
+                        value={stair.width}
+                        min={30}
+                        onCommit={(width) => onChange({ width })}
+                    />
+                    <CmField
+                        id="stair-length"
+                        label={t.editor.length}
+                        value={stair.length}
+                        min={30}
+                        onCommit={(length) => onChange({ length })}
+                    />
+                </div>
+            )}
             <CmField
                 id="stair-steps"
                 label={t.editor.steps}
@@ -695,12 +743,30 @@ export const StairInspector = ({
                 value={stair.open ? 'open' : 'closed'}
                 onChange={(next) => onChange({ open: next === 'open' ? true : undefined })}
             />
-            <TurnPicker
-                label={t.editor.bottomTurn}
-                value={stair.bottomTurn}
-                onChange={(bottomTurn) => onChange({ bottomTurn })}
-            />
-            <TurnPicker label={t.editor.topTurn} value={stair.topTurn} onChange={(topTurn) => onChange({ topTurn })} />
+            {spiral ? (
+                <Segmented
+                    label={t.editor.winds}
+                    options={[
+                        { value: 'left', label: t.editor.turnLeft },
+                        { value: 'right', label: t.editor.turnRight },
+                    ]}
+                    value={spiral.winds}
+                    onChange={(winds) => onChange({ spiral: { ...spiral, winds } })}
+                />
+            ) : (
+                <>
+                    <TurnPicker
+                        label={t.editor.bottomTurn}
+                        value={stair.bottomTurn}
+                        onChange={(bottomTurn) => onChange({ bottomTurn })}
+                    />
+                    <TurnPicker
+                        label={t.editor.topTurn}
+                        value={stair.topTurn}
+                        onChange={(topTurn) => onChange({ topTurn })}
+                    />
+                </>
+            )}
             <ActionButton
                 icon={RotateClockwiseIcon}
                 label={t.editor.rotate}

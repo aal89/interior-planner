@@ -393,7 +393,7 @@ export const FloorPlanEditor = ({
     const updateStair = (stair: Stair, patch: Partial<Stair>) => {
         // A new size or turn implies a new step count, unless the user is setting the steps themselves.
         const next = { ...stair, ...patch };
-        const reshaped = ['length', 'width', 'bottomTurn', 'topTurn'].some((k) => k in patch);
+        const reshaped = ['length', 'width', 'bottomTurn', 'topTurn', 'spiral'].some((k) => k in patch);
         if (reshaped && patch.steps === undefined) next.steps = stepsFor(next);
         commit({ ...plan, stairs: plan.stairs.map((s) => (s.id === stair.id ? next : s)) });
     };

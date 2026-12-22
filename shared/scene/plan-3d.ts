@@ -23,7 +23,10 @@ import {
     type Point,
     planHeights,
     projectOnSegment,
+    spiralFrame,
+    spiralPole,
     type Stair,
+    type StairSpiral,
     scale,
     stairTreads,
     sub,
@@ -835,6 +838,11 @@ const buildStair = (
             addMesh(group, panel(nosing[0], nosing[1], RISER, i * rise, clip(top - TREAD)), paint);
     });
 
+    if (stair.spiral) {
+        buildSpiral(stair, stair.spiral, plan, heights, cut, mats, group);
+        return;
+    }
+
     // The straight run between the turns: where the stringers and the balustrade go.
     const rad = (stair.angle * Math.PI) / 180;
     const d = { x: Math.cos(rad), y: Math.sin(rad) };
@@ -920,6 +928,48 @@ const buildStair = (
         const p = at(along, (turn === 'left' ? -1 : 1) * hw);
         const centre = add(p, scale(n, ((turn === 'left' ? 1 : -1) * NEWEL) / 2));
         addMesh(group, prism(square(centre, NEWEL), 0, clip(top + RAIL_HEIGHT)), wood[0]!);
+    }
+};
+
+/** What a spiral stair has besides its treads: the pole, and a balustrade winding up along its outside. */
+const buildSpiral = (
+    stair: Stair,
+    spiral: StairSpiral,
+    plan: FloorPlan,
+    heights: PlanHeights,
+    cut: number | null,
+    mats: Materials,
+    group: THREE.Group,
+) => {
+    const clip = (z: number) => (cut === null ? z : Math.min(z, cut));
+    const { at, radius } = spiralFrame(stair, spiral);
+    const rise = heights.wall / stair.steps;
+    const wood = mats.standard(STAIR_COLOR, { roughness: 0.6 });
+    const bars = stair.open ? mats.fixed('dark') : mats.standard(STAIR_PAINT, { roughness: 0.7 });
+    const around = (r: number) =>
+        Array.from({ length: 20 }, (_, i): Point => {
+            const a = (i / 20) * Math.PI * 2;
+            return { x: stair.x + Math.cos(a) * r, y: stair.y + Math.sin(a) * r };
+        });
+    addMesh(group, prism(around(spiralPole(stair)), 0, clip(heights.wall + RAIL_HEIGHT)), bars);
+    const reach = radius - 3;
+    for (let i = 0; i < stair.steps; i++) {
+        const z = (i + 1) * rise;
+        const t = (k: number) => (i + k) / stair.steps;
+        const baluster = at(t(0.5), reach);
+        // Against a wall there is only its handrail.
+        const walled = nearWall(plan, at(t(0.5), radius + 8), 12);
+        if (!walled && z < clip(z + 1)) addMesh(group, prism(square(baluster, 2.4), z, clip(z + RAIL_HEIGHT)), bars);
+        if (cut !== null) continue;
+        // The handrail over this tread, in short pieces so it runs round.
+        const parts = Math.max(2, Math.ceil(spiral.sweep / stair.steps / 8));
+        const from = i === 0 ? 0.5 : 0;
+        const to = i === stair.steps - 1 ? 0.5 : 1;
+        for (let k = 0; k < parts; k++) {
+            const [a, b] = [k, k + 1].map((v) => from + ((to - from) * v) / parts) as [number, number];
+            const top = (along: number) => z + RAIL_HEIGHT + (along - 0.5) * rise + 2;
+            addMesh(group, slopedBoard(at(t(a), reach), top(a), at(t(b), reach), top(b), 4, 5), wood);
+        }
     }
 };
 

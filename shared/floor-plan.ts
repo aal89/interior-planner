@@ -150,7 +150,25 @@ export type Stair = {
     topTurn: StairTurn;
     /** An open stair: treads only, with nothing between them. Missing means closed (with risers). */
     open?: boolean;
+    /**
+     * A spiral stair around a pole: `width` and `length` are both its diameter, `angle` is the way you
+     * walk stepping onto its first tread, and it has no turns at its ends.
+     */
+    spiral?: StairSpiral;
 };
+
+export type StairSpiral = {
+    /** The way it winds, seen by someone walking up. */
+    winds: 'left' | 'right';
+    /** How far it winds from the first tread to the last, in degrees. */
+    sweep: number;
+};
+export const DEFAULT_SPIRAL: StairSpiral = { winds: 'right', sweep: 360 };
+export const DEFAULT_SPIRAL_DIAMETER = 160;
+export const MIN_SPIRAL_DIAMETER = 80;
+export const MAX_SPIRAL_DIAMETER = 600;
+export const MIN_SPIRAL_SWEEP = 90;
+export const MAX_SPIRAL_SWEEP = 720;
 
 /**
  * A piece of furniture (or a rug, plant, appliance…) from the catalogue, as a rectangle seen from
@@ -1017,6 +1035,57 @@ export const stairCorners = (s: Stair): Point[] => {
     return [at(-l, w), at(l, w), at(l, -w), at(-l, -w)];
 };
 
+/** The radius (cm) of the pole in the middle of a spiral stair. */
+export const spiralPole = (s: Pick<Stair, 'width'>) => Math.min(5, s.width * 0.05);
+/** People walk a spiral stair about this far out from its middle, as a part of its radius. */
+const SPIRAL_WALK = 2 / 3;
+/** The depth of a tread there. */
+const SPIRAL_GOING = 22;
+
+/** Points around a spiral stair: `at(t, radius)` with t from 0 at its first tread's front to 1 at its last one's end. */
+export const spiralFrame = (s: Stair, spiral: StairSpiral) => {
+    // Clockwise on screen is to the walker's right. The first step goes along the circle, towards `angle`.
+    const sign = spiral.winds === 'right' ? 1 : -1;
+    const start = ((s.angle - sign * 90) * Math.PI) / 180;
+    const sweep = (sign * spiral.sweep * Math.PI) / 180;
+    return {
+        radius: s.width / 2,
+        at: (t: number, radius: number): Point => {
+            const a = start + sweep * t;
+            return { x: s.x + Math.cos(a) * radius, y: s.y + Math.sin(a) * radius };
+        },
+    };
+};
+
+/** A spiral stair's outline from above: a circle, or the part of it that it winds through. */
+export const stairOutline = (s: Stair): Point[] => {
+    if (!s.spiral) return stairCorners(s);
+    const { at, radius } = spiralFrame(s, s.spiral);
+    const whole = s.spiral.sweep >= 360;
+    const part = whole ? 360 / s.spiral.sweep : 1;
+    const count = Math.max(8, Math.ceil((Math.min(360, s.spiral.sweep) / 360) * 48));
+    const arc = Array.from({ length: count + (whole ? 0 : 1) }, (_, i) => at((i / count) * part, radius));
+    return whole ? arc : [{ x: s.x, y: s.y }, ...arc];
+};
+
+const spiralTreads = (s: Stair, spiral: StairSpiral): StairTread[] => {
+    const { at, radius } = spiralFrame(s, spiral);
+    const pole = spiralPole(s);
+    // Fine enough that the outer edge looks round.
+    const parts = Math.max(1, Math.ceil(spiral.sweep / s.steps / 6));
+    return Array.from({ length: s.steps }, (_, i) => {
+        const along = (k: number) => (i + k / parts) / s.steps;
+        return {
+            outline: [
+                at(along(0), pole),
+                ...Array.from({ length: parts + 1 }, (_, k) => at(along(k), radius)),
+                at(along(parts), pole),
+            ],
+            nosing: [at(along(0), pole), at(along(0), radius)],
+        };
+    });
+};
+
 const turnCount = (s: Pick<Stair, 'bottomTurn' | 'topTurn'>) =>
     (s.bottomTurn !== 'none' ? 1 : 0) + (s.topTurn !== 'none' ? 1 : 0);
 
@@ -1025,6 +1094,15 @@ const turnCount = (s: Pick<Stair, 'bottomTurn' | 'topTurn'>) =>
  * line from the first step to the last as a polyline, with an arrowhead at the top.
  */
 export const stairGeometry = (s: Stair) => {
+    if (s.spiral) {
+        const { at, radius } = spiralFrame(s, s.spiral);
+        const treads = spiralTreads(s, s.spiral).map((t) => t.nosing);
+        // Along the middle of the treads, from the first to the last; past a full turn, only the last turn.
+        const from = Math.max(0.5 / s.steps, 1 - 340 / s.spiral.sweep);
+        const to = 1 - 0.5 / s.steps;
+        const walk = Array.from({ length: 41 }, (_, i) => at(from + ((to - from) * i) / 40, radius * SPIRAL_WALK));
+        return { treads, walk, arrowHead: arrowAt(walk, radius / 2) };
+    }
     const { d, n, c } = stairFrame(s);
     const at = (along: number, across: number) => add(add(c, scale(d, along)), scale(n, across));
     const l = s.length / 2;
@@ -1075,17 +1153,20 @@ export const stairGeometry = (s: Stair) => {
     }
     const path = walk.filter((p, i) => i === 0 || dist(p, walk[i - 1]!) > 0.01);
 
+    return { treads, walk: path, arrowHead: arrowAt(path, w) };
+};
+
+/** An arrowhead at the end of a walking line, to suit a flight `half` cm to either side of it. */
+const arrowAt = (path: Point[], half: number): Point[] => {
     const tip = path[path.length - 1]!;
-    const prev = path[path.length - 2] ?? at(-l, 0);
-    const dir = normalize(sub(tip, prev));
+    const dir = normalize(sub(tip, path[path.length - 2]!));
     const side = leftNormal(dir);
-    const head = Math.min(w * 0.6, 20);
-    const arrowHead = [
+    const head = Math.min(half * 0.6, 20);
+    return [
         add(add(tip, scale(dir, -head)), scale(side, head * 0.6)),
         tip,
         add(add(tip, scale(dir, -head)), scale(side, -head * 0.6)),
     ];
-    return { treads, walk: path, arrowHead };
 };
 
 /** One tread of a stair: its outline on the floor, and its front edge (where the riser below it stands). */
@@ -1099,6 +1180,7 @@ export const stairSteps = (s: Stair): Point[][] => stairTreads(s).map((t) => t.o
 
 /** The treads of a stair (see stairSteps), each with its front edge. */
 export const stairTreads = (s: Stair): StairTread[] => {
+    if (s.spiral) return spiralTreads(s, s.spiral);
     const { d, n, c } = stairFrame(s);
     const at = (along: number, across: number) => add(add(c, scale(d, along)), scale(n, across));
     const l = s.length / 2;
@@ -1160,6 +1242,10 @@ export const hitStair = (p: Point, stairs: Stair[], tolerance: number): Stair | 
         const s = stairs[i]!;
         const { d, n, c } = stairFrame(s);
         const rel = sub(p, c);
+        if (s.spiral) {
+            if (Math.hypot(rel.x, rel.y) <= s.width / 2 + tolerance) return s;
+            continue;
+        }
         const along = rel.x * d.x + rel.y * d.y;
         const across = rel.x * n.x + rel.y * n.y;
         if (Math.abs(along) <= s.length / 2 + tolerance && Math.abs(across) <= s.width / 2 + tolerance) return s;
@@ -1186,8 +1272,22 @@ export const stairFromDrag = (from: Point, to: Point, id: string): Stair => {
     };
 };
 
+/** A stair made a spiral one, `diameter` cm across, keeping its number of steps. */
+export const asSpiral = (s: Stair, spiral: StairSpiral, diameter: number): Stair => ({
+    ...s,
+    width: diameter,
+    length: diameter,
+    bottomTurn: 'none',
+    topTurn: 'none',
+    spiral,
+});
+
 /** A sensible step count: winders for each turn, plus the straight part at a typical going. */
-export const stepsFor = (s: Pick<Stair, 'length' | 'width' | 'bottomTurn' | 'topTurn'>) => {
+export const stepsFor = (s: Pick<Stair, 'length' | 'width' | 'bottomTurn' | 'topTurn' | 'spiral'>) => {
+    if (s.spiral) {
+        const walked = ((s.spiral.sweep * Math.PI) / 180) * (s.width / 2) * SPIRAL_WALK;
+        return Math.min(60, Math.max(3, Math.round(walked / SPIRAL_GOING)));
+    }
     const turns = turnCount(s);
     const straight = Math.max(0, s.length - turns * s.width);
     return turns * WINDERS_PER_TURN + Math.max(turns > 0 ? 1 : 2, Math.round(straight / STAIR_TREAD));
@@ -1359,12 +1459,17 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                     (st.steps as number) >= 1,
             )
             // Stairs saved before turns existed are straight, and those saved before there was a choice closed.
-            .map(({ open, ...st }) => ({
-                ...st,
-                bottomTurn: isTurn(st.bottomTurn) ? st.bottomTurn : 'none',
-                topTurn: isTurn(st.topTurn) ? st.topTurn : 'none',
-                ...(open === true ? { open: true } : {}),
-            }));
+            .map(({ open, spiral, ...st }): Stair => {
+                const stair: Stair = {
+                    ...st,
+                    bottomTurn: isTurn(st.bottomTurn) ? st.bottomTurn : 'none',
+                    topTurn: isTurn(st.topTurn) ? st.topTurn : 'none',
+                    ...(open === true ? { open: true } : {}),
+                };
+                if (!isObject(spiral) || !isNum(spiral.sweep)) return stair;
+                const sweep = Math.min(MAX_SPIRAL_SWEEP, Math.max(MIN_SPIRAL_SWEEP, spiral.sweep));
+                return asSpiral(stair, { winds: spiral.winds === 'left' ? 'left' : 'right', sweep }, stair.width);
+            });
         const furniture = (Array.isArray(data.furniture) ? data.furniture : [])
             .filter(
                 (f): f is FurnitureItem =>

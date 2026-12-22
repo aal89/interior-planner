@@ -21,6 +21,7 @@ import {
 } from '../../../shared/furniture';
 import { allRooms, isOutdoors, roomsAlong } from '../../../shared/rooms';
 import { compassOf, facingOf, furnitureLabel, sideNormal } from './planEdits';
+import { stairEnds } from './stairEnds';
 
 // A plan described for an AI model: everything it needs to talk about the plan and edit it by id,
 // with rooms worked out from the walls and directions given as compass points.
@@ -174,6 +175,8 @@ export const describePlan = (plan: FloorPlan) => {
             up_towards: compassOf({ x: Math.cos((s.angle * Math.PI) / 180), y: Math.sin((s.angle * Math.PI) / 180) }),
             steps: s.steps,
             open: s.open === true,
+            ...stairEnds(s),
+            ...(s.spiral ? { spiral: { diameter: s.width, winds: s.spiral.winds, sweep: s.spiral.sweep } } : {}),
         })),
         ...(() => {
             const astray = plan.roomNames.filter((n) => roomOf(n.at) === null);

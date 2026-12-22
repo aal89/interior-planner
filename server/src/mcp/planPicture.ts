@@ -13,7 +13,8 @@ import {
     openingSpan,
     type Point,
     planBounds,
-    stairCorners,
+    stairOutline,
+    stairGeometry,
     stairSteps,
     wallPieces,
     wallPolygons,
@@ -357,12 +358,24 @@ export const planPicture = (
 
     // Stairs: outline and treads.
     plan.stairs.forEach((st, i) => {
-        const corners = stairCorners(st).map(px);
+        const corners = stairOutline(st).map(px);
         raster.fill(corners, [250, 250, 250]);
         for (const step of stairSteps(st)) raster.outline(step.map(px), [120, 120, 120]);
         raster.outline(corners, OUTLINE);
         const key = `S${i + 1}`;
-        legend[key] = { id: st.id, what: 'stair' };
+        legend[key] = { id: st.id, what: st.spiral ? 'spiral stair' : 'stair' };
+        // The way up: a line from the first step (a dot) to an arrowhead.
+        const { walk, arrowHead } = stairGeometry(st);
+        for (const line of [walk, arrowHead])
+            line.slice(1).forEach((p, k) => raster.line(px(line[k]!), px(p), OUTLINE));
+        const [fx, fy] = px(walk[0]!);
+        raster.fill(
+            Array.from({ length: 12 }, (_, k): Pt => {
+                const a = (k / 12) * Math.PI * 2;
+                return [fx + Math.cos(a) * 4, fy + Math.sin(a) * 4];
+            }),
+            OUTLINE,
+        );
         label(raster, key, px({ x: st.x, y: st.y }), OUTLINE);
     });
 

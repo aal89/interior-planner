@@ -59,9 +59,11 @@ import {
     scale,
     setEndpoints,
     snapMeasurePoint,
+    spiralPole,
     snapPoint,
     snapToGrid,
     stairCorners,
+    stairOutline,
     stairFromDrag,
     stairGeometry,
     stepsFor,
@@ -706,7 +708,7 @@ export const FloorPlanCanvas = ({
             const span = w && openingSpan(o, w);
             return w && span ? [openingCorners(w, span)] : [];
         }),
-        ...plan.stairs.map(stairCorners),
+        ...plan.stairs.map(stairOutline),
         ...plan.furniture.map(furnitureCorners),
     ];
     const snapMeasure = (world: Point, from: Point | null, lockAngle: boolean) =>
@@ -1263,7 +1265,12 @@ export const FloorPlanCanvas = ({
         const [bl, tl] = stairCorners(labelledStair);
         labels.push({
             key: `s-${labelledStair.id}`,
-            ...segmentLabel(bl, tl, 12, `${formatLength(labelledStair.length)} · ${labelledStair.steps}`),
+            ...segmentLabel(
+                bl,
+                tl,
+                12,
+                `${labelledStair.spiral ? 'Ø ' : ''}${formatLength(labelledStair.length)} · ${labelledStair.steps}`,
+            ),
             strong: true,
         });
     }
@@ -1375,7 +1382,7 @@ export const FloorPlanCanvas = ({
         return (
             <g key={s.id} className={stroke}>
                 <polygon
-                    points={pointsAttr(stairCorners(s), toScreen)}
+                    points={pointsAttr(stairOutline(s), toScreen)}
                     className={state === 'preview' ? 'fill-brand-2/15' : 'fill-background/80'}
                     strokeWidth={1.5}
                 />
@@ -1384,6 +1391,14 @@ export const FloorPlanCanvas = ({
                     const sb = toScreen(b);
                     return <line key={i} x1={sa.x} y1={sa.y} x2={sb.x} y2={sb.y} strokeWidth={1} opacity={0.6} />;
                 })}
+                {s.spiral && (
+                    <circle
+                        cx={toScreen(s).x}
+                        cy={toScreen(s).y}
+                        r={Math.max(2, spiralPole(s) * v.s)}
+                        className="fill-foreground/70"
+                    />
+                )}
                 <circle cx={from.x} cy={from.y} r={3} className="fill-current" />
                 <polyline points={pointsAttr(walk, toScreen)} className="fill-none" strokeWidth={1.25} />
                 <polyline points={pointsAttr(arrowHead, toScreen)} className="fill-none" strokeWidth={1.25} />

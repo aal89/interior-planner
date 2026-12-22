@@ -10,7 +10,7 @@ import {
     wallMeasurements,
 } from '../../../shared/floor-plan';
 import { catalogItem, furnitureHeight, furnitureSpan } from '../../../shared/furniture';
-import { allRooms, roomsAlong } from '../../../shared/rooms';
+import { allRooms, isOutdoors, roomsAlong } from '../../../shared/rooms';
 import { compassOf, facingOf, furnitureLabel, sideNormal } from './planEdits';
 
 // A plan described for an AI model: everything it needs to talk about the plan and edit it by id,
@@ -45,6 +45,7 @@ export const describePlan = (plan: FloorPlan) => {
             return {
                 room: i + 1,
                 area_m2: room.area,
+                ...(isOutdoors(plan.walls, room.inside) ? { outdoors: true } : {}),
                 from: room.min,
                 to: room.max,
                 point_inside: room.inside,
@@ -74,6 +75,16 @@ export const describePlan = (plan: FloorPlan) => {
                         : {}),
                 };
             };
+            if (w.open)
+                return {
+                    id: w.id,
+                    open_edge: true,
+                    from: rp(w.a),
+                    to: rp(w.b),
+                    length: r(wallLength(w)),
+                    left: sideInfo('left'),
+                    right: sideInfo('right'),
+                };
             return {
                 id: w.id,
                 from: rp(w.a),

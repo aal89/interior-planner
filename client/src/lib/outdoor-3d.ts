@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 import { add, type FloorPlan, openingSpan, type Point, scale, type Wall, wallFrame } from '@shared/floor-plan';
-import { roomAt } from '@shared/rooms';
+import { isOutdoors, roomAt } from '@shared/rooms';
 
 import { Kit, type KitMaterial, mat, seeded as seededKit, type V3 } from '@/lib/mesh-kit';
 
@@ -296,10 +296,7 @@ const drawPaving = (g: CanvasRenderingContext2D) => {
 const outsideSide = (plan: FloorPlan, wall: Wall, centre: Point): Point | null => {
     const { n, half } = wallFrame(wall);
     const probe = half + 30;
-    const outside = (side: number) => {
-        const region = roomAt(plan.walls, add(centre, scale(n, side * probe)));
-        return region === 'open';
-    };
+    const outside = (side: number) => isOutdoors(plan.walls, add(centre, scale(n, side * probe)));
     const left = outside(1);
     const right = outside(-1);
     if (left === right) return null;
@@ -307,6 +304,22 @@ const outsideSide = (plan: FloorPlan, wall: Wall, centre: Point): Point | null =
 };
 
 type Path = { from: Point; to: Point; width: number };
+
+/** How far (cm) to look for the far side of a canopy or terrace a door opens onto. */
+const COVERED_REACH = 1500;
+
+/**
+ * Where the path of a door starts: at `face`, on the wall outside it, or, when the door opens onto an
+ * area with open edges (a canopy with its own floor), past that area. Null when a wall is in the way.
+ */
+const pathStart = (plan: FloorPlan, face: Point, out: Point): Point | null => {
+    for (let t = 0; t <= COVERED_REACH; t += 5) {
+        const p = add(face, scale(out, t + 10));
+        if (!isOutdoors(plan.walls, p)) return null;
+        if (roomAt(plan.walls, p, false) === 'open') return add(face, scale(out, t));
+    }
+    return null;
+};
 
 /** A path out of every door that leads outside: from the wall face straight out. */
 const doorPaths = (plan: FloorPlan): Path[] => {
@@ -320,7 +333,8 @@ const doorPaths = (plan: FloorPlan): Path[] => {
         const centre = add(wall.a, scale(d, (span.t0 + span.t1) / 2));
         const out = outsideSide(plan, wall, centre);
         if (!out) continue;
-        const from = add(centre, scale(out, half));
+        const from = pathStart(plan, add(centre, scale(out, half)), out);
+        if (!from) continue;
         paths.push({ from, to: add(from, scale(out, PATH_LENGTH)), width: Math.max(PATH_MIN_WIDTH, o.width + 30) });
     }
     return paths;

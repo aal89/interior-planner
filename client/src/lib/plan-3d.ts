@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { shade } from '@/components/FloorPattern';
 import { SWATCH_TILE_CM } from '@/lib/studio';
 import {
+    builtWalls,
     add,
     type DoorDesign,
     type FloorPlan,
@@ -770,7 +771,7 @@ const square = (p: Point, size: number): Point[] => {
 
 /** Whether a wall runs along `p`, within `reach` cm of its face. */
 const nearWall = (plan: FloorPlan, p: Point, reach: number) =>
-    plan.walls.some((w) => {
+    builtWalls(plan.walls).some((w) => {
         const { point } = projectOnSegment(p, w.a, w.b);
         return Math.hypot(point.x - p.x, point.y - p.y) < w.thickness / 2 + reach;
     });
@@ -1104,7 +1105,7 @@ export const buildPlanScene = (
 
     // Walls: cut low everywhere when asked, else full height with a low twin for the cutaway.
     const cutaway: CutawayWall[] = [];
-    for (const { id, points } of wallPolygons(plan.walls)) {
+    for (const { id, points } of wallPolygons(builtWalls(plan.walls))) {
         const wall = plan.walls.find((w) => w.id === id);
         if (!wall) continue;
         const full = new THREE.Group();

@@ -4,6 +4,7 @@
 // stairs are polygons that take up room. Doorways and rugs are open.
 
 import {
+    builtWalls,
     type FloorPlan,
     openingCorners,
     openingSpan,
@@ -58,7 +59,7 @@ const itemCorners = (item: { x: number; y: number; width: number; depth: number;
  */
 export const walkColliders = (plan: FloorPlan, entryOf: (type: string) => CatalogItem = catalogItem): Collider[] => {
     const out: Collider[] = [];
-    for (const { id, points } of wallPolygons(plan.walls)) {
+    for (const { id, points } of wallPolygons(builtWalls(plan.walls))) {
         const wall = plan.walls.find((w) => w.id === id);
         if (!wall) continue;
         for (const piece of wallPieces(wall, points, plan.openings)) out.push(collider(piece));
@@ -133,7 +134,8 @@ export const walkStart = (
     colliders: Collider[],
     radius = WALKER_RADIUS,
 ): { position: Point; facing: Point } => {
-    const room = allRooms(plan.walls)[0];
+    // Indoors when there is an indoors; else on a terrace or under a canopy.
+    const room = allRooms(builtWalls(plan.walls))[0] ?? allRooms(plan.walls)[0];
     const bounds = planBounds({ ...plan, notes: [] });
     const centre = room
         ? room.inside

@@ -5,6 +5,7 @@
 // standing in it throws a sun shadow of its own.
 
 import {
+    builtWalls,
     add,
     type FloorPlan,
     furnitureCorners,
@@ -63,11 +64,13 @@ export const sunlight = (plan: FloorPlan, direction: Point, elevation: number): 
     const reach = 1 / Math.tan((Math.max(5, Math.min(85, elevation)) * Math.PI) / 180);
     const throwOf = (height: number) => scale(direction, height * reach);
     const patches: SunPatch[] = [];
+    // Light passes over open edges, and the open side of a canopy is still outside.
+    const walls = builtWalls(plan.walls);
     const heights = planHeights(plan);
 
     for (const o of plan.openings) {
         if (o.kind !== 'window') continue;
-        const wall = plan.walls.find((w) => w.id === o.wallId);
+        const wall = walls.find((w) => w.id === o.wallId);
         const span = wall && openingSpan(o, wall);
         if (!wall || !span) continue;
         const { d, n, half } = wallFrame(wall);
@@ -78,8 +81,8 @@ export const sunlight = (plan: FloorPlan, direction: Point, elevation: number): 
         const at = (t: number, off: number) => add(add(wall.a, scale(d, t)), scale(n, side * off));
         const mid = (span.t0 + span.t1) / 2;
         // The sun has to come from outside, and fall into a room or open space.
-        if (roomAt(plan.walls, at(mid, -(half + PROBE))) !== 'open') continue;
-        const room = roomAt(plan.walls, at(mid, half + PROBE));
+        if (roomAt(walls, at(mid, -(half + PROBE))) !== 'open') continue;
+        const room = roomAt(walls, at(mid, half + PROBE));
         if (room === null) continue;
         const a = at(span.t0, half);
         const b = at(span.t1, half);

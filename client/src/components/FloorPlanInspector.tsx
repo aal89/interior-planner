@@ -268,6 +268,7 @@ export const WallInspector = ({
     sideLabels,
     onLengthChange,
     onThicknessChange,
+    onOpenChange,
     onFinishChange,
     onRemoveFinishPart,
     roomStretches,
@@ -288,6 +289,8 @@ export const WallInspector = ({
     sideLabels: Record<WallSide, string>;
     onLengthChange: (cm: number) => void;
     onThicknessChange: (cm: number) => void;
+    /** Make it an open edge (nothing built, only a boundary), or a wall again. */
+    onOpenChange: (open: boolean) => void;
     onFinishChange: (side: WallSide, finish: WallFinish | undefined) => void;
     /** Removes one of the wall's part finishes (`finishParts`), by its index. */
     onRemoveFinishPart: (index: number) => void;
@@ -301,6 +304,28 @@ export const WallInspector = ({
     onClose: () => void;
 }) => {
     const { t } = useLanguage();
+    const openSwitch = (
+        <label className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2 text-sm text-foreground">
+            <span>
+                {t.editor.openEdge}
+                <span className="block text-[11px] text-muted-foreground">{t.editor.openEdgeHint}</span>
+            </span>
+            <Switch checked={wall.open === true} onCheckedChange={onOpenChange} />
+        </label>
+    );
+    if (wall.open)
+        return (
+            <Panel title={t.editor.openEdge} onClose={onClose} onDelete={onDelete}>
+                <CmField
+                    id="wall-length"
+                    label={t.editor.length}
+                    value={innerLength}
+                    min={1}
+                    onCommit={onLengthChange}
+                />
+                {openSwitch}
+            </Panel>
+        );
     return (
         <Panel title={t.editor.wall} onClose={onClose} onDelete={onDelete}>
             <div>
@@ -331,6 +356,7 @@ export const WallInspector = ({
                 resetLabel={t.view3d.planDefault}
                 onChange={onHeightChange}
             />
+            {openSwitch}
             <div className="flex flex-col gap-2.5 border-t border-border pt-2.5">
                 <span className="text-xs font-medium text-foreground">{t.finish.title}</span>
                 {(['left', 'right'] as const).map((side) => (

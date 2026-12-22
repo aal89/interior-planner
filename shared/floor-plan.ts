@@ -19,6 +19,13 @@ export type Wall = {
     finishParts?: WallFinishPart[];
     /** Its own height in cm (a half wall, a kitchen bar), instead of the plan's wall height. */
     height?: number;
+    /**
+     * An open edge: the boundary of an area with nothing built on it (the open side of a canopy or
+     * veranda, or between a kitchen and a living room). It closes off areas like a wall does, so they
+     * can have a floor and a name, but has no height, doors, windows or finishes, and its thickness is
+     * always OPEN_EDGE_THICKNESS.
+     */
+    open?: true;
 };
 
 export type WallSide = 'left' | 'right';
@@ -289,6 +296,11 @@ export const EMPTY_PLAN: FloorPlan = {
 export const DEFAULT_WALL_THICKNESS = 10;
 export const MIN_WALL_THICKNESS = 1;
 export const MAX_WALL_THICKNESS = 100;
+/**
+ * How wide an open edge counts (cm) where areas are worked out: wide enough to close them off on the
+ * grid in rooms.ts, narrow enough for the floors on both sides to meet under it.
+ */
+export const OPEN_EDGE_THICKNESS = 5;
 export const GRID_SNAP = 10;
 export const DEFAULT_DOOR_WIDTH = 85;
 export const DEFAULT_WINDOW_WIDTH = 120;
@@ -325,6 +337,28 @@ const normalize = (p: Point): Point => {
 const leftNormal = (d: Point): Point => ({ x: -d.y, y: d.x });
 
 export const wallLength = (w: Wall) => dist(w.a, w.b);
+
+/** `wall` as an open edge: without the height and finishes only something built can have. */
+export const asOpenEdge = ({ id, a, b }: Wall): Wall => ({ id, a, b, thickness: OPEN_EDGE_THICKNESS, open: true });
+
+/** `wall` built, `thickness` cm thick, if it was an open edge. */
+export const asBuiltWall = (wall: Wall, thickness: number): Wall =>
+    wall.open ? { id: wall.id, a: wall.a, b: wall.b, thickness } : wall;
+
+const builtCache = new WeakMap<Wall[], Wall[]>();
+
+/**
+ * The walls that are really there, without the open edges. The same array for the same plan, so what
+ * is cached per walls array (rooms.ts) stays cached.
+ */
+export const builtWalls = (walls: Wall[]): Wall[] => {
+    let built = builtCache.get(walls);
+    if (!built) {
+        built = walls.some((w) => w.open) ? walls.filter((w) => !w.open) : walls;
+        builtCache.set(walls, built);
+    }
+    return built;
+};
 
 /** Closest point on segment ab to p, and the parameter t ∈ [0, 1] along it. */
 export const projectOnSegment = (p: Point, a: Point, b: Point): { point: Point; t: number } => {
@@ -530,9 +564,10 @@ export const rescalePlan = (
             ...(w.finishParts && {
                 finishParts: w.finishParts.map((p) => ({ ...p, from: p.from * factor, to: p.to * factor })),
             }),
-            thickness: opts.thickness
-                ? Math.min(MAX_WALL_THICKNESS, Math.max(MIN_WALL_THICKNESS, Math.round(w.thickness * factor)))
-                : w.thickness,
+            thickness:
+                opts.thickness && !w.open
+                    ? Math.min(MAX_WALL_THICKNESS, Math.max(MIN_WALL_THICKNESS, Math.round(w.thickness * factor)))
+                    : w.thickness,
         })),
         openings: plan.openings.map((o) => ({
             ...o,
@@ -641,7 +676,8 @@ export const pruneWalls = (walls: Wall[]): Wall[] => walls.filter((w) => wallLen
 /**
  * Outline polygon of every wall, with clean miter joints where exactly two walls meet end to end.
  * Free ends are cut square at the centre-line point; ends at a 3+ way joint are extended by half
- * the thickness so the joint is filled.
+ * the thickness so the joint is filled. Open edges leave the walls they meet as they are, and run a
+ * little into them.
  */
 export const wallPolygons = (walls: Wall[]): { id: string; points: Point[] }[] => {
     // Group endpoints into joints.
@@ -668,8 +704,8 @@ export const wallPolygons = (walls: Wall[]): { id: string; points: Point[] }[] =
             const right = sub(p, scale(n, half));
 
             const joint = jointOf(w, end);
-            const others = joint?.members.filter((m) => m.wall.id !== w.id) ?? [];
-            if (others.length === 1) {
+            const others = joint?.members.filter((m) => m.wall.id !== w.id && (w.open || !m.wall.open)) ?? [];
+            if (others.length === 1 && !(w.open && !others[0]!.wall.open)) {
                 const other = others[0]!;
                 const o = other.wall;
                 const op = o[other.end];
@@ -683,7 +719,7 @@ export const wallPolygons = (walls: Wall[]): { id: string; points: Point[] }[] =
                 if (l && r && dist(l, p) < limit && dist(r, p) < limit) return [l, r];
                 return [left, right];
             }
-            if (others.length > 1) {
+            if (others.length > 0) {
                 const back = scale(d, -half);
                 return [add(left, back), add(right, back)];
             }
@@ -773,16 +809,22 @@ const CAVITY_DEPTH = 25;
  * Inner lengths: each wall face, trimmed where other walls cover it and split where a wall joins
  * it, so a long wall shared by two rooms gives one length per room. `labelled` holds the runs worth
  * showing: the faces with something beyond them, or (for a wall that has none, such as a lone wall
- * or a room still being drawn) its shortest face, which is the inside of its corners.
+ * or a room still being drawn) its shortest face, which is the inside of its corners. An open edge is
+ * measured as a line, and labelled on one side; `runs` leaves it out, as nothing stands against it.
  */
 export const wallMeasurements = (walls: Wall[]): { runs: FaceRun[]; labelled: FaceRun[] } => {
-    const polygons = wallPolygons(walls);
+    const solid = wallPolygons(walls);
+    // Lengths are taken up to an open edge's line, not to the strip it takes up in working out areas.
+    const polygons = walls.some((w) => w.open)
+        ? wallPolygons(walls.map((w) => (w.open ? { ...w, thickness: 0.02 } : w)))
+        : solid;
     const runs: FaceRun[] = [];
     for (const { id, points } of polygons) {
         const wall = walls.find((w) => w.id === id);
         if (!wall || wallLength(wall) === 0) continue;
         const n = leftNormal(normalize(sub(wall.b, wall.a)));
         const others = polygons.filter((p) => p.id !== id);
+        const beyond = solid.filter((p) => p.id !== id);
         // Polygon order is [a-left, b-left, b-right, a-right]; both faces run from a to b.
         for (const [side, p, q] of [
             [1, points[0]!, points[1]!],
@@ -808,7 +850,7 @@ export const wallMeasurements = (walls: Wall[]): { runs: FaceRun[]; labelled: Fa
                 const mid = scale(add(a, b), 0.5);
                 const probe = add(mid, scale(outward, 0.5));
                 const far = add(mid, scale(outward, EXTERIOR_REACH));
-                const hits = others
+                const hits = beyond
                     .map((o) => clipToConvex(probe, far, o.points))
                     .filter((x): x is [number, number] => x !== null);
                 const nearest = Math.min(...hits.map(([t0]) => t0 * EXTERIOR_REACH));
@@ -828,11 +870,13 @@ export const wallMeasurements = (walls: Wall[]): { runs: FaceRun[]; labelled: Fa
     const labelled: FaceRun[] = [];
     for (const wall of walls) {
         const own = runs.filter((r) => r.wallId === wall.id && !r.cavity);
-        const inner = own.filter((r) => !r.exterior);
+        let inner = own.filter((r) => !r.exterior);
+        if (wall.open) inner = inner.filter((r) => r.side === inner[0]!.side);
         if (inner.length > 0) labelled.push(...inner);
         else if (own.length > 0) labelled.push(own.reduce((m, r) => (r.length < m.length ? r : m)));
     }
-    return { runs, labelled };
+    const open = new Set(walls.filter((w) => w.open).map((w) => w.id));
+    return { runs: open.size > 0 ? runs.filter((r) => !open.has(r.wallId)) : runs, labelled };
 };
 
 /** A wall's inner length: its longest labelled face run, or the centre-line if it has none. */
@@ -915,7 +959,7 @@ export const openingOverlaps = (candidate: Opening, openings: Opening[], w: Wall
 };
 
 /**
- * Where an opening would go for a cursor at `p`: on the nearest wall within reach, centred on the
+ * Where an opening would go for a cursor at `p`: on the nearest wall (not an open edge) within reach, centred on the
  * cursor's projection, and for doors opening towards the side the cursor is on.
  */
 export const placeOpening = (
@@ -925,7 +969,7 @@ export const placeOpening = (
     base: Pick<Opening, 'id' | 'kind' | 'width'> & Partial<Pick<Opening, 'hingeEnd'>>,
     snapStep: number | null,
 ): Opening | null => {
-    const wall = hitWall(p, walls, tolerance);
+    const wall = hitWall(p, builtWalls(walls), tolerance);
     if (!wall) return null;
     const { len, d, n } = wallFrame(wall);
     if (base.width > len) return null;
@@ -1183,13 +1227,14 @@ export const angleFacing = (front: Point) => {
 // ---------- plan integrity ----------
 
 /**
- * Drop openings whose wall is gone, and callouts whose item is gone; other notes pointing at
+ * Drop openings whose wall is gone (or became an open edge), and callouts whose item is gone; other notes pointing at
  * something deleted keep their line where it was. Run on every commit so deleting a wall takes
  * its doors with it.
  */
 export const withoutOrphans = (plan: FloorPlan): FloorPlan => {
     const ids = new Set(plan.walls.map((w) => w.id));
-    const openings = plan.openings.filter((o) => ids.has(o.wallId));
+    const built = new Set(builtWalls(plan.walls).map((w) => w.id));
+    const openings = plan.openings.filter((o) => built.has(o.wallId));
     const itemIds = new Set(plan.furniture.map((f) => f.id));
     const exists = (a: NoteAnchor) => (a.kind === 'wall' ? ids.has(a.id) : itemIds.has(a.id));
     let notesChanged = false;
@@ -1249,8 +1294,9 @@ export const parsePlan = (raw: string | null): FloorPlan => {
                     w.thickness > 0,
             )
             .map((w) => {
+                if (w.open === true) return asOpenEdge(w);
                 // Keep only well-formed finishes, and leave the field out when there are none.
-                const { finishes, ...rest } = w;
+                const { finishes, open: _notOpen, ...rest } = w;
                 const kept: Partial<Record<WallSide, WallFinish>> = {};
                 for (const side of ['left', 'right'] as const) {
                     const f = isObject(finishes) ? finishes[side] : undefined;

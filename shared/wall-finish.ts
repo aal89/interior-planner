@@ -3,6 +3,7 @@
 
 import {
     add,
+    builtWalls,
     dist,
     finishRuns,
     type Opening,
@@ -57,7 +58,8 @@ const SAMPLE = 2;
  * The bands for every finished wall face, split where doors and windows cut through and where
  * another wall stands against the face (a wall meeting it in a T, or one it runs into).
  */
-export const finishBands = (walls: Wall[], openings: Opening[]): FinishBand[] => {
+export const finishBands = (allWalls: Wall[], openings: Opening[]): FinishBand[] => {
+    const walls = builtWalls(allWalls);
     const bands: FinishBand[] = [];
     const polygons = new Map(wallPolygons(walls).map((p) => [p.id, p.points]));
     for (const w of walls) {

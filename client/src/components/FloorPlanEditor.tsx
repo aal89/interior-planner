@@ -63,6 +63,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
 import { Spinner } from '@/components/ui/spinner';
 import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -78,6 +79,8 @@ import { useSheetSettings } from '@/hooks/use-sheet-settings';
 import { useSketchStyle } from '@/hooks/use-sketch-style';
 import { useViewRotation } from '@/hooks/use-view-rotation';
 import {
+    asBuiltWall,
+    asOpenEdge,
     add,
     DEFAULT_DOOR_WIDTH,
     DEFAULT_HEIGHTS,
@@ -195,6 +198,8 @@ export const FloorPlanEditor = ({
     const [view, setView] = useState<'2d' | '3d'>('2d');
     const [snap, setSnap] = useState(true);
     const [thickness, setThickness] = useState(DEFAULT_WALL_THICKNESS);
+    /** The wall tool draws open edges instead of walls. */
+    const [openEdge, setOpenEdge] = useState(false);
     const [doorWidth, setDoorWidth] = useState(DEFAULT_DOOR_WIDTH);
     const [windowWidth, setWindowWidth] = useState(DEFAULT_WINDOW_WIDTH);
     const [selection, setSelection] = useState<Selection>(null);
@@ -363,6 +368,15 @@ export const FloorPlanEditor = ({
 
     const setWallThickness = (wall: Wall, cm: number) =>
         commitWalls(walls.map((w) => (w.id === wall.id ? { ...w, thickness: cm } : w)));
+
+    /** Turns a wall into an open edge, taking its doors and windows out, or builds a wall on one. */
+    const setWallOpen = (wall: Wall, open: boolean) => {
+        commitWalls(
+            walls.map((w) => (w.id !== wall.id ? w : open ? asOpenEdge(w) : asBuiltWall(w, DEFAULT_WALL_THICKNESS))),
+        );
+        if (open && plan.openings.some((o) => o.wallId === wall.id))
+            toast(t.editor.openEdgeCleared, { action: { label: t.editor.undo, onClick: undo } });
+    };
 
     const updateOpening = (opening: Opening, patch: Partial<Opening>) => {
         const next = { ...opening, ...patch };
@@ -563,7 +577,7 @@ export const FloorPlanEditor = ({
 
     // The size field follows the tool: wall thickness, or the width of the next door or window.
     const sizeField =
-        tool === 'wall'
+        tool === 'wall' && !openEdge
             ? {
                   id: 'new-wall-thickness',
                   label: t.editor.thickness,
@@ -664,6 +678,12 @@ export const FloorPlanEditor = ({
 
                         <Separator orientation="vertical" className="my-3" />
 
+                        {tool === 'wall' && (
+                            <label className="flex shrink-0 items-center gap-2 text-xs font-medium whitespace-nowrap text-foreground">
+                                <Switch checked={openEdge} onCheckedChange={setOpenEdge} />
+                                {t.editor.openEdge}
+                            </label>
+                        )}
                         {sizeField && (
                             <CmField
                                 key={sizeField.id}
@@ -891,6 +911,7 @@ export const FloorPlanEditor = ({
                         tool={tool}
                         snap={snap}
                         thickness={thickness}
+                        openEdge={openEdge}
                         openingWidth={tool === 'window' ? windowWidth : doorWidth}
                         selection={selection}
                         onSelect={setSelection}
@@ -925,6 +946,7 @@ export const FloorPlanEditor = ({
                             innerLength={innerLength(selectedWall, labelled)}
                             onLengthChange={(cm) => setInnerLength(selectedWall, cm)}
                             onThicknessChange={(cm) => setWallThickness(selectedWall, cm)}
+                            onOpenChange={(open) => setWallOpen(selectedWall, open)}
                             sideLabels={wallSideLabels(selectedWall)}
                             onFinishChange={(side, finish) => setWallFinish(selectedWall, side, finish)}
                             roomStretches={roomStretches(selectedWall)}

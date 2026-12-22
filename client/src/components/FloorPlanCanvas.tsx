@@ -18,6 +18,8 @@ import { MARKER_ANGLE, MarkerFilter } from '@/components/MarkerFilter';
 import type { SketchStyle } from '@/hooks/use-sketch-style';
 import type { Underlay } from '@/hooks/use-underlay';
 import {
+    asOpenEdge,
+    builtWalls,
     add,
     angleFacing,
     DEFAULT_STAIR_LENGTH,
@@ -273,6 +275,7 @@ export const FloorPlanCanvas = ({
     tool,
     snap,
     thickness,
+    openEdge = false,
     openingWidth,
     selection,
     onSelect,
@@ -302,6 +305,8 @@ export const FloorPlanCanvas = ({
     snap: boolean;
     /** Thickness for new walls. */
     thickness: number;
+    /** The wall tool draws open edges (a boundary with nothing built on it) instead of walls. */
+    openEdge?: boolean;
     /** Width for new doors or windows, depending on the tool. */
     openingWidth: number;
     selection: Selection;
@@ -558,6 +563,11 @@ export const FloorPlanCanvas = ({
         return { x: e.clientX - (rect?.left ?? 0), y: e.clientY - (rect?.top ?? 0) };
     };
 
+    const newWall = (id: string, a: Point, b: Point): Wall => {
+        const wall = { id, a, b, thickness };
+        return openEdge ? asOpenEdge(wall) : wall;
+    };
+
     const snapForDrawing = (raw: Point, lockAngle: boolean) =>
         snapPoint(raw, walls, {
             tolerance: SNAP_PX / v.s,
@@ -667,9 +677,10 @@ export const FloorPlanCanvas = ({
 
     const selectedWall = selection?.kind === 'wall' ? walls.find((w) => w.id === selection.id) : undefined;
 
-    /** Everything a measurement can snap to: wall faces, door and window jambs, stairs and furniture. */
+    /** Everything a measurement can snap to: wall faces, open edges, door and window jambs, stairs and furniture. */
     const measureOutlines = (): Point[][] => [
-        ...wallPolygons(walls).map((p) => p.points),
+        ...wallPolygons(builtWalls(walls)).map((p) => p.points),
+        ...walls.filter((w) => w.open).map((w) => [w.a, w.b]),
         ...plan.openings.flatMap((o) => {
             const w = walls.find((wall) => wall.id === o.wallId);
             const span = w && openingSpan(o, w);
@@ -743,7 +754,7 @@ export const FloorPlanCanvas = ({
                 return;
             }
             if (samePoint(point, draft.start)) return; // second click of a double-click, or a stray click
-            onCommit({ ...plan, walls: [...walls, { id: newId(), a: draft.start, b: point, thickness }] });
+            onCommit({ ...plan, walls: [...walls, newWall(newId(), draft.start, point)] });
             if (draft.count > 0 && samePoint(point, draft.origin)) {
                 finishDraft(); // closed the room
                 return;
@@ -1142,7 +1153,7 @@ export const FloorPlanCanvas = ({
     // joint with the previous wall is mitred too.
     const previewWall: Wall | null =
         tool === 'wall' && draft && cursor && !samePoint(cursor.point, draft.start)
-            ? { id: '__preview__', a: draft.start, b: cursor.point, thickness }
+            ? newWall('__preview__', draft.start, cursor.point)
             : null;
     const previewPolygon = previewWall
         ? wallPolygons([...shown.walls, previewWall]).find((p) => p.id === previewWall.id)
@@ -1954,6 +1965,34 @@ export const FloorPlanCanvas = ({
                     })}
                 </g>
 
+                {/* Open edges: a dashed line, as the edge of a canopy is drawn, under the walls it meets. */}
+                <g strokeWidth={1.5} strokeDasharray="9 5">
+                    {[...shown.walls, ...(previewWall ? [previewWall] : [])].map((w) => {
+                        if (!w.open) return null;
+                        const p = toScreen(w.a);
+                        const q = toScreen(w.b);
+                        return (
+                            <line
+                                key={w.id}
+                                x1={p.x}
+                                y1={p.y}
+                                x2={q.x}
+                                y2={q.y}
+                                strokeWidth={isSelected('wall', w.id) || isHovered('wall', w.id) ? 2.5 : undefined}
+                                className={
+                                    w === previewWall
+                                        ? 'stroke-brand-2'
+                                        : isSelected('wall', w.id)
+                                          ? 'stroke-brand'
+                                          : isHovered('wall', w.id)
+                                            ? 'stroke-muted-foreground'
+                                            : 'stroke-foreground'
+                                }
+                            />
+                        );
+                    })}
+                </g>
+
                 {/* Walls, cut where they have openings. Opaque polygons inside a translucent group, with a
                     hairline stroke of the same colour, so neighbouring pieces merge without seams. */}
                 <g filter={shadow.enabled && shadow.walls ? `url(#${uid}shadow)` : undefined}>
@@ -1965,7 +2004,7 @@ export const FloorPlanCanvas = ({
                     >
                         {polygons.map(({ id, points }) => {
                             const wall = wallById.get(id);
-                            if (!wall) return null;
+                            if (!wall || wall.open) return null;
                             const colour = isSelected('wall', id)
                                 ? 'fill-brand stroke-brand'
                                 : isHovered('wall', id)
@@ -1977,7 +2016,7 @@ export const FloorPlanCanvas = ({
                         })}
                     </g>
                 </g>
-                {previewPolygon && (
+                {previewPolygon && !previewWall?.open && (
                     <polygon points={pointsAttr(previewPolygon.points, toScreen)} className="fill-brand-2/50" />
                 )}
 

@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import {
+    asBuiltWall,
+    asOpenEdge,
+    builtWalls,
     add,
     angleFacing,
     DEFAULT_DOOR_WIDTH,
@@ -125,9 +128,15 @@ export const operationSchema = z.discriminatedUnion('op', [
             width: size.describe('Inside size from west to east'),
             depth: size.describe('Inside size from north to south'),
             wall_thickness: z.number().min(MIN_WALL_THICKNESS).max(MAX_WALL_THICKNESS).optional(),
+            open_sides: z
+                .array(z.enum(COMPASS))
+                .optional()
+                .describe(
+                    'Sides without a wall, only an open edge exactly along the floor: for a canopy, veranda, carport or terrace, or a room open to the next',
+                ),
         })
         .describe(
-            'Four walls around a rectangle of floor. A side that lies exactly on an existing wall reuses it, so rooms can share walls: put the next room one wall thickness further.',
+            'Four walls (or open edges, with open_sides) around a rectangle of floor. A side that lies exactly on an existing wall reuses it, so rooms can share walls: put the next room one wall thickness further.',
         ),
     z
         .object({
@@ -135,8 +144,14 @@ export const operationSchema = z.discriminatedUnion('op', [
             points: z.array(point).min(2).describe('Centre line of the walls, corner by corner'),
             closed: z.boolean().optional().describe('Also join the last point back to the first'),
             thickness: z.number().min(MIN_WALL_THICKNESS).max(MAX_WALL_THICKNESS).optional(),
+            open: z
+                .boolean()
+                .optional()
+                .describe('Open edges instead of walls: a boundary with nothing built on it, drawn dashed'),
         })
-        .describe('Walls along a line of points, joined at the corners.'),
+        .describe(
+            'Walls along a line of points, joined at the corners; or, with open, open edges: they close off an area like walls do, so it can have a floor and a name, without a wall standing there (the open sides of a canopy, veranda, carport or terrace, or the line between an open kitchen and the living room). Start and end them on the walls they meet.',
+        ),
     z
         .object({
             op: z.literal('move_wall'),
@@ -157,8 +172,16 @@ export const operationSchema = z.discriminatedUnion('op', [
                 .nullable()
                 .optional()
                 .describe("Its own height in cm (a half wall, a kitchen bar); null: the plan's wall height"),
+            open: z
+                .boolean()
+                .optional()
+                .describe(
+                    'true: make it an open edge, without a wall (its doors, windows and finishes go); false: build a wall on an open edge',
+                ),
         })
-        .describe('Moves the ends of a wall, or changes its thickness or height.'),
+        .describe(
+            'Moves the ends of a wall or open edge, changes its thickness or height, or turns one into the other.',
+        ),
     z
         .object({
             op: z.literal('add_opening'),
@@ -297,7 +320,9 @@ export const operationSchema = z.discriminatedUnion('op', [
                 .optional()
                 .describe('90 turns planks, parquet, herringbone, chevron and tatami'),
         })
-        .describe("Colours a room's floor, replacing any floor it had. The room must be closed off by walls."),
+        .describe(
+            "Colours a room's floor, replacing any floor it had. The room or area must be closed off by walls or open edges.",
+        ),
     z
         .object({
             op: z.literal('set_wall_finish'),
@@ -429,6 +454,14 @@ const furnitureById = (plan: FloorPlan, id: string): FurnitureItem => {
     return item;
 };
 
+/** A wall something is put in, on or against, which an open edge cannot take. */
+const builtWallById = (plan: FloorPlan, id: string): Wall => {
+    const wall = wallById(plan, id);
+    if (wall.open)
+        throw new EditError(`${id} is an open edge: there is no wall there. update_wall with open: false builds one.`);
+    return wall;
+};
+
 /** The unit normal pointing out of a wall's side. */
 export const sideNormal = (wall: Wall, s: 'left' | 'right'): Point => {
     const { n } = wallFrame(wall);
@@ -436,7 +469,8 @@ export const sideNormal = (wall: Wall, s: 'left' | 'right'): Point => {
 };
 
 /** Whether a wall's side lies along a room (anywhere along it) rather than only the outside. */
-const facesRoom = (plan: FloorPlan, wall: Wall, s: WallSide) => roomsAlong(wall, s, allRooms(plan.walls)).length > 0;
+const facesRoom = (plan: FloorPlan, wall: Wall, s: WallSide) =>
+    roomsAlong(wall, s, allRooms(builtWalls(plan.walls))).length > 0;
 
 /** The side to use when none was given: the one facing a room, else the left. */
 const roomSide = (plan: FloorPlan, wall: Wall): 'left' | 'right' =>
@@ -502,13 +536,16 @@ const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
         if (hit.length > 0) warnings.push(`${where(item)} overlaps ${hit.map(where).join(', ')}`);
     }
     if (plan.walls.length > 0) {
-        const region = roomAt(plan.walls, { x: item.x, y: item.y }, false);
-        if (region === null) warnings.push(`${item.id} has its centre inside a wall`);
+        const centre = { x: item.x, y: item.y };
+        // Standing across an open edge between two rooms is fine; under a canopy, its open edges count.
+        const indoors = roomAt(builtWalls(plan.walls), centre, false);
+        const region = indoors === 'open' ? roomAt(plan.walls, centre, false) : indoors;
+        if (region === null && indoors === 'open') warnings.push(`${item.id} has its centre on an open edge`);
+        else if (region === null) warnings.push(`${item.id} has its centre inside a wall`);
         else if (region === 'open') warnings.push(`${item.id} is not inside a closed room`);
         else if (!entry.flat) {
             // Corners pulled in a little, so standing flush against a wall is not counted. A painting
             // hangs with its back on the wall: only its front counts, and it should be against one.
-            const centre = { x: item.x, y: item.y };
             const all = furnitureCorners(item);
             const corners = (hangs ? all.slice(2) : all).map((c) => {
                 const v = sub(centre, c);
@@ -516,7 +553,11 @@ const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
                 return add(c, scale(v, 3 / len));
             });
             if (!corners.every((c) => region.contains(c)))
-                warnings.push(`${item.id} sticks out of its room, through a wall`);
+                warnings.push(
+                    indoors === 'open'
+                        ? `${item.id} sticks out of its area, through a wall or over an open edge`
+                        : `${item.id} sticks out of its room, through a wall`,
+                );
             else if (hangs) {
                 // A little behind the middle of its back should be in the wall.
                 const behind = scale(sub(all[0]!, all[3]!), 1 / item.depth);
@@ -572,11 +613,17 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
     switch (op.op) {
         case 'add_room': {
             const t = op.wall_thickness ?? DEFAULT_WALL_THICKNESS;
-            const h = t / 2;
-            const nw = { x: op.x - h, y: op.y - h };
-            const ne = { x: op.x + op.width + h, y: op.y - h };
-            const se = { x: op.x + op.width + h, y: op.y + op.depth + h };
-            const sw = { x: op.x - h, y: op.y + op.depth + h };
+            // A wall stands around the floor; an open edge runs along it.
+            const isOpen = (name: Compass) => op.open_sides?.includes(name) ?? false;
+            const h = (name: Compass) => (isOpen(name) ? 0 : t / 2);
+            const north = op.y - h('north');
+            const east = op.x + op.width + h('east');
+            const south = op.y + op.depth + h('south');
+            const west = op.x - h('west');
+            const nw = { x: west, y: north };
+            const ne = { x: east, y: north };
+            const se = { x: east, y: south };
+            const sw = { x: west, y: south };
             const walls = [...plan.walls];
             const ids: Record<string, string> = {};
             for (const [name, a, b] of [
@@ -585,12 +632,15 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 ['south', se, sw],
                 ['west', sw, nw],
             ] as const) {
-                const shared = walls.find((w) => coversSide(w, a, b, h));
+                const open = isOpen(name);
+                // An open side is closed off by whatever is there; a wall is only shared with a wall.
+                const shared = walls.find((w) => (open || !w.open) && coversSide(w, a, b, h(name)));
                 if (shared) {
                     ids[name] = shared.id;
                     continue;
                 }
-                const wall: Wall = { id: newId(), a, b, thickness: t };
+                const built: Wall = { id: newId(), a, b, thickness: t };
+                const wall = open ? asOpenEdge(built) : built;
                 walls.push(wall);
                 ids[name] = wall.id;
             }
@@ -604,7 +654,8 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 const a = pts[i] as Point;
                 const b = pts[i + 1] as Point;
                 if (dist(a, b) < 1) continue;
-                walls.push({ id: newId(), a, b, thickness: t });
+                const wall: Wall = { id: newId(), a, b, thickness: t };
+                walls.push(op.open ? asOpenEdge(wall) : wall);
             }
             if (walls.length === 0) throw new EditError('the points are all in the same place');
             return { plan: { ...plan, walls: [...plan.walls, ...walls] }, result: { walls: walls.map((w) => w.id) } };
@@ -618,6 +669,15 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
         case 'update_wall': {
             const wall = wallById(plan, op.wall_id);
             let walls = plan.walls;
+            const open = op.open ?? wall.open === true;
+            if (open && (op.thickness !== undefined || typeof op.height === 'number'))
+                throw new EditError('an open edge has no thickness or height; open: false builds a wall on it');
+            const removed =
+                open && !wall.open ? plan.openings.filter((o) => o.wallId === wall.id).map((o) => o.id) : [];
+            if (op.open !== undefined)
+                walls = walls.map((w) =>
+                    w.id !== wall.id ? w : open ? asOpenEdge(w) : asBuiltWall(w, DEFAULT_WALL_THICKNESS),
+                );
             if (op.from) walls = setEndpoints(walls, endpointsAt(walls, wall.a), op.from);
             if (op.to) walls = setEndpoints(walls, endpointsAt(walls, wall.b), op.to);
             if (op.thickness !== undefined) {
@@ -634,10 +694,13 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             }
             const moved = walls.find((w) => w.id === wall.id);
             if (!moved || wallLength(moved) < 1) throw new EditError('the wall would have no length');
-            return { plan: { ...plan, walls: pruneWalls(walls) }, result: { wall: wall.id } };
+            return {
+                plan: { ...plan, walls: pruneWalls(walls) },
+                result: { wall: wall.id, ...(removed.length > 0 ? { removed_openings: removed } : {}) },
+            };
         }
         case 'add_opening': {
-            const wall = wallById(plan, op.wall_id);
+            const wall = builtWallById(plan, op.wall_id);
             const len = wallLength(wall);
             const width = op.width ?? (op.kind === 'door' ? DEFAULT_DOOR_WIDTH : DEFAULT_WINDOW_WIDTH);
             if (width > len)
@@ -710,7 +773,7 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             if (elevation) base.elevation = elevation;
             let item: FurnitureItem;
             if (op.against_wall) {
-                const wall = wallById(plan, op.against_wall.wall_id);
+                const wall = builtWallById(plan, op.against_wall.wall_id);
                 const { len, d, half } = wallFrame(wall);
                 const s = op.against_wall.side ?? roomSide(plan, wall);
                 const out = sideNormal(wall, s);
@@ -811,8 +874,9 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
         }
         case 'set_floor': {
             const region = roomAt(plan.walls, op.at, false);
-            if (region === null) throw new EditError('that point is inside a wall');
-            if (region === 'open') throw new EditError('that point is not inside a room closed off by walls');
+            if (region === null) throw new EditError('that point is inside a wall or on an open edge');
+            if (region === 'open')
+                throw new EditError('that point is not inside a room or area closed off by walls or open edges');
             const fill = {
                 id: newId(),
                 seed: op.at,
@@ -824,7 +888,7 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             return { plan: { ...plan, fills }, result: { floor: fill.id } };
         }
         case 'set_wall_finish': {
-            const wall = wallById(plan, op.wall_id);
+            const wall = builtWallById(plan, op.wall_id);
             const finish = op.kind === null ? null : { kind: op.kind, color: (op.color ?? '#f2efe9').toLowerCase() };
             const len = wallLength(wall);
             // The stretches of the side to finish, or null for the whole side.
@@ -916,7 +980,8 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
             } else if (op.at) {
                 const at = op.at;
                 index = rooms.findIndex((r) => r.contains(at));
-                if (index < 0) throw new EditError('that point is not inside a room closed off by walls');
+                if (index < 0)
+                    throw new EditError('that point is not inside a room or area closed off by walls or open edges');
             } else throw new EditError('give room, or at: a point inside the room');
             const room = rooms[index]!;
             const named = plan.roomNames.filter((r) => room.contains(r.at));

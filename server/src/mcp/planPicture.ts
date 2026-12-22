@@ -1,4 +1,8 @@
 import {
+    wallFrame,
+    scale,
+    add,
+    builtWalls,
     type FloorPlan,
     furnitureCorners,
     type NoteColor,
@@ -339,8 +343,17 @@ export const planPicture = (plan: FloorPlan, look?: PictureLook): { png: Buffer;
         for (const d of band.dots) raster.blend(Math.round(px(d)[0]), Math.round(px(d)[1]), edge, 1);
     }
 
+    // Open edges: dashed, under the walls they meet.
+    for (const w of plan.walls) {
+        if (!w.open) continue;
+        const { len, d } = wallFrame(w);
+        const [dash, gap] = [12 / s, 7 / s];
+        for (let t = 0; t < len; t += dash + gap)
+            thick(raster, px(add(w.a, scale(d, t))), px(add(w.a, scale(d, Math.min(len, t + dash)))), WALL, 2);
+    }
+
     // Walls, with the openings cut out: casting a shadow too, and in pencil, when the style says so.
-    const pieces = wallPolygons(plan.walls).flatMap(({ id, points }) => {
+    const pieces = wallPolygons(builtWalls(plan.walls)).flatMap(({ id, points }) => {
         const wall = plan.walls.find((w) => w.id === id);
         return wall ? wallPieces(wall, points, plan.openings) : [];
     });

@@ -3,9 +3,20 @@
 // The plan is rasterised on a fine grid, walls (including their doors and windows, so a fill stops
 // at a doorway) block cells, and a flood fill from the clicked point finds the area. Its outline is
 // traced back into a path in world centimetres. Being raster-based it handles any wall layout,
-// angled walls included; edges are hidden under the walls they meet.
+// angled walls included; edges are hidden under the walls they meet. Open edges close areas off too.
 
-import { add, type Point, scale, type Wall, type WallSide, wallFrame, wallPolygons } from './floor-plan';
+import {
+    add,
+    builtWalls,
+    cross,
+    type Point,
+    scale,
+    sub,
+    type Wall,
+    type WallSide,
+    wallFrame,
+    wallPolygons,
+} from './floor-plan';
 
 /** Grid resolution in cm. */
 const CELL = 4;
@@ -30,6 +41,8 @@ type Grid = {
     w: number;
     h: number;
     blocked: Uint8Array;
+    /** Per cell, the open edge that blocks it (its index in the walls) plus one; 0 when none does. */
+    openAt: Uint16Array;
     /** Every x and every y a wall outline has a corner at, to snap the grid's cell edges onto. */
     cornerXs: number[];
     cornerYs: number[];
@@ -69,7 +82,9 @@ const buildGrid = (walls: Wall[]): Grid | null => {
     const h = Math.ceil((maxY - y0) / CELL) + MARGIN;
     if (w * h > 4_000_000) return null; // absurdly large plan
     const blocked = new Uint8Array(w * h);
-    for (const { points } of polygons) {
+    const openAt = new Uint16Array(w * h);
+    for (const [k, { points }] of polygons.entries()) {
+        const open = walls[k]!.open;
         const xs = points.map((p) => p.x);
         const ys = points.map((p) => p.y);
         const i0 = Math.max(0, Math.floor((Math.min(...xs) - x0) / CELL));
@@ -78,14 +93,17 @@ const buildGrid = (walls: Wall[]): Grid | null => {
         const j1 = Math.min(h - 1, Math.ceil((Math.max(...ys) - y0) / CELL));
         for (let j = j0; j <= j1; j++)
             for (let i = i0; i <= i1; i++) {
-                if (blocked[j * w + i]) continue;
+                const cell = j * w + i;
+                if (blocked[cell] && (open || !openAt[cell])) continue;
                 const c = { x: x0 + (i + 0.5) * CELL, y: y0 + (j + 0.5) * CELL };
-                if (insideConvex(c, points)) blocked[j * w + i] = 1;
+                if (!insideConvex(c, points)) continue;
+                blocked[cell] = 1;
+                openAt[cell] = open ? k + 1 : 0;
             }
     }
     const cornerXs = polygons.flatMap(({ points }) => points.map((p) => p.x));
     const cornerYs = polygons.flatMap(({ points }) => points.map((p) => p.y));
-    return { x0, y0, w, h, blocked, cornerXs, cornerYs };
+    return { x0, y0, w, h, blocked, openAt, cornerXs, cornerYs };
 };
 
 /** `v` moved onto the nearest of `candidates` within a cell of it, if there is one. */
@@ -224,6 +242,35 @@ export const roomAt = (walls: Wall[], seed: Point, remember = true): Region | 'o
     return result;
 };
 
+/**
+ * The floor (cm²) between `cells` and the lines of the open edges around them: an area runs up to the
+ * line itself, not to the strip of cells the edge blocks. Taken along x for edges nearer vertical and
+ * along y for the others, so an angled edge is not counted twice.
+ */
+const upToOpenEdges = (g: Grid, walls: Wall[], cells: number[]): number => {
+    let extra = 0;
+    for (const c of cells) {
+        for (const step of [-1, 1, -g.w, g.w]) {
+            const k = g.openAt[c + step];
+            if (!k) continue;
+            const { a, b } = walls[k - 1]!;
+            const e = sub(b, a);
+            const alongX = Math.abs(step) === 1;
+            if (alongX !== Math.abs(e.y) > Math.abs(e.x)) continue;
+            const sign = Math.sign(step);
+            const i = c % g.w;
+            const at = { x: g.x0 + (i + 0.5) * CELL, y: g.y0 + ((c - i) / g.w + 0.5) * CELL };
+            // From the cell's middle to the line, less the half of the cell that is counted already.
+            const toLine = cross(sub(a, at), e) / (alongX ? e.y : -e.x);
+            extra += Math.max(0, toLine * sign - CELL / 2) * CELL;
+        }
+    }
+    return extra;
+};
+
+/** Whether `p` is out of doors: not closed off by walls that are really there, whatever open edges say. */
+export const isOutdoors = (walls: Wall[], p: Point): boolean => roomAt(builtWalls(walls), p) === 'open';
+
 /** An enclosed area of a plan, as the MCP tools describe it. */
 export type RoomInfo = {
     /** Floor area in m² (what the walls enclose, doorways closed off). */
@@ -303,7 +350,7 @@ export const allRooms = (walls: Wall[]): RoomInfo[] => {
         const bi = best % g.w;
         const round = (v: number) => Math.round(v);
         rooms.push({
-            area: Math.round((cells.length * CELL * CELL) / 1000) / 10,
+            area: Math.round((cells.length * CELL * CELL + upToOpenEdges(g, walls, cells)) / 1000) / 10,
             min: { x: round(g.x0 + minI * CELL), y: round(g.y0 + minJ * CELL) },
             max: { x: round(g.x0 + (maxI + 1) * CELL), y: round(g.y0 + (maxJ + 1) * CELL) },
             inside: { x: round(g.x0 + (bi + 0.5) * CELL), y: round(g.y0 + ((best - bi) / g.w + 0.5) * CELL) },

@@ -2,7 +2,7 @@
 
 Code that runs in both the browser and the server: the floor plan model and its geometry
 (`floor-plan.ts`), the furniture catalogue and Studio registry (`furniture.ts`), the English and
-Dutch furniture names (`furniture-names.ts`), room detection (`rooms.ts`), the plan symbols for doors and window coverings (`openings.ts`), wall finish bands (`wall-finish.ts`), the drawing styles a plan is shown in (pencil, shadows, sun, marker: `drawing-styles.ts`), where sunlight through the windows falls (`sunlight.ts`), canopies built from their size (`canopy.ts`), the material finishes
+Dutch furniture names (`furniture-names.ts`), room detection (`rooms.ts`), the plan symbols for doors and window coverings (`openings.ts`), wall finish bands (`wall-finish.ts`), the drawing styles a plan is shown in (pencil, shadows, sun, marker: `drawing-styles.ts`), where sunlight through the windows falls (`sunlight.ts`), canopies built from their size (`canopy.ts`), railings and stairwell openings (`railing.ts`), the material finishes
 Studio pieces are drawn with (`materials.ts`), floor patterns (`floor-patterns.ts`), and furniture in 3D as simple parts
 (`furniture-models.ts`): the format the 3D view draws and that AI assistants will use to give Studio
 pieces a model of their own. `scene/` builds the whole plan in three.js: the client draws it with the

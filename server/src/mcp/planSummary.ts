@@ -1,6 +1,9 @@
 import {
+    add,
     type FloorPlan,
     type FurnitureItem,
+    furnitureFrame,
+    scale,
     innerLength,
     openingHeights,
     planBounds,
@@ -18,9 +21,14 @@ import {
     furnitureHeight,
     furnitureSpan,
     isCanopy,
+    isRailing,
+    isStairwell,
+    railingOf,
+    stairwellOf,
+    stairwellSideNormal,
 } from '../../../shared/furniture';
 import { allRooms, isOutdoors, roomsAlong } from '../../../shared/rooms';
-import { compassOf, facingOf, furnitureLabel, sideNormal } from './planEdits';
+import { compassOf, facingOf, furnitureLabel, nearestCompass, sideNormal } from './planEdits';
 import { stairEnds } from './stairEnds';
 
 // A plan described for an AI model: everything it needs to talk about the plan and edit it by id,
@@ -30,6 +38,23 @@ const r = (v: number) => Math.round(v * 10) / 10;
 const rp = (p: Point) => ({ x: r(p.x), y: r(p.y) });
 
 export { furnitureLabel };
+
+/** A railing in the terms of add_railing: its two ends, and how it is made. */
+const describeRailing = (f: FurnitureItem) => {
+    const { d } = furnitureFrame(f);
+    const { filling, material } = railingOf(f);
+    return { from: rp(add(f, scale(d, -f.width / 2))), to: rp(add(f, scale(d, f.width / 2))), filling, material };
+};
+
+/** A stairwell opening in the terms of add_stairwell. */
+const describeStairwell = (f: FurnitureItem) => {
+    const { round, railed, railing } = stairwellOf(f);
+    return {
+        round,
+        railing_sides: railed.map((side) => nearestCompass(stairwellSideNormal(f, side))),
+        ...(railed.length > 0 ? railing : {}),
+    };
+};
 
 /** A canopy in the terms of add_canopy and update_canopy, with what stands under it. */
 const describeCanopy = (f: FurnitureItem) => {
@@ -159,10 +184,12 @@ export const describePlan = (plan: FloorPlan) => {
                 ...(furnitureSpan(f).bottom > 0 ? { elevation: r(furnitureSpan(f).bottom) } : {}),
                 facing: facingOf(f.angle),
                 room: roomOf({ x: f.x, y: f.y }),
-                ...(entry.flat ? { lies_flat: true } : {}),
+                ...(entry.flat && !isStairwell(f) ? { lies_flat: true } : {}),
                 ...(f.color ? { color: f.color } : {}),
                 ...(f.builtIn ? { built_in: true } : {}),
                 ...(isCanopy(f) ? { canopy: describeCanopy(f) } : {}),
+                ...(isRailing(f) ? { railing: describeRailing(f) } : {}),
+                ...(isStairwell(f) ? { stairwell: describeStairwell(f) } : {}),
                 ...(f.spec ? { spec: f.spec } : {}),
             };
         }),

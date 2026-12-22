@@ -14,7 +14,7 @@ import {
     wallPieces,
     wallPolygons,
 } from '../floor-plan';
-import { type CatalogItem, canopyPostItems, catalogItem, hangsOnWall } from '../furniture';
+import { type CatalogItem, canopyPostItems, catalogItem, furnitureOutline, hangsOnWall } from '../furniture';
 import { allRooms, type RoomInfo } from '../rooms';
 
 /**
@@ -71,6 +71,8 @@ export const walkColliders = (plan: FloorPlan, entryOf: (type: string) => Catalo
     }
     for (const item of plan.furniture) {
         const entry = entryOf(item.type);
+        // Nobody walks over the hole in the floor.
+        if (entry.shape === 'stairwell') out.push(collider(furnitureOutline(item)));
         if (entry.flat || hangsOnWall(entry.shape)) continue;
         // Under a canopy only its posts are in the way.
         if (entry.shape === 'canopy') out.push(...canopyPostItems(item).map((post) => collider(itemCorners(post))));

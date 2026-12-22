@@ -1,6 +1,17 @@
 // Furniture catalogue and placement rules. Pure: no React, no DOM.
 
 import { type CanopySpec, canopyParts, DEFAULT_CANOPY } from './canopy';
+import {
+    DEFAULT_RAILING,
+    DEFAULT_STAIRWELL,
+    RAILING_HEIGHT,
+    RAILING_THICKNESS,
+    type RailingSpec,
+    type StairwellSide,
+    type StairwellSpec,
+    stairwellOutline,
+    stairwellRails,
+} from './railing';
 import { type FurnitureModel, paintingBottom } from './furniture-models';
 
 import {
@@ -29,6 +40,7 @@ export const FURNITURE_CATEGORIES = [
     'rugs',
     'decor',
     'outdoor',
+    'stairs',
 ] as const;
 export type FurnitureCategory = (typeof FURNITURE_CATEGORIES)[number];
 
@@ -71,7 +83,9 @@ export type FurnitureShape =
     | 'basket'
     | 'roomDivider'
     | 'painting'
-    | 'canopy';
+    | 'canopy'
+    | 'railing'
+    | 'stairwell';
 
 export type CatalogItem = {
     type: string;
@@ -100,6 +114,10 @@ export type CatalogItem = {
     hqModel?: string;
     /** Canopies: the roof, slope, frame and materials it comes with. */
     canopy?: CanopySpec;
+    /** Railings: the filling and material they come with. */
+    railing?: RailingSpec;
+    /** Stairwell openings: the shape and railing they come with. */
+    stairwell?: StairwellSpec;
 };
 
 const item = (
@@ -152,10 +170,17 @@ export const SHAPE_DESCRIPTIONS: Record<FurnitureShape, string> = {
     roomDivider: 'a freestanding room divider or screen: an upright panel of slats on two feet',
     painting: "a framed painting, print or artwork hung on a wall (its height is the artwork's own height)",
     canopy: 'a canopy, veranda or pergola: a roof on posts',
+    railing: 'a railing or balustrade: posts with a handrail and a filling',
+    stairwell: 'a stairwell: an opening in the floor, with a railing around it',
 };
 
-/** Every shape, in the order SHAPE_DESCRIPTIONS lists them. */
-export const FURNITURE_SHAPES = (Object.keys(SHAPE_DESCRIPTIONS) as FurnitureShape[]).filter((s) => s !== 'canopy');
+/** Shapes built from choices of their own, which a Studio piece cannot have. */
+const PARAMETRIC_SHAPES: FurnitureShape[] = ['canopy', 'railing', 'stairwell'];
+
+/** Every shape furniture can be made in, in the order SHAPE_DESCRIPTIONS lists them. */
+export const FURNITURE_SHAPES = (Object.keys(SHAPE_DESCRIPTIONS) as FurnitureShape[]).filter(
+    (s) => !PARAMETRIC_SHAPES.includes(s),
+);
 
 /** Rough height of each shape in cm: how long a shadow it throws in the sun. Rugs throw none. */
 export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
@@ -197,6 +222,8 @@ export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
     roomDivider: 180,
     painting: 60,
     canopy: 260,
+    railing: RAILING_HEIGHT,
+    stairwell: RAILING_HEIGHT,
 };
 
 /**
@@ -239,6 +266,44 @@ export const isCanopy = (item: Pick<FurnitureItem, 'type'>) => catalogItem(item.
 export const canopyOf = (item: Pick<FurnitureItem, 'type' | 'canopy'>): CanopySpec =>
     item.canopy ?? catalogItem(item.type).canopy ?? DEFAULT_CANOPY;
 
+/** Railings and balustrades: a run of posts with a handrail (see railing.ts). */
+export const isRailing = (item: Pick<FurnitureItem, 'type'>) => catalogItem(item.type).shape === 'railing';
+export const railingOf = (item: Pick<FurnitureItem, 'type' | 'railing'>): RailingSpec =>
+    item.railing ?? catalogItem(item.type).railing ?? DEFAULT_RAILING;
+
+/** Stairwells: an opening in the floor, with a railing along some of its sides (see railing.ts). */
+export const isStairwell = (item: Pick<FurnitureItem, 'type'>) => catalogItem(item.type).shape === 'stairwell';
+export const stairwellOf = (item: Pick<FurnitureItem, 'type' | 'stairwell'>): StairwellSpec =>
+    item.stairwell ?? catalogItem(item.type).stairwell ?? DEFAULT_STAIRWELL;
+
+/** The catalogue's type for a stairwell of this shape, so its name says what it is. */
+export const stairwellType = (round: boolean) => (round ? 'roundStairwell' : 'stairwell');
+
+/** The way out of a stairwell over one of its sides, on the plan. */
+export const stairwellSideNormal = (item: FurnitureItem, side: StairwellSide): Point => {
+    const { d, f } = furnitureFrame(item);
+    if (side === 'front') return f;
+    if (side === 'back') return scale(f, -1);
+    return side === 'right' ? d : scale(d, -1);
+};
+
+/** The railings around a stairwell as things standing on the floor, piece by piece. */
+export const stairwellRailItems = (item: FurnitureItem): FurnitureItem[] => {
+    const { d, f } = furnitureFrame(item);
+    return stairwellRails(stairwellOf(item), item.width, item.depth).flatMap((line) =>
+        line.slice(1).map((b, i) => {
+            const a = line[i]!;
+            return {
+                ...item,
+                ...add(item, add(scale(d, (a.x + b.x) / 2), scale(f, (a.y + b.y) / 2))),
+                width: Math.hypot(b.x - a.x, b.y - a.y),
+                depth: RAILING_THICKNESS,
+                angle: item.angle + (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI,
+            };
+        }),
+    );
+};
+
 /** An item made this deep. A canopy against a wall keeps its back where it is; the rest grows around its middle. */
 export const withDepth = (item: FurnitureItem, depth: number): FurnitureItem => {
     if (!isCanopy(item) || canopyOf(item).freestanding) return { ...item, depth };
@@ -269,6 +334,12 @@ const ROUND_SHAPES: FurnitureShape[] = ['roundTable', 'ovalTable', 'roundRug', '
 
 /** An item's outline seen from above, for drawing only that: an ellipse for round things, else its rectangle. */
 export const furnitureOutline = (item: FurnitureItem): Point[] => {
+    if (isStairwell(item)) {
+        const { d, f } = furnitureFrame(item);
+        return stairwellOutline(stairwellOf(item), item.width, item.depth).map((p) =>
+            add(item, add(scale(d, p.x), scale(f, p.y))),
+        );
+    }
     if (!ROUND_SHAPES.includes(catalogItem(item.type).shape)) return furnitureCorners(item);
     const { d, f } = furnitureFrame(item);
     return Array.from({ length: 48 }, (_, i) => {
@@ -357,6 +428,18 @@ export const CATALOG: CatalogItem[] = [
         ...item('pergola', 'outdoor', 'canopy', 400, 300),
         height: 240,
         canopy: { roof: 'slats', slope: 0, freestanding: true, frame: 'oak', roofing: 'oak' },
+    },
+
+    { ...item('stairwell', 'stairs', 'stairwell', 220, 100), flat: true, stairwell: DEFAULT_STAIRWELL },
+    {
+        ...item('roundStairwell', 'stairs', 'stairwell', 180, 180),
+        flat: true,
+        stairwell: { ...DEFAULT_STAIRWELL, round: true },
+    },
+    { ...item('railing', 'stairs', 'railing', 200, RAILING_THICKNESS), railing: DEFAULT_RAILING },
+    {
+        ...item('glassRailing', 'stairs', 'railing', 200, RAILING_THICKNESS),
+        railing: { filling: 'glass', material: 'aluminium' },
     },
 ];
 

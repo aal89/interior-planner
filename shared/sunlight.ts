@@ -16,7 +16,7 @@ import {
     scale,
     wallFrame,
 } from './floor-plan';
-import { catalogItem, furnitureSpan, hangsOnWall, isOverhead } from './furniture';
+import { catalogItem, furnitureSpan, hangsOnWall, isOverhead, isRailing, isStairwell, railingOf } from './furniture';
 import { roomAt } from './rooms';
 
 /** How far past a wall face to look for the room (or the outside) on that side, in cm. */
@@ -100,6 +100,8 @@ export const sunlight = (plan: FloorPlan, direction: Point, elevation: number): 
             const { top } = furnitureSpan(item);
             // The light comes in below what hangs overhead.
             if (!top || hangsOnWall(catalogItem(item.type).shape) || isOverhead(item)) continue;
+            // It shines through a railing, unless that is closed.
+            if (isStairwell(item) || (isRailing(item) && railingOf(item).filling !== 'solid')) continue;
             const foot = furnitureCorners(item);
             const t = throwOf(top);
             shadows.push(hull([...foot, ...foot.map((p) => add(p, t))]));

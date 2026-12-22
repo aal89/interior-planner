@@ -38,7 +38,18 @@ import {
     wallPolygons,
 } from '../floor-plan';
 import { CANOPY_MATERIAL_LOOK, type CanopyMaterial, canopyParts } from '../canopy';
-import { type CatalogItem, canopyOf, catalogItem, hangsOnWall, SHAPE_HEIGHT } from '../furniture';
+import {
+    type CatalogItem,
+    canopyOf,
+    catalogItem,
+    furnitureOutline,
+    hangsOnWall,
+    isStairwell,
+    railingOf,
+    SHAPE_HEIGHT,
+    stairwellOf,
+} from '../furniture';
+import { type RailingSpec, railingLine, railingParts, stairwellRails } from '../railing';
 import {
     type ModelPart,
     PART_MATERIAL_COLORS,
@@ -54,6 +65,7 @@ import type { HqTemplate, SceneAssets } from './assets';
 import { ACCENT, BODY, BODY_ROUGHNESS, buildFurnitureModel, GLASS, LIGHT } from './furniture-3d';
 import { Kit, type KitMaterial } from './mesh-kit';
 import { buildOutdoor } from './outdoor-3d';
+import { insidePolygon, sheet } from './sheet';
 
 export type BuildOptions = {
     /** Where pictures on surfaces and high-quality models come from. */
@@ -753,6 +765,75 @@ const buildCanopy = (item: FurnitureItem, height: number, mats: Materials, group
     }
 };
 
+/** A railing along `line`, a run of points in its item's frame. */
+const buildRailing = (
+    spec: RailingSpec,
+    line: Point[],
+    height: number,
+    paint: string | undefined,
+    mats: Materials,
+    group: THREE.Group,
+) => {
+    const { color, roughness, metalness } = CANOPY_MATERIAL_LOOK[spec.material];
+    const material = mats.standard(paint ?? color, { roughness, metalness });
+    const parts = railingParts(spec, line, height);
+    for (const p of parts.posts) addMesh(group, prism(square(p.at, p.size), p.bottom, p.top), material);
+    for (const s of parts.spans) {
+        const glass = s.kind === 'panel' && spec.filling === 'glass';
+        addMesh(group, panel(s.a, s.b, s.thick, s.bottom, s.top), glass ? mats.fixed('glass') : material, !glass);
+    }
+};
+
+/** How deep one looks into a stairwell, and how thick the floor is that it goes through. */
+const WELL_DEPTH = 120;
+const WELL_EDGE = 30;
+
+/** Upright faces along `edge` (a run of plan points), all turned to the side `towards` is on. */
+const curtain = (edge: [Point, Point][], bottom: number, top: number, towards: Point, away = false) => {
+    const positions: number[] = [];
+    for (const [a, b] of edge) {
+        // Seen from the left of a → b (y down), its corners go round the right way.
+        const left = (b.x - a.x) * (towards.y - a.y) - (b.y - a.y) * (towards.x - a.x) < 0;
+        const [p, q] = left !== away ? [b, a] : [a, b];
+        positions.push(p.x, bottom, p.y, q.x, bottom, q.y, q.x, top, q.y);
+        positions.push(p.x, bottom, p.y, q.x, top, q.y, p.x, top, p.y);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.computeVertexNormals();
+    return geometry;
+};
+
+/**
+ * What one sees through the openings in the floor: the edge of the floor, and the dark below it.
+ * Openings that overlap are one, so there is no edge where one runs through another.
+ */
+const buildWells = (holes: Point[][], mats: Materials, group: THREE.Group) => {
+    const edgeMaterial = mats.standard('#e3dfd8', { roughness: 0.9 });
+    const dark = mats.standard('#2c2a28', { roughness: 1 });
+    holes.forEach((hole, i) => {
+        const middle = scale(
+            hole.reduce((sum, p) => add(sum, p), { x: 0, y: 0 }),
+            1 / hole.length,
+        );
+        const edge = hole.flatMap((a, k): [Point, Point][] => {
+            const b = hole[(k + 1) % hole.length]!;
+            const count = holes.length === 1 ? 1 : Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 5));
+            const at = (t: number) => add(a, scale(sub(b, a), t / count));
+            return Array.from({ length: count }, (_, j): [Point, Point] => [at(j), at(j + 1)]).filter(
+                ([p, q]) => !holes.some((other, o) => o !== i && insidePolygon(scale(add(p, q), 0.5), other)),
+            );
+        });
+        if (edge.length > 0) {
+            addMesh(group, curtain(edge, -WELL_EDGE, 0, middle), edgeMaterial, false);
+            addMesh(group, curtain(edge, -WELL_DEPTH, -WELL_EDGE, middle), dark, false);
+        }
+        const bottom = sheet(hole, []);
+        bottom.translate(0, -WELL_DEPTH, 0);
+        addMesh(group, bottom, dark, false);
+    });
+};
+
 /** Stands `object` (built along its own x from 0) at `origin`, running in plan direction `u`. */
 const placeAlong = (group: THREE.Group, object: THREE.Object3D, origin: Point, u: Point) => {
     object.position.x += origin.x;
@@ -1088,7 +1169,13 @@ const buildFurniture = (
             built.set(key, detailed);
         }
         if (entry.shape === 'canopy') buildCanopy(item, height, mats, partsGroup);
-        else if (detailed) {
+        else if (entry.shape === 'railing')
+            buildRailing(railingOf(item), railingLine(item.width), height, item.color, mats, partsGroup);
+        else if (entry.shape === 'stairwell') {
+            const well = stairwellOf(item);
+            for (const line of stairwellRails(well, item.width, item.depth))
+                buildRailing(well.railing, line, height, item.color, mats, partsGroup);
+        } else if (detailed) {
             const paint = detailedMaterial(item, entry, mats);
             for (const template of detailed) {
                 const m = new THREE.Mesh(template.geometry, paint(template.userData.kitMaterial as KitMaterial));
@@ -1125,7 +1212,7 @@ export type PlanScene = {
     /** The whole plan, scaled to metres. */
     root: THREE.Group;
     /** The floor, to put a texture on when it is drawn. */
-    floor: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
+    floor: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     /**
      * Shows walls that stand between `camera` (its spot on the plan, cm) and the middle of the plan
      * low, like a dollhouse with its front open, and the others full height; null shows every wall
@@ -1149,14 +1236,33 @@ export const buildPlanScene = (
     const heights = planHeights(plan);
     const group = new THREE.Group();
 
-    const width = bounds.max.x - bounds.min.x + 2 * FLOOR_MARGIN;
-    const depth = bounds.max.y - bounds.min.y + 2 * FLOOR_MARGIN;
-    const floorGeometry = new THREE.PlaneGeometry(width, depth);
-    floorGeometry.rotateX(-Math.PI / 2);
-    const floor = new THREE.Mesh(floorGeometry, new THREE.MeshStandardMaterial({ color: '#ebe8e2', roughness: 0.9 }));
-    floor.position.set((bounds.min.x + bounds.max.x) / 2, 0, (bounds.min.y + bounds.max.y) / 2);
+    const [west, east] = [bounds.min.x - FLOOR_MARGIN, bounds.max.x + FLOOR_MARGIN];
+    const [north, south] = [bounds.min.y - FLOOR_MARGIN, bounds.max.y + FLOOR_MARGIN];
+    const slab: Point[] = [
+        { x: west, y: north },
+        { x: east, y: north },
+        { x: east, y: south },
+        { x: west, y: south },
+    ];
+    const holes = plan.furniture.filter(isStairwell).map(furnitureOutline);
+    const floor = new THREE.Mesh(
+        sheet(slab, holes),
+        new THREE.MeshStandardMaterial({ color: '#ebe8e2', roughness: 0.9 }),
+    );
     floor.receiveShadow = true;
     group.add(floor);
+    if (holes.length > 0) {
+        buildWells(holes, mats, group);
+        // Sides on the floor, so the wells do not show under it from low down. A lawn hides them itself.
+        const sides = slab.map((a, i): [Point, Point] => [a, slab[(i + 1) % 4]!]);
+        if (!options.outdoor)
+            addMesh(
+                group,
+                curtain(sides, -WELL_DEPTH - 1, 0, { x: (west + east) / 2, y: (north + south) / 2 }, true),
+                mats.standard('#ebe8e2', { roughness: 0.9 }),
+                false,
+            );
+    }
 
     // Walls: cut low everywhere when asked, else full height with a low twin for the cutaway.
     const cutaway: CutawayWall[] = [];
@@ -1177,7 +1283,7 @@ export const buildPlanScene = (
     }
     const centre = { x: (bounds.min.x + bounds.max.x) / 2, y: (bounds.min.y + bounds.max.y) / 2 };
     buildStairs(plan, heights, options.cut, mats, group);
-    if (options.outdoor) buildOutdoor(plan, bounds, FLOOR_MARGIN, mats, group);
+    if (options.outdoor) buildOutdoor(plan, bounds, FLOOR_MARGIN, mats, group, holes);
     let disposed = false;
     buildFurniture(plan, options.entryOf ?? catalogItem, mats, group, (url, color, partsGroup, fit) => {
         options.assets.model(url, color, (template) => {

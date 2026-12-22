@@ -30,6 +30,7 @@ import {
 } from '../../../shared/drawing-styles';
 import { CANOPY_MATERIAL_LOOK, type CanopyPart, canopyClearance, canopyParts } from '../../../shared/canopy';
 import {
+    type CatalogItem,
     canopyOf,
     catalogItem,
     furnitureHeight,
@@ -38,6 +39,11 @@ import {
     hangsOnWall,
     isCanopy,
     isOverhead,
+    isRailing,
+    isStairwell,
+    railingOf,
+    stairwellOf,
+    stairwellRailItems,
 } from '../../../shared/furniture';
 import { type Arc, coveringSymbol, doorSymbol } from '../../../shared/openings';
 import { allRooms } from '../../../shared/rooms';
@@ -53,6 +59,10 @@ import { furnitureLabel } from './planSummary';
 // colour with its front edge drawn thick, numbered. A legend says what each number is. North is up,
 // with a 1 m grid. Wall finishes are a band of their colour along the wall. Notes are their leader line with a label where the text sits. Drawn in plain code,
 // like the model previews.
+
+/** What colour an item is drawn in: its paint, its material, or its type's. */
+const bodyColor = (f: FurnitureItem, entry: CatalogItem) =>
+    f.color ?? (isRailing(f) ? CANOPY_MATERIAL_LOOK[railingOf(f).material].color : (entry.color ?? '#d8d2c8'));
 
 /** A part of a canopy as an item of its own, to draw it where it is on the plan. */
 const partItem = (f: FurnitureItem, p: CanopyPart): FurnitureItem => {
@@ -147,10 +157,11 @@ const thick = (raster: Raster, a: Pt, b: Pt, color: RGB, width: number) => {
 };
 
 /** A closed outline cut into dashes, `on` px long and `off` px apart, running on round its corners. */
-const dashes = (points: Pt[], on: number, off: number): [Pt, Pt][] => {
+const dashes = (points: Pt[], on: number, off: number, closed = true): [Pt, Pt][] => {
     const out: [Pt, Pt][] = [];
     let phase = 0;
     points.forEach((a, i) => {
+        if (!closed && i === points.length - 1) return;
         const b = points[(i + 1) % points.length]!;
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
         const at = (t: number): Pt => [a[0] + ((b[0] - a[0]) * t) / len, a[1] + ((b[1] - a[1]) * t) / len];
@@ -308,8 +319,8 @@ export const planPicture = (
         const passes = sketch && sketch.secondPass > 0 ? new Mask(width, height) : null;
         const lines = sketch ? new Mask(width, height) : null;
         for (const { f, n, entry, corners } of shapes) {
-            const colour = rgb(f.color ?? entry.color ?? '#d8d2c8');
-            const front = !entry.flat && !hangsOnWall(entry.shape);
+            const colour = rgb(bodyColor(f, entry));
+            const front = !entry.flat && !hangsOnWall(entry.shape) && !isRailing(f);
             if (sketch) {
                 passes?.outline(
                     corners.map(([x, y]): Pt => [x + sketch.offset, y + sketch.offset * 0.75]),
@@ -333,11 +344,40 @@ export const planPicture = (
         if (!sketch || !pencil) return;
         passes?.grained(sketch.grain).paint(raster, pencil, sketch.secondPass);
         for (const { f, entry, corners } of shapes)
-            raster.fill(corners, rgb(f.color ?? entry.color ?? '#d8d2c8'), entry.flat ? 0.55 : 0.92);
+            raster.fill(corners, rgb(bodyColor(f, entry)), entry.flat ? 0.55 : 0.92);
         lines?.grained(sketch.grain).paint(raster, pencil, 1);
     };
     const above = items.filter((i) => isOverhead(i.f));
-    const rugs = items.filter((i) => i.entry.flat && !isOverhead(i.f));
+    // Openings in the floor, as architects draw them: a dashed cross, with the railing along their sides.
+    for (const { f, n } of items) {
+        if (!isStairwell(f)) continue;
+        const well = stairwellOf(f);
+        const outline = furnitureOutline(f).map(px);
+        raster.fill(outline, [250, 250, 250]);
+        raster.outline(outline, OUTLINE);
+        const corners = furnitureCorners(f);
+        const k = well.round ? Math.SQRT1_2 : 1;
+        const [a, b, c, d] = corners.map((p) => px({ x: f.x + (p.x - f.x) * k, y: f.y + (p.y - f.y) * k })) as [
+            Pt,
+            Pt,
+            Pt,
+            Pt,
+        ];
+        for (const cross of [
+            [a, c],
+            [b, d],
+        ])
+            for (const [p, q] of dashes(cross, 8, 6, false)) raster.line(p, q, [120, 120, 120]);
+        for (const rail of stairwellRailItems(f))
+            raster.fill(
+                furnitureCorners(rail).map(px),
+                rgb(f.color ?? CANOPY_MATERIAL_LOOK[well.railing.material].color),
+            );
+        const key = String(n);
+        legend[key] = { id: f.id, what: furnitureLabel(f.type) };
+        labels.push({ key, at: px(f) });
+    }
+    const rugs = items.filter((i) => i.entry.flat && !isStairwell(i.f) && !isOverhead(i.f));
     const standing = items.filter((i) => !i.entry.flat && !isOverhead(i.f));
     drawLayer(rugs);
 

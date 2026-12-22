@@ -78,6 +78,7 @@ import {
     MIN_CANOPY_HEIGHT,
     MIN_CANOPY_POSTS,
 } from '@shared/canopy';
+import { RAILING_FILLINGS, type RailingSpec, STAIRWELL_SIDES, type StairwellSpec } from '@shared/railing';
 import {
     canBeBuiltIn,
     canopyOf,
@@ -85,6 +86,11 @@ import {
     furnitureHeight,
     furnitureSpan,
     isCanopy,
+    isRailing,
+    isStairwell,
+    railingOf,
+    stairwellOf,
+    stairwellType,
     withDepth,
 } from '@shared/furniture';
 import { cn } from '@/lib/utils';
@@ -867,8 +873,8 @@ const SpecFields = ({
     );
 };
 
-/** One material out of the canopy's, as swatches with their name. */
-const CanopyMaterialPicker = ({
+/** One material for a canopy or railing, as swatches with their name. */
+const MaterialPicker = ({
     label,
     value,
     onChange,
@@ -967,17 +973,94 @@ const CanopyFields = ({
                 </span>
                 <Switch checked={canopy.freestanding} onCheckedChange={(freestanding) => set({ freestanding })} />
             </label>
-            <CanopyMaterialPicker
+            <MaterialPicker
                 label={t.canopy.frame}
                 value={canopy.frame}
                 // Paint from the fill tool goes over the material: choosing a material takes it off.
                 onChange={(frame) => onChange({ canopy: { ...canopy, frame }, color: undefined })}
             />
             {canopy.roof !== 'glass' && (
-                <CanopyMaterialPicker
+                <MaterialPicker
                     label={t.canopy.roofing}
                     value={canopy.roofing}
                     onChange={(roofing) => set({ roofing })}
+                />
+            )}
+        </>
+    );
+};
+
+/** A railing's filling and material. */
+const RailingFields = ({ railing, onChange }: { railing: RailingSpec; onChange: (railing: RailingSpec) => void }) => {
+    const { t } = useLanguage();
+    return (
+        <>
+            <Segmented
+                label={t.railing.filling}
+                options={RAILING_FILLINGS.map((value) => ({ value, label: t.railing.fillings[value] }))}
+                value={railing.filling}
+                onChange={(filling) => onChange({ ...railing, filling })}
+            />
+            <MaterialPicker
+                label={t.railing.material}
+                value={railing.material}
+                onChange={(material) => onChange({ ...railing, material })}
+            />
+        </>
+    );
+};
+
+/** A stairwell opening's shape, which of its sides have a railing, and that railing. */
+const StairwellFields = ({
+    item,
+    onChange,
+}: {
+    item: FurnitureItem;
+    onChange: (patch: Partial<FurnitureItem>) => void;
+}) => {
+    const { t } = useLanguage();
+    const well = stairwellOf(item);
+    const set = (patch: Partial<StairwellSpec>) => onChange({ stairwell: { ...well, ...patch } });
+    return (
+        <>
+            <Segmented
+                label={t.railing.shape}
+                options={[
+                    { value: 'square', label: t.railing.square },
+                    { value: 'round', label: t.railing.round },
+                ]}
+                value={well.round ? 'round' : 'square'}
+                onChange={(shape) => {
+                    const round = shape === 'round';
+                    onChange({ type: stairwellType(round), stairwell: { ...well, round } });
+                }}
+            />
+            <div>
+                <p className="mb-1 text-xs text-muted-foreground">{t.railing.sides}</p>
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">
+                    {STAIRWELL_SIDES.map((side) => (
+                        <label key={side} className="flex items-center gap-2 text-sm text-foreground">
+                            <Switch
+                                checked={well.railed.includes(side)}
+                                onCheckedChange={(on) =>
+                                    set({
+                                        railed: STAIRWELL_SIDES.filter((s) =>
+                                            s === side ? on : well.railed.includes(s),
+                                        ),
+                                    })
+                                }
+                            />
+                            {t.railing.side[side]}
+                        </label>
+                    ))}
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">{t.railing.sidesHint}</p>
+            </div>
+            {well.railed.length > 0 && (
+                <RailingFields
+                    railing={well.railing}
+                    // Paint goes over the material: choosing a material takes it off.
+                    onChange={(railing) => onChange({ stairwell: { ...well, railing }, color: undefined })}
                 />
             )}
         </>
@@ -1005,6 +1088,8 @@ export const FurnitureInspector = ({
 }) => {
     const { t } = useLanguage();
     const canopy = isCanopy(item);
+    const railing = isRailing(item);
+    const stairwell = isStairwell(item);
     return (
         <Panel title={furnitureName(t, item.type)} onClose={onClose} onDelete={onDelete}>
             <div className="grid grid-cols-2 gap-2">
@@ -1039,7 +1124,7 @@ export const FurnitureInspector = ({
             />
             <HeightField
                 id="furniture-height"
-                label={t.view3d.height}
+                label={stairwell ? t.railing.height : t.view3d.height}
                 value={item.height}
                 fallback={furnitureHeight({ type: item.type })}
                 min={canopy ? MIN_CANOPY_HEIGHT : 0}
@@ -1047,7 +1132,14 @@ export const FurnitureInspector = ({
                 onChange={(height) => onChange({ height })}
             />
             {canopy && <CanopyFields item={item} onChange={onChange} />}
-            {!canopy && (
+            {stairwell && <StairwellFields item={item} onChange={onChange} />}
+            {railing && (
+                <RailingFields
+                    railing={railingOf(item)}
+                    onChange={(next) => onChange({ railing: next, color: undefined })}
+                />
+            )}
+            {!canopy && !stairwell && (
                 <HeightField
                     id="furniture-elevation"
                     label={t.view3d.elevation}
@@ -1075,7 +1167,9 @@ export const FurnitureInspector = ({
                     />
                 </label>
             )}
-            {!canopy && <FurnitureColorPicker value={item.color} onChange={(color) => onChange({ color })} />}
+            {!canopy && !railing && !stairwell && (
+                <FurnitureColorPicker value={item.color} onChange={(color) => onChange({ color })} />
+            )}
             <ActionButton icon={Copy01Icon} label={t.furniture.duplicate} onClick={onDuplicate} />
             <SpecFields item={item} onChange={(spec) => onChange({ spec })} />
             <ActionButton

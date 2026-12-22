@@ -60,7 +60,15 @@ import {
     withoutOrphans,
 } from '../../../shared/floor-plan';
 import {
+    RAILING_FILLINGS,
+    RAILING_THICKNESS,
+    type RailingFilling,
+    STAIRWELL_SIDES,
+    type StairwellSide,
+} from '../../../shared/railing';
+import {
     CANOPY_MATERIALS,
+    type CanopyMaterial,
     CANOPY_ROOFS,
     canopyClearance,
     MAX_CANOPY_BEAMS,
@@ -81,6 +89,12 @@ import {
     HEAD_HEIGHT,
     hangsOnWall,
     isCanopy,
+    isRailing,
+    isStairwell,
+    railingOf,
+    stairwellOf,
+    stairwellSideNormal,
+    stairwellType,
     isKnownType,
     placeFurniture,
     withDepth,
@@ -119,6 +133,10 @@ export const compassOf = (v: Point): Compass | null => {
     if (x < -0.98) return 'west';
     return null;
 };
+
+/** The compass point a direction is closest to. */
+export const nearestCompass = (v: Point): Compass =>
+    Math.abs(v.x) > Math.abs(v.y) ? (v.x > 0 ? 'east' : 'west') : v.y > 0 ? 'south' : 'north';
 
 /** Which way an item at this angle faces, when it is one of the four. */
 export const facingOf = (angle: number): Compass | null => {
@@ -200,6 +218,28 @@ const spiralFields = {
         .describe(
             'Spiral only: how far it winds from the first step to the last, in degrees; default 360, a full turn',
         ),
+};
+
+const railingFields = {
+    filling: z
+        .enum(RAILING_FILLINGS)
+        .optional()
+        .describe('Between the posts: bars (upright), glass, cables (steel) or solid (closed). Default bars'),
+    material: z.enum(CANOPY_MATERIALS).optional().describe('Of the posts, handrail and bars. Default black'),
+    height: z.number().min(30).max(250).optional().describe('Top of the railing, cm; default 100'),
+};
+const stairwellFields = {
+    width: size.min(40).max(2000).optional().describe('From west to east when not turned, cm; round: its diameter'),
+    depth: size.min(40).max(2000).optional().describe('From north to south when not turned, cm'),
+    round: z.boolean().optional().describe('A round (or oval) opening, for a spiral stair'),
+    railing_sides: z
+        .array(z.enum(COMPASS))
+        .max(4)
+        .optional()
+        .describe(
+            'The sides with a railing (of a round opening: the quarter around that side). Leave out the side where the stair comes up',
+        ),
+    ...railingFields,
 };
 
 export const operationSchema = z.discriminatedUnion('op', [
@@ -403,6 +443,36 @@ export const operationSchema = z.discriminatedUnion('op', [
         .describe(
             'Changes a canopy; what you leave out stays, and every part adjusts to a new size. A canopy against a wall stays against it when its depth changes. Move or turn it with update_furniture.',
         ),
+    z
+        .object({
+            op: z.literal('add_railing'),
+            points: z
+                .array(point)
+                .min(2)
+                .max(30)
+                .describe('The line it follows, corner by corner; each stretch becomes a railing of its own'),
+            ...railingFields,
+        })
+        .describe(
+            'A railing or balustrade: along a landing, a mezzanine, a balcony or a terrace. Around a stairwell use add_stairwell, which has its own.',
+        ),
+    z
+        .object({ op: z.literal('update_railing'), railing_id: z.string(), ...railingFields })
+        .describe('Changes a railing. Move, turn or lengthen (width) it with update_furniture.'),
+    z
+        .object({
+            op: z.literal('add_stairwell'),
+            x: cm.describe('Centre'),
+            y: cm,
+            angle: cm.optional().describe('Turn in degrees, clockwise; default 0'),
+            ...stairwellFields,
+        })
+        .describe(
+            'A stairwell: an opening in an upper floor, over the stair of the floor below, with a railing around it. Without railing_sides every side that is not along a wall gets one. The stair itself belongs on the plan of the floor below: put the opening at the same x and y as that stair, and as large as its footprint.',
+        ),
+    z
+        .object({ op: z.literal('update_stairwell'), stairwell_id: z.string(), ...stairwellFields })
+        .describe('Changes a stairwell opening; what you leave out stays. Move or turn it with update_furniture.'),
     z
         .object({
             op: z.literal('update_furniture'),
@@ -682,6 +752,8 @@ const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
             (o) =>
                 o.id !== item.id &&
                 !catalogItem(o.type).flat &&
+                // Railings meet in a post.
+                !(isRailing(o) && isRailing(item)) &&
                 solid(o).some((p) => solid(item).some((q) => meet(p, q) && overlaps(p, q))),
         );
         if (hit.length > 0)
@@ -689,6 +761,21 @@ const placementWarnings = (plan: FloorPlan, item: FurnitureItem): string[] => {
                 `${isCanopy(item) ? 'A post of ' : ''}${where(item)} overlaps ${hit.map((o) => (isCanopy(o) ? `a post of ${where(o)}` : where(o))).join(', ')}`,
             );
     }
+    // Nothing stands over an opening in the floor, but the railing along it and what hangs there may.
+    const onFloor = (f: FurnitureItem) => !isRailing(f) && !isCanopy(f) && furnitureSpan(f).bottom < 1;
+    const wells = plan.furniture.filter((o) => o.id !== item.id && isStairwell(o) && overlaps(o, item));
+    if (isStairwell(item)) {
+        const over = plan.furniture.filter(
+            (o) => o.id !== item.id && !isStairwell(o) && onFloor(o) && overlaps(o, item),
+        );
+        if (over.length > 0)
+            warnings.push(`${where(item)} is under ${over.map(where).join(', ')}: move what stands there`);
+        if (STAIRWELL_SIDES.every((s) => stairwellOf(item).railed.includes(s) || alongWall(plan, item, s)))
+            warnings.push(
+                `${where(item)} is closed on every side by a railing or a wall: leave the side where the stair comes up out of railing_sides`,
+            );
+    } else if (wells.length > 0 && onFloor(item))
+        warnings.push(`${where(item)} stands over ${wells.map(where).join(', ')}, an opening in the floor`);
     if (isCanopy(item)) {
         const { front } = canopyClearance(canopyOf(item), item.width, item.depth, furnitureHeight(item));
         if (front < HEAD_HEIGHT)
@@ -759,7 +846,7 @@ export const applyOperations = (start: FloorPlan, operations: Operation[]): Edit
             const out = applyOne(plan, op);
             plan = withoutOrphans(out.plan);
             results.push({ op: op.op, ...out.result });
-            if (out.furniture) touched.add(out.furniture);
+            for (const id of [out.furniture ?? []].flat()) touched.add(id);
         } catch (err) {
             if (err instanceof EditError) throw new EditError(`Operation ${index + 1} (${op.op}): ${err.message}`);
             throw err;
@@ -796,6 +883,30 @@ const withCanopy = (item: FurnitureItem, op: CanopyChanges): FurnitureItem => {
     // Paint goes over the material: a new one shows.
     if (op.frame_material) delete next.color;
     return next;
+};
+
+const withRailing = (
+    item: FurnitureItem,
+    op: { filling?: RailingFilling | undefined; material?: CanopyMaterial | undefined; height?: number | undefined },
+): FurnitureItem => {
+    const was = railingOf(item);
+    const next = { ...item, railing: { filling: op.filling ?? was.filling, material: op.material ?? was.material } };
+    if (op.height) next.height = op.height;
+    // Paint goes over the material: a new one shows.
+    if (op.material) delete next.color;
+    return next;
+};
+
+/** Whether a side of a stairwell lies along a wall, so nobody can fall in there. */
+const alongWall = (plan: FloorPlan, item: FurnitureItem, side: StairwellSide) => {
+    const n = stairwellSideNormal(item, side);
+    const out = (side === 'left' || side === 'right' ? item.width : item.depth) / 2;
+    const edge = add(item, scale(n, out));
+    return plan.walls.some((w) => {
+        if (w.open) return false;
+        const { point: foot } = projectOnSegment(edge, w.a, w.b);
+        return dist(foot, edge) < w.thickness / 2 + 15;
+    });
 };
 
 /** What came of a canopy, to place things under it: where it stands, its posts, and the room under its beams. */
@@ -861,7 +972,7 @@ const withStairOptions = (
 };
 
 /** One operation's outcome; `furniture` names a piece it placed or changed, to check at the end. */
-type One = { plan: FloorPlan; result: Record<string, unknown>; furniture?: string };
+type One = { plan: FloorPlan; result: Record<string, unknown>; furniture?: string | string[] };
 
 const applyOne = (plan: FloorPlan, op: Operation): One => {
     switch (op.op) {
@@ -1113,6 +1224,99 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 furniture: next.id,
             };
         }
+        case 'add_railing': {
+            const line = op.points.filter((p, i) => i === 0 || dist(p, op.points[i - 1] as Point) >= 1);
+            if (line.length < 2) throw new EditError('a railing needs two points that are apart');
+            const items = line.slice(1).map((b, i): FurnitureItem => {
+                // Stretches meet in one post, so each reaches half a post past a corner it shares.
+                const a = line[i] as Point;
+                const u = scale(sub(b, a), 1 / dist(a, b));
+                const from = i > 0 ? sub(a, scale(u, RAILING_THICKNESS / 2)) : a;
+                const to = i < line.length - 2 ? add(b, scale(u, RAILING_THICKNESS / 2)) : b;
+                const base: FurnitureItem = {
+                    id: newId(),
+                    type: 'railing',
+                    x: (from.x + to.x) / 2,
+                    y: (from.y + to.y) / 2,
+                    angle: ((Math.atan2(u.y, u.x) * 180) / Math.PI + 360) % 360,
+                    width: dist(from, to),
+                    depth: RAILING_THICKNESS,
+                };
+                return withRailing(base, op);
+            });
+            return {
+                plan: { ...plan, furniture: [...plan.furniture, ...items] },
+                result: { railings: items.map((f) => f.id) },
+                furniture: items.map((f) => f.id),
+            };
+        }
+        case 'update_railing': {
+            const found = furnitureById(plan, op.railing_id);
+            if (!isRailing(found)) throw new EditError(`${where(found)} is not a railing.`);
+            const next = withRailing(found, op);
+            return {
+                plan: { ...plan, furniture: plan.furniture.map((f) => (f.id === next.id ? next : f)) },
+                result: { railing: next.id },
+                furniture: next.id,
+            };
+        }
+        case 'add_stairwell':
+        case 'update_stairwell': {
+            const adding = op.op === 'add_stairwell';
+            const type = stairwellType(op.round === true);
+            const found: FurnitureItem = adding
+                ? {
+                      id: newId(),
+                      type,
+                      x: op.x,
+                      y: op.y,
+                      angle: angleFrom(op) ?? 0,
+                      width: op.width ?? (op.round ? op.depth : undefined) ?? catalogItem(type).width,
+                      depth: op.depth ?? (op.round ? op.width : undefined) ?? catalogItem(type).depth,
+                  }
+                : furnitureById(plan, op.stairwell_id);
+            if (!isStairwell(found)) throw new EditError(`${where(found)} is not a stairwell opening.`);
+            const next = { ...found };
+            if (op.round !== undefined) next.type = stairwellType(op.round);
+            if (op.width) next.width = op.width;
+            if (op.depth) next.depth = op.depth;
+            if (op.height) next.height = op.height;
+            if (op.material) delete next.color;
+            const well = stairwellOf(found);
+            const sideTo = (c: Compass) => {
+                const rad = ((STAIR_ANGLE[c] as number) * Math.PI) / 180;
+                const towards = (side: StairwellSide) => {
+                    const n = stairwellSideNormal(next, side);
+                    return n.x * Math.cos(rad) + n.y * Math.sin(rad);
+                };
+                return STAIRWELL_SIDES.reduce((best, s) => (towards(s) > towards(best) + 1e-6 ? s : best));
+            };
+            next.stairwell = {
+                round: op.round ?? well.round,
+                railed: op.railing_sides
+                    ? STAIRWELL_SIDES.filter((s) => op.railing_sides?.some((c) => sideTo(c) === s))
+                    : adding
+                      ? STAIRWELL_SIDES.filter((s) => !alongWall(plan, next, s))
+                      : well.railed,
+                railing: {
+                    filling: op.filling ?? well.railing.filling,
+                    material: op.material ?? well.railing.material,
+                },
+            };
+            return {
+                plan: {
+                    ...plan,
+                    furniture: adding
+                        ? [...plan.furniture, next]
+                        : plan.furniture.map((f) => (f.id === next.id ? next : f)),
+                },
+                result: {
+                    stairwell: next.id,
+                    railing_sides: next.stairwell.railed.map((s) => nearestCompass(stairwellSideNormal(next, s))),
+                },
+                furniture: next.id,
+            };
+        }
         case 'update_furniture': {
             const found = plan.furniture.find((f) => f.id === op.furniture_id);
             if (!found) throw new EditError(`There is no furniture ${op.furniture_id}.`);
@@ -1126,6 +1330,8 @@ const applyOne = (plan: FloorPlan, op: Operation): One => {
                 next.width = catalogItem(op.type).width;
                 next.depth = catalogItem(op.type).depth;
                 delete next.canopy;
+                delete next.railing;
+                delete next.stairwell;
                 if (next.color && op.color === undefined) {
                     dropped.push(`its colour ${next.color}`);
                     delete next.color;

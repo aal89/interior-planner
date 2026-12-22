@@ -765,7 +765,9 @@ export const shapeModel = (shape: FurnitureShape, w: number, d: number, h: numbe
         case 'painting':
             return painting(w, d, h);
         case 'canopy':
-            // Built from its own parts, which slope (see canopy.ts).
+        case 'railing':
+        case 'stairwell':
+            // Built from parts of their own (see canopy.ts and railing.ts).
             return [];
     }
 };
@@ -817,6 +819,8 @@ export const SHAPE_BODY_COLOR: Record<FurnitureShape, string> = {
     roomDivider: TIMBER,
     painting: '#2b2926',
     canopy: '#3d4145',
+    railing: '#1f1f1f',
+    stairwell: '#1f1f1f',
 };
 
 /**

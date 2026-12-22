@@ -65,6 +65,10 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         veranda: 'Veranda',
         canopy: 'Canopy',
         pergola: 'Pergola',
+        stairwell: 'Stairwell opening',
+        roundStairwell: 'Round stairwell opening',
+        railing: 'Railing',
+        glassRailing: 'Glass railing',
     },
     nl: {
         sofa2: 'Bank, 2-zits',
@@ -127,5 +131,9 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         veranda: 'Veranda',
         canopy: 'Overkapping',
         pergola: 'Pergola',
+        stairwell: 'Trapgat',
+        roundStairwell: 'Rond trapgat',
+        railing: 'Balustrade',
+        glassRailing: 'Glazen balustrade',
     },
 };

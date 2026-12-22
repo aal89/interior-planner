@@ -90,6 +90,7 @@ export const FurnitureLibrary = ({
                 depth={c.depth}
                 swatch={c.swatch}
                 canopy={c.canopy}
+                stairwell={c.stairwell}
                 color={c.color}
                 className="h-14 w-full"
             />

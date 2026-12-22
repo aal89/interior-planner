@@ -1,6 +1,14 @@
 import { useId } from 'react';
 
 import { type CanopySpec, canopyParts, DEFAULT_CANOPY } from '@shared/canopy';
+import {
+    DEFAULT_STAIRWELL,
+    RAILING_THICKNESS,
+    railingLine,
+    type StairwellSpec,
+    stairwellOutline,
+    stairwellRails,
+} from '@shared/railing';
 import { canBeBuiltIn, type CatalogItem, type FurnitureShape } from '@shared/furniture';
 import { SWATCH_TILE_CM } from '@shared/materials';
 import { isSeamlessSwatch } from '@shared/materials';
@@ -27,6 +35,8 @@ type Props = {
     builtIn?: boolean;
     /** What a canopy is like; its type's usual look when missing. */
     canopy?: CanopySpec;
+    /** What a stairwell opening is like; its type's usual look when missing. */
+    stairwell?: StairwellSpec;
     /** Draw the finer things too: cushions, wood grain, a hob on the island, fringes on rugs. */
     detail?: boolean;
 };
@@ -39,6 +49,29 @@ export const CanopyPosts = ({ canopy, width, depth }: { canopy: CanopySpec; widt
             .map((p, i) => (
                 <Rect key={i} x={p.x0} y={p.y0} w={p.x1 - p.x0} h={p.y1 - p.y0} className="fill-foreground/70" />
             ))}
+    </>
+);
+
+const pointsOf = (points: { x: number; y: number }[]) => points.map((p) => `${p.x},${p.y}`).join(' ');
+
+/** A railing from above: its handrail as a band between two lines, along each piece of `line`. */
+const Rail = ({ line }: { line: { x: number; y: number }[] }) => (
+    <>
+        {line.slice(1).map((b, i) => {
+            const a = line[i];
+            const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+            const o = {
+                x: (-(b.y - a.y) / len) * (RAILING_THICKNESS / 2),
+                y: ((b.x - a.x) / len) * (RAILING_THICKNESS / 2),
+            };
+            const band = [
+                { x: a.x + o.x, y: a.y + o.y },
+                { x: b.x + o.x, y: b.y + o.y },
+                { x: b.x - o.x, y: b.y - o.y },
+                { x: a.x - o.x, y: a.y - o.y },
+            ];
+            return <polygon key={i} points={pointsOf(band)} className="fill-foreground/70" />;
+        })}
     </>
 );
 
@@ -383,7 +416,15 @@ const Bed = ({ w, d, detail = false }: { w: number; d: number; detail?: boolean 
     );
 };
 
-export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, canopy, detail = false }: Props) => {
+export const FurnitureSymbol = ({
+    shape,
+    width: w,
+    depth: d,
+    builtIn = false,
+    canopy,
+    stairwell,
+    detail = false,
+}: Props) => {
     const hw = w / 2;
     const hd = d / 2;
     const m = Math.min(w, d);
@@ -778,6 +819,30 @@ export const FurnitureSymbol = ({ shape, width: w, depth: d, builtIn = false, ca
                 </>
             );
         }
+        case 'railing':
+            return (
+                <>
+                    <Rect x={-hw} y={-hd} w={w} h={d} />
+                    <Rail line={railingLine(w)} />
+                </>
+            );
+        case 'stairwell': {
+            // As architects draw an opening in the floor: a dashed cross from corner to corner.
+            const well = stairwell ?? DEFAULT_STAIRWELL;
+            const k = well.round ? Math.SQRT1_2 : 1;
+            return (
+                <>
+                    <polygon points={pointsOf(stairwellOutline(well, w, d))} className="fill-background" />
+                    <g strokeDasharray="6 5" className={line}>
+                        <Line x1={-hw * k} y1={-hd * k} x2={hw * k} y2={hd * k} />
+                        <Line x1={-hw * k} y1={hd * k} x2={hw * k} y2={-hd * k} />
+                    </g>
+                    {stairwellRails(well, w, d).map((rail, i) => (
+                        <Rail key={i} line={rail} />
+                    ))}
+                </>
+            );
+        }
         case 'lamp':
             return (
                 <>
@@ -857,6 +922,7 @@ export const FurnitureThumbnail = ({
     swatch,
     color,
     canopy,
+    stairwell,
     className,
 }: Props & Pick<CatalogItem, 'swatch' | 'color'> & { className?: string }) => {
     const id = patternId(`thumb${useId()}`);
@@ -878,7 +944,14 @@ export const FurnitureThumbnail = ({
                 strokeWidth={1}
                 style={furnitureFill(undefined, { swatch, color }, id, (c) => c)}
             >
-                <FurnitureSymbol shape={shape} width={width} depth={depth} canopy={canopy} detail />
+                <FurnitureSymbol
+                    shape={shape}
+                    width={width}
+                    depth={depth}
+                    canopy={canopy}
+                    stairwell={stairwell}
+                    detail
+                />
             </g>
         </svg>
     );

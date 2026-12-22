@@ -12,17 +12,27 @@ import {
     type Wall,
     wallFrame,
 } from '../../../shared/floor-plan';
-import { canopyPostItems, catalogItem, furnitureSpan, hangsOnWall, isCanopy } from '../../../shared/furniture';
+import {
+    canopyPostItems,
+    catalogItem,
+    furnitureSpan,
+    hangsOnWall,
+    isCanopy,
+    isRailing,
+    isStairwell,
+    stairwellRailItems,
+} from '../../../shared/furniture';
 import { furnitureLabel } from './planSummary';
 
 // Things a plan drawn from above hides, worth telling the AI assistant that drew it: a window whose
 // sill is below the furniture standing in front of it (a floor-to-ceiling window behind a kitchen
 // counter), and a door that cannot swing open because furniture stands in its way.
 
-/** Furniture that stands in the room: not flat (rugs) and not hung on a wall (paintings); of a canopy, its posts. */
+/** Furniture that stands in the room: not flat (rugs) and not hung on a wall (paintings); of a canopy, its posts, of a stairwell, its railing. */
 const standing = (plan: FloorPlan) =>
     plan.furniture.flatMap((f) => {
         const entry = catalogItem(f.type);
+        if (isStairwell(f)) return stairwellRailItems(f);
         if (entry.flat || hangsOnWall(entry.shape)) return [];
         return isCanopy(f) ? canopyPostItems(f) : [f];
     });
@@ -126,5 +136,7 @@ const doorChecks = (plan: FloorPlan, items: FurnitureItem[]): string[] => {
 /** What looks wrong in a plan beyond what a picture from above shows. */
 export const planChecks = (plan: FloorPlan): string[] => {
     const items = standing(plan);
-    return [...windowChecks(plan, items), ...doorChecks(plan, items)];
+    // A railing in front of a low window is what belongs there.
+    const blocking = items.filter((f) => !isRailing(f) && !isStairwell(f));
+    return [...windowChecks(plan, blocking), ...doorChecks(plan, items)];
 };

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { add, type FloorPlan, openingSpan, type Point, scale, type Wall, wallFrame } from '../floor-plan';
 import { isOutdoors, roomAt } from '../rooms';
 
+import { sheet } from './sheet';
 import type { SceneAssets } from './assets';
 import { Kit, type KitMaterial, mat, seeded as seededKit, type V3 } from './mesh-kit';
 
@@ -290,6 +291,8 @@ export const buildOutdoor = (
     terrace: number,
     mats: OutdoorMaterials,
     group: THREE.Group,
+    /** Openings in the floor, which go through the lawn under it too. */
+    holes: Point[][] = [],
 ) => {
     const centre = { x: (bounds.min.x + bounds.max.x) / 2, y: (bounds.min.y + bounds.max.y) / 2 };
     const halfW = (bounds.max.x - bounds.min.x) / 2 + terrace;
@@ -315,8 +318,12 @@ export const buildOutdoor = (
                 roughness: 1,
             }),
     );
-    const lawnGeometry = new THREE.CircleGeometry(radius, 96);
-    lawnGeometry.rotateX(-Math.PI / 2);
+    const edge = Array.from({ length: 96 }, (_, i) => {
+        const a = (i / 96) * Math.PI * 2;
+        return { x: centre.x + Math.cos(a) * radius, y: centre.y + Math.sin(a) * radius };
+    });
+    const lawnGeometry = sheet(edge, holes);
+    lawnGeometry.translate(-centre.x, 0, -centre.y);
     const lawn = mesh(lawnGeometry, lawnMaterial, false);
     lawn.position.set(centre.x, -0.6, centre.y);
     // Drawn before the house and its floor, so the fade never hides them.

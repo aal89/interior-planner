@@ -1571,6 +1571,7 @@ export const FloorPlanCanvas = ({
                 depth={item.depth}
                 builtIn={item.builtIn}
                 canopy={item.canopy ?? entry.canopy}
+                stairwell={item.stairwell ?? entry.stairwell}
                 detail={detail}
             />
         );

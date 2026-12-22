@@ -2,7 +2,7 @@
 // Pure: no React, no DOM.
 
 import type { FloorPlan } from '@shared/floor-plan';
-import { catalogItem, FURNITURE_CATEGORIES, type FurnitureCategory } from '@shared/furniture';
+import { catalogItem, FURNITURE_CATEGORIES, type FurnitureCategory, isStairwell } from '@shared/furniture';
 
 export type ItemRow = {
     key: string;
@@ -23,6 +23,8 @@ export type ItemRow = {
 export const itemList = (plan: FloorPlan, nameOf: (type: string) => string): ItemRow[] => {
     const rows = new Map<string, ItemRow>();
     for (const item of plan.furniture) {
+        // A hole in the floor is not something to buy.
+        if (isStairwell(item)) continue;
         const spec = item.spec ?? {};
         const row: Omit<ItemRow, 'key' | 'ids' | 'qty'> = {
             category: catalogItem(item.type).category,

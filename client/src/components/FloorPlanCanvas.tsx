@@ -4,7 +4,7 @@ import { useCallback, useId, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import type { Paint } from '@/components/FillPalette';
-import { FloorPatternDef, floorFill, shade } from '@/components/FloorPattern';
+import { FloorPatternDef, floorFill } from '@/components/FloorPattern';
 import { FurnitureSymbol, furnitureFill, MaterialPattern, patternId } from '@/components/FurnitureSymbol';
 import { PencilFilters, SKETCH_COLOR_CLASS, secondPassOf } from '@/components/PencilStyle';
 import { Button } from '@/components/ui/button';
@@ -76,6 +76,7 @@ import {
     wallFrame,
 } from '@shared/floor-plan';
 import { type OverheadMode, OVERHEAD_OPACITY } from '@shared/drawing-styles';
+import { shade } from '@shared/floor-patterns';
 import { catalogItem, furnitureOutline, isOverhead, placeFurniture } from '@shared/furniture';
 import { type Region, roomAt } from '@shared/rooms';
 import { coveringSymbol, doorSymbol } from '@shared/openings';

@@ -61,7 +61,7 @@ import {
     placeFurniture,
 } from '../../../shared/furniture';
 import { FURNITURE_NAMES } from '../../../shared/furniture-names';
-import { allRooms, roomAt, roomsAlong } from '../../../shared/rooms';
+import { allRooms, clearOfWalls, FLUSH, roomAt, roomsAlong } from '../../../shared/rooms';
 
 // Edits an MCP client makes to a plan, as a list of operations applied in order. They work in the
 // plan's own terms (rooms, walls by id, furniture types) and use the editor's own geometry from
@@ -516,30 +516,6 @@ const checkType = (type: string) => {
     throw new EditError(
         `There is no furniture type "${type}"${hint}. Use search_furniture to find one, or create_furniture.`,
     );
-};
-
-/** How far (cm) an item may reach into a wall or over an open edge before it is said to stick out. */
-const FLUSH = 3;
-
-/**
- * `p` moved off the walls and open edges it lies close beside, square to them, to where the room grid
- * (4 cm cells, open edges blocked as strips) is sure to tell which area it is in. A point inside a
- * wall stays there, and one past an open edge moves further out, so neither ends up in the room.
- */
-const clearOfWalls = (p: Point, walls: Wall[]): Point => {
-    let out = p;
-    for (const w of walls) {
-        const { point, t } = projectOnSegment(p, w.a, w.b);
-        if (t <= 0 || t >= 1) continue;
-        const { n, half } = wallFrame(w);
-        const off = sub(p, point);
-        const signed = off.x * n.x + off.y * n.y;
-        const away = Math.abs(signed);
-        const clear = half + FLUSH;
-        if (away < 0.01 || away >= clear || (!w.open && away < half)) continue;
-        out = add(out, scale(n, Math.sign(signed) * (clear - away)));
-    }
-    return out;
 };
 
 /** Warnings worth telling the model about a placed item: overlaps, standing outside every room. */

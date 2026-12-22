@@ -10,6 +10,7 @@ import {
     builtWalls,
     cross,
     type Point,
+    projectOnSegment,
     scale,
     sub,
     type Wall,
@@ -266,6 +267,30 @@ const upToOpenEdges = (g: Grid, walls: Wall[], cells: number[]): number => {
         }
     }
     return extra;
+};
+
+/** How far (cm) from a wall face or open edge the grid is sure to tell which area a point is in. */
+export const FLUSH = 3;
+
+/**
+ * `p` moved off the walls and open edges it lies close beside, square to them, to where the grid (its
+ * cells, and open edges blocked as strips) is sure to tell which area it is in. A point inside a wall
+ * stays there, and one past an open edge moves further out, so neither ends up in the room.
+ */
+export const clearOfWalls = (p: Point, walls: Wall[]): Point => {
+    let out = p;
+    for (const w of walls) {
+        const { point, t } = projectOnSegment(p, w.a, w.b);
+        if (t <= 0 || t >= 1) continue;
+        const { n, half } = wallFrame(w);
+        const off = sub(p, point);
+        const signed = off.x * n.x + off.y * n.y;
+        const away = Math.abs(signed);
+        const clear = half + FLUSH;
+        if (away < 0.01 || away >= clear || (!w.open && away < half)) continue;
+        out = add(out, scale(n, Math.sign(signed) * (clear - away)));
+    }
+    return out;
 };
 
 /** Whether `p` is out of doors: not closed off by walls that are really there, whatever open edges say. */

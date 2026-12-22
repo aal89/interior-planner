@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-import { shade } from '@/components/FloorPattern';
+import { shade } from '@shared/floor-patterns';
 import { SWATCH_TILE_CM } from '@/lib/studio';
 import {
     builtWalls,

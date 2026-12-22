@@ -1,7 +1,5 @@
 import type { SketchColor } from '../../../shared/drawing-styles';
-import type { PatternStroke, PatternTile } from '../../../shared/floor-patterns';
-import type { Point } from '../../../shared/floor-plan';
-import { type Pt, Raster, type RGB, rgb } from './modelPreview';
+import type { Pt, Raster, RGB } from './modelPreview';
 
 // What the plan picture needs to draw a plan in its drawing style, the way the editor's SVG filters do
 // in the browser: masks that can be blurred (drop shadows, sunlight), smooth noise (marker strokes,
@@ -206,80 +204,4 @@ export const freehand = (points: Pt[], wander: number): Pt[] => {
             ];
         });
     });
-};
-
-/** A floor pattern's joints are drawn at least this wide (px) and this strong, so they show in the picture. */
-const MIN_JOINT_PX = 1;
-const MIN_JOINT_OPACITY = 0.3;
-/** The longest side of a pattern's tile once drawn, in px. */
-const MAX_TILE_PX = 1600;
-
-/**
- * The colour of a patterned floor at each point of the plan (cm), for a picture of `pxPerCm`: the
- * pattern's tile drawn once at three or more times the picture's size, then averaged over each pixel.
- */
-export const floorSampler = (tile: PatternTile, pxPerCm: number): ((p: Point) => RGB) => {
-    const q = Math.min(Math.max(pxPerCm * 3, 3), MAX_TILE_PX / Math.max(tile.width, tile.height));
-    const w = Math.max(1, Math.round(tile.width * q));
-    const h = Math.max(1, Math.round(tile.height * q));
-    const raster = new Raster(w, h);
-    const [kx, ky] = [w / tile.width, h / tile.height];
-    const at = (p: Point): Pt => [p.x * kx, p.y * ky];
-
-    const stroke = (lines: [Point, Point][], { color, opacity, width }: PatternStroke) => {
-        const ink = rgb(color);
-        const half = (Math.max(width, MIN_JOINT_PX / pxPerCm) * q) / 2;
-        const alpha = Math.max(opacity, MIN_JOINT_OPACITY);
-        for (const [a, b] of lines) {
-            const [[ax, ay], [bx, by]] = [at(a), at(b)];
-            const len = Math.hypot(bx - ax, by - ay) || 1;
-            const [nx, ny] = [(-(by - ay) / len) * half, ((bx - ax) / len) * half];
-            raster.fill(
-                [
-                    [ax + nx, ay + ny],
-                    [bx + nx, by + ny],
-                    [bx - nx, by - ny],
-                    [ax - nx, ay - ny],
-                ],
-                ink,
-                alpha,
-            );
-        }
-    };
-    for (const shape of tile.shapes) {
-        if (shape.kind === 'lines') stroke(shape.lines, shape.stroke);
-        else if (shape.kind === 'ellipse') {
-            const { x, y, rx, ry } = shape;
-            const ring = Array.from({ length: 24 }, (_, i): Pt => {
-                const a = (i / 24) * Math.PI * 2;
-                return at({ x: x + Math.cos(a) * rx, y: y + Math.sin(a) * ry });
-            });
-            raster.fill(ring, rgb(shape.fill));
-        } else {
-            raster.fill(shape.points.map(at), rgb(shape.fill));
-            if (shape.stroke)
-                stroke(
-                    shape.points.map((p, i) => [p, shape.points[(i + 1) % shape.points.length]!]),
-                    shape.stroke,
-                );
-        }
-    }
-
-    const rad = (tile.angle * Math.PI) / 180;
-    const [cos, sin] = [Math.cos(rad), Math.sin(rad)];
-    const wrap = (v: number, n: number) => ((Math.floor(v) % n) + n) % n;
-    const steps = [-1 / 3, 0, 1 / 3].map((o) => o / pxPerCm);
-    return (p) => {
-        let [r, g, b] = [0, 0, 0];
-        for (const oy of steps)
-            for (const ox of steps) {
-                const x = p.x + ox - tile.origin.x;
-                const y = p.y + oy - tile.origin.y;
-                const i = (wrap((y * cos - x * sin) * ky, h) * w + wrap((x * cos + y * sin) * kx, w)) * 3;
-                r += raster.data[i]!;
-                g += raster.data[i + 1]!;
-                b += raster.data[i + 2]!;
-            }
-        return [r / 9, g / 9, b / 9];
-    };
 };

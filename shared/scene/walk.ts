@@ -13,9 +13,9 @@ import {
     stairSteps,
     wallPieces,
     wallPolygons,
-} from '@shared/floor-plan';
-import { type CatalogItem, catalogItem, hangsOnWall } from '@shared/furniture';
-import { allRooms } from '@shared/rooms';
+} from '../floor-plan';
+import { type CatalogItem, catalogItem, hangsOnWall } from '../furniture';
+import { allRooms, type RoomInfo } from '../rooms';
 
 /**
  * Eye height of the walker (cm): a little below a standing eye, where interior photographers put
@@ -127,15 +127,16 @@ export const isFree = (p: Point, colliders: Collider[], radius = WALKER_RADIUS) 
 
 /**
  * Where to start walking, and which way to look (a unit direction on the plan): a free spot near
- * the middle of the largest room, facing across it; else near the middle of the plan.
+ * the middle of the largest room (or of the room `into`), facing across it; else near the middle of the plan.
  */
 export const walkStart = (
     plan: FloorPlan,
     colliders: Collider[],
     radius = WALKER_RADIUS,
+    into?: RoomInfo,
 ): { position: Point; facing: Point } => {
     // Indoors when there is an indoors; else on a terrace or under a canopy.
-    const room = allRooms(builtWalls(plan.walls))[0] ?? allRooms(plan.walls)[0];
+    const room = into ?? allRooms(builtWalls(plan.walls))[0] ?? allRooms(plan.walls)[0];
     const bounds = planBounds({ ...plan, notes: [] });
     const centre = room
         ? room.inside

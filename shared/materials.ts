@@ -41,6 +41,9 @@ export const FINISH_DESCRIPTIONS: Record<Finish, string> = {
 
 export const isFinish = (v: unknown): v is Finish => (FINISHES as readonly unknown[]).includes(v);
 
+/** How many cm of the plan one tile of a swatch covers. */
+export const SWATCH_TILE_CM = 45;
+
 /** A swatch drawn from a finish, which tiles as it is; photo swatches are tiled mirrored. */
 export const isSeamlessSwatch = (swatch: string) => swatch.startsWith('data:image/svg+xml');
 

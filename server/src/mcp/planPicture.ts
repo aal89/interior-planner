@@ -11,7 +11,6 @@ import {
     openingSpan,
     type Point,
     planBounds,
-    projectOnSegment,
     stairCorners,
     stairSteps,
     wallPieces,
@@ -26,14 +25,14 @@ import {
     type SketchStyle,
     type SunStyle,
 } from '../../../shared/drawing-styles';
-import { floorPatternTile } from '../../../shared/floor-patterns';
 import { catalogItem, furnitureOutline, furnitureSpan, hangsOnWall, isOverhead } from '../../../shared/furniture';
 import { type Arc, coveringSymbol, doorSymbol } from '../../../shared/openings';
-import { allRooms, clearOfWalls, FLUSH, roomAt } from '../../../shared/rooms';
+import { allRooms } from '../../../shared/rooms';
 import { sunlight } from '../../../shared/sunlight';
 import { finishBands } from '../../../shared/wall-finish';
 import { darken, type Pt, Raster, type RGB, rgb } from './modelPreview';
-import { floorSampler, freehand, Mask, noise, PENCIL } from './pictureStyles';
+import { floorColours, roomPixels } from './floorPixels';
+import { freehand, Mask, noise, PENCIL } from './pictureStyles';
 import { furnitureLabel } from './planSummary';
 
 // A plan seen from above, for the AI assistant that drew it to look at its own work: floors, walls with
@@ -224,39 +223,10 @@ export const planPicture = (
 
     // Floors: each room in the colour and pattern it was painted, else a light floor.
     const rooms = allRooms(plan.walls);
-    const colours = rooms.map((room): ((p: Point) => RGB) => {
-        const fill = plan.fills.find((f) => room.contains(f.seed));
-        if (!fill) return () => FLOOR;
-        const region = roomAt(plan.walls, fill.seed, false);
-        const corner = region && region !== 'open' ? region.origin : undefined;
-        const tile = floorPatternTile(fill.pattern, fill.color, fill.patternAngle, corner);
-        const plain = rgb(fill.color);
-        return tile ? floorSampler(tile, s) : () => plain;
-    });
+    const colours = floorColours(plan, rooms, s, FLOOR);
     const marker = look?.marker.enabled ? look.marker : null;
     if (rooms.length > 0) {
-        const roomOf = new Int16Array(width * height).fill(-1);
-        for (let y = 0; y < height; y++)
-            for (let x = 0; x < width; x++) {
-                const p = world(x, y);
-                roomOf[y * width + x] = rooms.findIndex((room) => room.contains(p));
-            }
-        // The room grid stops short of walls and open edges: the pixels right beside them belong to the
-        // room they are clear of the wall in.
-        for (const w of plan.walls) {
-            const reach = w.thickness / 2 + FLUSH;
-            const [x0, y0] = px({ x: Math.min(w.a.x, w.b.x) - reach, y: Math.min(w.a.y, w.b.y) - reach });
-            const [x1, y1] = px({ x: Math.max(w.a.x, w.b.x) + reach, y: Math.max(w.a.y, w.b.y) + reach });
-            for (let y = Math.max(0, Math.floor(y0)); y < Math.min(height, y1); y++)
-                for (let x = Math.max(0, Math.floor(x0)); x < Math.min(width, x1); x++) {
-                    if (roomOf[y * width + x]! >= 0) continue;
-                    const p = world(x, y);
-                    const near = projectOnSegment(p, w.a, w.b).point;
-                    if (Math.hypot(p.x - near.x, p.y - near.y) > reach) continue;
-                    const clear = clearOfWalls(p, plan.walls);
-                    roomOf[y * width + x] = rooms.findIndex((room) => room.contains(clear));
-                }
-        }
+        const roomOf = roomPixels(plan, rooms, width, height, { min: world(-0.5, -0.5), scale: s });
         // Marker floors darken along their edges, where the strokes overlap: how far inside each pixel
         // is, from a blurred copy of the floors.
         const inside = marker ? new Mask(width, height) : null;

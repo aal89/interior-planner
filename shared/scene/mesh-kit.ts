@@ -14,11 +14,11 @@ export type V3 = readonly [number, number, number];
 /** A material by name, made once per build by whoever turns the kit into meshes. */
 export type KitMaterial = {
     key: string;
-    color?: string;
-    roughness?: number;
-    metalness?: number;
+    color?: string | undefined;
+    roughness?: number | undefined;
+    metalness?: number | undefined;
     /** Leaves and other thin sheets seen from both sides. */
-    doubleSide?: boolean;
+    doubleSide?: boolean | undefined;
 };
 
 export const mat = (

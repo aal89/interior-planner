@@ -1,7 +1,7 @@
 import { useId } from 'react';
 
 import { canBeBuiltIn, type CatalogItem, type FurnitureShape } from '@shared/furniture';
-import { SWATCH_TILE_CM } from '@/lib/studio';
+import { SWATCH_TILE_CM } from '@shared/materials';
 import { isSeamlessSwatch } from '@shared/materials';
 
 // Top-down symbols, drawn in the item's own frame: centimetres, centred on the origin, back at −y.

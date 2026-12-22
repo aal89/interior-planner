@@ -7,9 +7,9 @@
 // the plan: the chaise of the corner sofa on the left, a desk's drawers on the right, the cupboards
 // of an island at its back. All in piece space (see mesh-kit): x across, y back (−) to front (+), z up.
 
-import type { FurnitureShape } from '@shared/furniture';
+import type { FurnitureShape } from '../furniture';
 
-import { Kit, type KitMaterial, mat, move, rotX, rotY, rotZ, seeded, type V3 } from '@/lib/mesh-kit';
+import { Kit, type KitMaterial, mat, move, rotX, rotY, rotZ, seeded, type V3 } from './mesh-kit';
 
 // ---------- materials ----------
 

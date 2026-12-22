@@ -23,11 +23,12 @@ import { useLanguage } from '@/context/LanguageContext';
 import type { SheetCamera } from '@/hooks/use-sheet-settings';
 import { DEFAULT_SUN, type SunStyle } from '@/hooks/use-sun-style';
 import { drawFloor } from '@/lib/floor-texture';
-import { buildPlanScene, FLOOR_MARGIN, LOW_WALL_HEIGHT } from '@/lib/plan-3d';
+import { browserAssets } from '@/lib/scene-assets';
 import { createPaniniLens, type PaniniLens } from '@/lib/panini';
-import { EYE_HEIGHT, walkColliders, walkStart } from '@/lib/walk';
 import { EMPTY_PLAN, type FloorPlan, type Point, planBounds, planHeights } from '@shared/floor-plan';
 import { type CatalogItem, SHAPE_HEIGHT } from '@shared/furniture';
+import { buildPlanScene, FLOOR_MARGIN, LOW_WALL_HEIGHT } from '@shared/scene/plan-3d';
+import { EYE_HEIGHT, walkColliders, walkStart } from '@shared/scene/walk';
 
 /** An empty plan still gets a floor to look at, this big (cm). */
 const EMPTY_BOUNDS = { min: { x: -300, y: -300 }, max: { x: 300, y: 300 } };
@@ -85,6 +86,7 @@ const PlanModel = ({
     const scene = useMemo(
         () =>
             buildPlanScene(plan, bounds, {
+                assets: browserAssets,
                 cut,
                 outdoor,
                 onTextureLoad: () => invalidate(),

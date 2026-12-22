@@ -1,14 +1,13 @@
 // A floor plan built up in 3D with three.js: walls with their doors and windows, floors, stairs and
-// furniture. Only the 3D view imports this, so three.js loads when someone opens it.
+// furniture. The 3D view draws it with the graphics card, the MCP server as a picture for AI assistants.
+// In the browser only the 3D view imports this, so three.js loads when someone opens it.
 //
 // Everything is built in plan centimetres inside one group: plan x stays x, plan y becomes z, and
 // heights go up along y. Seen from above with −z up the screen, that is exactly the plan.
 
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-import { shade } from '@shared/floor-patterns';
-import { SWATCH_TILE_CM } from '@/lib/studio';
+import { shade } from '../floor-patterns';
 import {
     builtWalls,
     add,
@@ -34,8 +33,8 @@ import {
     wallHeight,
     wallPieces,
     wallPolygons,
-} from '@shared/floor-plan';
-import { type CatalogItem, catalogItem, hangsOnWall, SHAPE_HEIGHT } from '@shared/furniture';
+} from '../floor-plan';
+import { type CatalogItem, catalogItem, hangsOnWall, SHAPE_HEIGHT } from '../furniture';
 import {
     type ModelPart,
     PART_MATERIAL_COLORS,
@@ -45,14 +44,16 @@ import {
     SHAPE_BODY_COLOR,
     scaleModel,
     shapeModel,
-} from '@shared/furniture-models';
-import { isSeamlessSwatch } from '@shared/materials';
-import { drawArtwork } from '@/lib/artwork';
-import { ACCENT, BODY, BODY_ROUGHNESS, buildFurnitureModel, GLASS, LIGHT } from '@/lib/furniture-3d';
-import { Kit, type KitMaterial } from '@/lib/mesh-kit';
-import { buildOutdoor } from '@/lib/outdoor-3d';
+} from '../furniture-models';
+import { isSeamlessSwatch, SWATCH_TILE_CM } from '../materials';
+import type { HqTemplate, SceneAssets } from './assets';
+import { ACCENT, BODY, BODY_ROUGHNESS, buildFurnitureModel, GLASS, LIGHT } from './furniture-3d';
+import { Kit, type KitMaterial } from './mesh-kit';
+import { buildOutdoor } from './outdoor-3d';
 
 export type BuildOptions = {
+    /** Where pictures on surfaces and high-quality models come from. */
+    assets: SceneAssets;
     /** Cut walls (and what hangs on them) off at this height, to look into the rooms; null for full height. */
     cut: number | null;
     /** Called when a texture or a high-quality model finishes loading, so a scene that renders on demand draws again. */
@@ -98,10 +99,11 @@ const FINISH_ROUGHNESS = { paint: 0.9, wallpaper: 0.85, panelling: 0.6, tiles: 0
 class Materials {
     private cache = new Map<string, THREE.Material>();
     private textures = new Map<string, THREE.Texture>();
-    private loader = new THREE.TextureLoader();
+    readonly assets: SceneAssets;
     private onTextureLoad: () => void;
 
-    constructor(onTextureLoad: () => void) {
+    constructor(assets: SceneAssets, onTextureLoad: () => void) {
+        this.assets = assets;
         this.onTextureLoad = onTextureLoad;
     }
 
@@ -126,11 +128,11 @@ class Materials {
     }
 
     /** A Studio swatch (an SVG finish or a photo sample) tiled every SWATCH_TILE_CM, as on the plan. */
-    swatch(url: string) {
+    swatch(url: string, color: string) {
         return this.get(`swatch:${url}`, () => {
             let texture = this.textures.get(url);
             if (!texture) {
-                texture = this.loader.load(url, () => this.onTextureLoad());
+                texture = this.assets.swatch(url, color, () => this.onTextureLoad());
                 texture.colorSpace = THREE.SRGBColorSpace;
                 // A drawn finish tiles as it is; a photo sample is mirrored so its edges meet.
                 const wrap = isSeamlessSwatch(url) ? THREE.RepeatWrapping : THREE.MirroredRepeatWrapping;
@@ -916,38 +918,10 @@ const partMaterial = (
     if (material !== 'body' && material !== 'accent') return mats.fixed(material);
     const color = item.color ?? (entry.swatch ? undefined : entry.color) ?? SHAPE_BODY_COLOR[entry.shape];
     if (!item.color && entry.swatch) {
-        if (material === 'body') return mats.swatch(entry.swatch);
+        if (material === 'body') return mats.swatch(entry.swatch, entry.color ?? SHAPE_BODY_COLOR[entry.shape]);
         return mats.standard(shade(entry.color ?? SHAPE_BODY_COLOR[entry.shape], 0.7));
     }
     return mats.standard(material === 'body' ? color : shade(color, 0.7));
-};
-
-/** A high-quality model as loaded: its scene, and its extent (metres, glTF frame: y up, +z its front). */
-type HqTemplate = { scene: THREE.Group; box: THREE.Box3 };
-
-/** Loaded once per page and shared by every item and build: clones share its geometry and materials. */
-const hqModels = new Map<string, Promise<HqTemplate>>();
-
-const loadHqModel = (url: string) => {
-    let model = hqModels.get(url);
-    if (!model) {
-        model = new GLTFLoader().loadAsync(url).then((gltf) => {
-            gltf.scene.updateMatrixWorld(true);
-            gltf.scene.traverse((o) => {
-                if (o instanceof THREE.Mesh) {
-                    o.castShadow = true;
-                    o.receiveShadow = true;
-                    // Shared with every clone: the build must not dispose it.
-                    o.userData.shared = true;
-                }
-            });
-            return { scene: gltf.scene, box: new THREE.Box3().setFromObject(gltf.scene) };
-        });
-        // A failed load may succeed later (a flaky connection): forget it.
-        model.catch(() => hqModels.delete(url));
-        hqModels.set(url, model);
-    }
-    return model;
 };
 
 /** A high-quality model fitted to an item (cm): centred, standing on the floor, stretched to its size. */
@@ -976,7 +950,7 @@ const artworkMesh = (item: FurnitureItem, height: number, mats: Materials) => {
     const key = `art:${item.id}:${Math.round(w)}:${Math.round(h)}`;
     const material = mats.get(key, () => {
         const texture = mats.texture(key, () => {
-            const t = new THREE.CanvasTexture(drawArtwork(item.id, w, h));
+            const t = mats.assets.artwork(item.id, w, h);
             t.colorSpace = THREE.SRGBColorSpace;
             t.anisotropy = 4;
             return t;
@@ -1012,7 +986,7 @@ const buildFurniture = (
     entryOf: (type: string) => CatalogItem,
     mats: Materials,
     group: THREE.Group,
-    swapIn: (url: string, partsGroup: THREE.Group, fit: (t: HqTemplate) => THREE.Group) => void,
+    swapIn: (url: string, color: string, partsGroup: THREE.Group, fit: (t: HqTemplate) => THREE.Group) => void,
 ) => {
     // Pieces of one kind and size share their detailed geometry (the six chairs of a dining set).
     const built = new Map<string, THREE.Mesh[] | null>();
@@ -1060,7 +1034,10 @@ const buildFurniture = (
         else if (entry.flat) itemGroup.position.y = 0.3;
         group.add(itemGroup);
         // Its high-quality model replaces the parts once it has loaded (the parts show meanwhile).
-        if (entry.hqModel) swapIn(entry.hqModel, partsGroup, (t) => fitHqModel(t, item.width, item.depth, height));
+        if (entry.hqModel)
+            swapIn(entry.hqModel, item.color ?? entry.color ?? SHAPE_BODY_COLOR[entry.shape], partsGroup, (t) =>
+                fitHqModel(t, item.width, item.depth, height),
+            );
     }
 };
 
@@ -1090,7 +1067,7 @@ export const buildPlanScene = (
     bounds: { min: Point; max: Point },
     options: BuildOptions,
 ): PlanScene => {
-    const mats = new Materials(options.onTextureLoad);
+    const mats = new Materials(options.assets, options.onTextureLoad);
     const heights = planHeights(plan);
     const group = new THREE.Group();
 
@@ -1124,19 +1101,16 @@ export const buildPlanScene = (
     buildStairs(plan, heights, options.cut, mats, group);
     if (options.outdoor) buildOutdoor(plan, bounds, FLOOR_MARGIN, mats, group);
     let disposed = false;
-    buildFurniture(plan, options.entryOf ?? catalogItem, mats, group, (url, partsGroup, fit) => {
-        loadHqModel(url).then(
-            (template) => {
-                if (disposed || !partsGroup.parent) return;
-                partsGroup.parent.add(fit(template));
-                partsGroup.removeFromParent();
-                partsGroup.traverse((o) => {
-                    if (o instanceof THREE.Mesh) o.geometry.dispose();
-                });
-                options.onTextureLoad();
-            },
-            (err: unknown) => console.warn('High-quality model failed to load; drawing its parts', url, err),
-        );
+    buildFurniture(plan, options.entryOf ?? catalogItem, mats, group, (url, color, partsGroup, fit) => {
+        options.assets.model(url, color, (template) => {
+            if (disposed || !partsGroup.parent) return;
+            partsGroup.parent.add(fit(template));
+            partsGroup.removeFromParent();
+            partsGroup.traverse((o) => {
+                if (o instanceof THREE.Mesh) o.geometry.dispose();
+            });
+            options.onTextureLoad();
+        });
     });
 
     const root = new THREE.Group();

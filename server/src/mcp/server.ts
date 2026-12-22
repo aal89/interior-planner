@@ -82,6 +82,7 @@ import {
 import { meshPreviewPng, modelPreviewPng } from './modelPreview';
 import { planChecks } from './planChecks';
 import { planPicture } from './planPicture';
+import { SceneViewError, scenePicture, sceneViewFields } from './scenePicture';
 import { describePlan } from './planSummary';
 import { nowSec } from '../utils/time';
 
@@ -95,7 +96,7 @@ Projects are folders (one per client or home) holding floor plans. Each plan is 
 
 Coordinates are in centimetres, seen from above with north up: x grows to the east (right), y grows to the south (down). Directions are given as north, east, south and west. Furniture "facing south" has its front towards the bottom of the plan.
 
-To work on a plan: call get_plan first. It lists the rooms the walls enclose, every wall with its id and the room on each of its sides (or, for a wall along several rooms, the rooms with the stretch of the wall each lies along), and every item with its id. Then make changes with edit_plan: a list of operations applied together, or not at all. Pass the revision get_plan gave you as base_revision, so you never overwrite edits the user made in the editor meanwhile; when that fails, call get_plan again. The edit result says what changed, with the ids of new elements and warnings (overlapping furniture, items outside rooms) worth checking, and checks of the whole plan (windows with furniture in front of them below their sill, doors that would hit furniture as they open). Furniture can stand on other furniture (on_top_of, or elevation in cm above the floor: a vase on a sideboard) and paintings hang with their back against a wall at the elevation of their lower edge; both show in the 3D view. Name the rooms (name_room: living room, bedroom 1, bathroom): the names are written on the plan, so do not use notes for that. A canopy, veranda, carport, terrace or other area without walls on every side is drawn with open edges: boundaries with nothing built on them, dashed on the plan (add_room with open_sides, or add_walls with open: true from wall to wall). Such an area gets a floor and a name like a room; never put up walls that are not there, or use notes, to show one. Open edges also divide an open-plan space, a kitchen from a living room. To see your work, call get_plan_picture: the plan drawn from above, with door swings, numbered furniture and notes. Look at it after drawing or furnishing a plan, before telling the user it is done.
+To work on a plan: call get_plan first. It lists the rooms the walls enclose, every wall with its id and the room on each of its sides (or, for a wall along several rooms, the rooms with the stretch of the wall each lies along), and every item with its id. Then make changes with edit_plan: a list of operations applied together, or not at all. Pass the revision get_plan gave you as base_revision, so you never overwrite edits the user made in the editor meanwhile; when that fails, call get_plan again. The edit result says what changed, with the ids of new elements and warnings (overlapping furniture, items outside rooms) worth checking, and checks of the whole plan (windows with furniture in front of them below their sill, doors that would hit furniture as they open). Furniture can stand on other furniture (on_top_of, or elevation in cm above the floor: a vase on a sideboard) and paintings hang with their back against a wall at the elevation of their lower edge; both show in the 3D view. Name the rooms (name_room: living room, bedroom 1, bathroom): the names are written on the plan, so do not use notes for that. A canopy, veranda, carport, terrace or other area without walls on every side is drawn with open edges: boundaries with nothing built on them, dashed on the plan (add_room with open_sides, or add_walls with open: true from wall to wall). Such an area gets a floor and a name like a room; never put up walls that are not there, or use notes, to show one. Open edges also divide an open-plan space, a kitchen from a living room. To see your work, call get_plan_picture: the plan drawn from above, with door swings, numbered furniture and notes. Look at it after drawing or furnishing a plan, before telling the user it is done. get_3d_picture shows the plan in 3D, from outside, from above or standing in a room: use it when heights matter (a canopy, a stair, things on top of others) or when the user asks how it will look.
 
 Drawing style: a plan can be drawn the way a designer would by hand, with set_drawing_style: pencil lines (graphite, charcoal, sepia or blue), drop shadows under the furniture, sunlight falling through the windows, and floors coloured in with markers, or a ready-made preset (a pencil sketch, a fine liner, a client presentation). It changes only how the plan looks, for everyone who opens it, never the plan itself. Leave it as it is unless the user asks for a look ("make it look hand-drawn", "add the evening sun"); get_plan says what it is now. set_drawing_style answers with a picture of the plan in its new style; get_plan_picture draws it too with drawing_style: true. Look at it before telling the user what you did, and adjust when it does not look the way they asked.
 
@@ -583,6 +584,33 @@ export const buildMcpServer = (userId: string, clientId: string | null = null, i
                 ...(checks.length > 0 ? { checks } : {}),
             });
             return { content: [...result.content, image(picture.png, 'image/png')] };
+        },
+    );
+
+    server.registerTool(
+        'get_3d_picture',
+        {
+            title: 'Picture of a plan in 3D',
+            description:
+                "The plan's 3D view as a PNG, as the editor shows it: walls at their height with doors and windows, floors, stairs and furniture, lit by the sun. Use it to check what a plan from above cannot show: heights, what stands on or hangs above something, how a room feels. Choose one: from (the whole plan from a side, a corner or above), room (standing in a room) or camera (any spot and direction). Without any, the whole plan from the south. The result says where the camera stood, to move it from there. Drawn simpler than in the editor: material samples and paintings are plain colours, and there are no reflections.",
+            inputSchema: { plan_id: z.string(), ...sceneViewFields },
+            annotations: { readOnlyHint: true },
+        },
+        ({ plan_id, ...view }) => {
+            const plan = getPlan(plan_id, userId);
+            if (!plan) return fail('Plan not found');
+            loadStudio();
+            let picture: ReturnType<typeof scenePicture>;
+            try {
+                picture = scenePicture(parsePlan(plan.data), view, pictureLook(plan.settings));
+            } catch (err) {
+                if (err instanceof SceneViewError) return fail(err.message);
+                throw err;
+            }
+            if (!picture) return fail('The plan is empty: there is nothing to draw yet.');
+            const { png, ...shown } = picture;
+            const result = json({ id: plan.id, revision: plan.revision, ...shown });
+            return { content: [...result.content, image(png, 'image/png')] };
         },
     );
 

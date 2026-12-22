@@ -73,6 +73,3 @@ export const sourceUrl = (source: string | null): URL | null => {
         return null;
     }
 };
-
-/** How many cm of the plan one tile of a swatch covers. */
-export const SWATCH_TILE_CM = 45;

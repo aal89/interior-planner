@@ -6,17 +6,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { FloorPatternDef, floorFill } from '@/components/FloorPattern';
 import type { FloorPlan, Point } from '@shared/floor-plan';
 import { allRooms, type Region, roomAt } from '@shared/rooms';
-
-/** Outside the rooms, and rooms without a fill. */
-export const GROUND_COLOR = '#e6e2db';
-export const ROOM_COLOR = '#f6f3ee';
+import { GROUND_COLOR, ROOM_COLOR, TERRACE_JOINT, TERRACE_SLAB, TERRACE_STONE } from '@shared/scene/floor-colors';
 
 /** Texture size limits: sharp enough to show joints, small enough for any graphics card. */
 const MAX_PX = 4096;
 const MAX_PX_PER_CM = 2;
-
-/** The terrace around the house in the 3D view's garden: pale stone slabs this size (cm), with joints. */
-const TERRACE_SLAB = 60;
 
 /**
  * The floor picture covering `min`…`max` (world cm), drawn into a canvas. With `terrace`, what is
@@ -52,8 +46,14 @@ export const drawFloor = async (
             <defs>
                 {terrace && (
                     <pattern id="terrace" patternUnits="userSpaceOnUse" width={TERRACE_SLAB} height={TERRACE_SLAB}>
-                        <rect width={TERRACE_SLAB} height={TERRACE_SLAB} fill="#bdb6ab" />
-                        <rect x={0.6} y={0.6} width={TERRACE_SLAB - 1.2} height={TERRACE_SLAB - 1.2} fill="#d8d2c8" />
+                        <rect width={TERRACE_SLAB} height={TERRACE_SLAB} fill={TERRACE_JOINT} />
+                        <rect
+                            x={0.6}
+                            y={0.6}
+                            width={TERRACE_SLAB - 1.2}
+                            height={TERRACE_SLAB - 1.2}
+                            fill={TERRACE_STONE}
+                        />
                     </pattern>
                 )}
                 {fills.map(({ f, region }) => (

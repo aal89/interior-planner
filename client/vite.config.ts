@@ -18,6 +18,8 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] })
   ],
   resolve: {
+    // shared/scene/ finds three in the root's node_modules: use the client's copy for everything.
+    dedupe: ['three'],
     alias: {
       "@": path.resolve(__dirname, "./src"),
       // Plan logic the server uses too (see shared/README.md).

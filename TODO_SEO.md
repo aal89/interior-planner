@@ -56,10 +56,23 @@ Each with real examples and a link to the demo. No thin, near-identical keyword 
 
 - [x] Plattegrond tekenen: `/plattegrond-tekenen` and `/en/draw-floor-plan`
 - [ ] Kamer inrichten in 3D
-- [ ] Bouwtekening of makelaarsplattegrond importeren
+- [x] Bouwtekening of makelaarsplattegrond importeren: `/plattegrond-importeren` and `/en/import-floor-plan`
 - [ ] For interior designers: client presentations
 - [ ] Floor plans with Claude and ChatGPT
 - [ ] Link each from a fitting place on the landing page (the footer and sitemap follow by themselves)
+
+### Importer bugs found while making the import page
+
+Visitors of `/plattegrond-importeren` try the importer with their own drawing, so these matter for that page. All in
+`client/src/lib/floor-plan-import.ts`, found with a drawn test apartment on 26 December 2026:
+
+- [ ] Doors drawn as a bare gap, without thin frame lines in the wall, are not found, even with a leaf and swing arc:
+      `walkFramed` only bridges framed gaps. The wall is then cut in two as well
+- [ ] With white room floors, doors between rooms become windows: `facesOutside` takes white for outside
+- [ ] A door leaf as wide as its opening is probably missed (seen together with the white floors, not tested apart):
+      `classifySpans` allows the swing only 3 px past the opening
+- [ ] An open doorway is imported as a hinged door
+- [ ] When fixed, update the tips and step 3 of `importFloorPlan` in `client/src/i18n/guides.ts`
 
 ## 4. Outside the code (Alex)
 

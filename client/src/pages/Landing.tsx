@@ -117,7 +117,12 @@ export const Landing = () => {
         { icon: ArmchairIcon, title: t.landing.featureFurnitureTitle, body: t.landing.featureFurnitureBody },
         { icon: DrawingModeIcon, title: t.landing.featureStyleTitle, body: t.landing.featureStyleBody },
         { icon: ThreeDViewIcon, title: t.landing.feature3dTitle, body: t.landing.feature3dBody },
-        { icon: ImageUpload01Icon, title: t.landing.featureImportTitle, body: t.landing.featureImportBody },
+        {
+            icon: ImageUpload01Icon,
+            title: t.landing.featureImportTitle,
+            body: t.landing.featureImportBody,
+            guide: 'importFloorPlan' as const,
+        },
         { icon: ShoppingCart01Icon, title: t.landing.featureListTitle, body: t.landing.featureListBody },
         { icon: Presentation01Icon, title: t.landing.featureSheetTitle, body: t.landing.featureSheetBody },
         { icon: Camera01Icon, title: t.landing.featureStudioTitle, body: t.landing.featureStudioBody },
@@ -262,6 +267,14 @@ export const Landing = () => {
                                     <HugeiconsIcon icon={f.icon} size={20} className="text-foreground" />
                                     <h3 className="mt-4 font-medium text-foreground">{f.title}</h3>
                                     <p className="mt-1.5 text-sm text-muted-foreground">{f.body}</p>
+                                    {f.guide && (
+                                        <Link
+                                            to={GUIDE_PATHS[f.guide][lang]}
+                                            className="mt-2 inline-block text-sm font-medium text-brand-strong hover:underline"
+                                        >
+                                            {GUIDES[f.guide][lang].link} →
+                                        </Link>
+                                    )}
                                 </li>
                             ))}
                         </ul>

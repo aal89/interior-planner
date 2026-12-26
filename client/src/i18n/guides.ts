@@ -25,7 +25,8 @@ export type GuideContent = {
     finalBody: string;
 };
 
-const planImage = (name: string) => ({ src: `/guides/${name}.webp`, width: 1600, height: 654 });
+const image = (name: string, width: number, height: number) => ({ src: `/guides/${name}.webp`, width, height });
+const planImage = (name: string) => image(name, 1600, 654);
 
 export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
     drawFloorPlan: {
@@ -256,6 +257,232 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
             finalTitle: 'Start with a home that is already there',
             finalBody:
                 'Open the demo, move a wall and see what happens. To draw and save your own home, create a free account.',
+        },
+    },
+    importFloorPlan: {
+        'nl-NL': {
+            seoTitle: 'Plattegrond importeren van makelaar of bouwtekening | InterieurPlanner',
+            description:
+                'Maak van een makelaarsplattegrond of bouwtekening (pdf of afbeelding) een plattegrond die je kunt aanpassen, inrichten en in 3D bekijken. Gratis in je browser.',
+            link: 'Plattegrond importeren',
+            title: 'Van makelaarsplattegrond naar eigen ontwerp',
+            intro: 'Heb je al een plattegrond van de makelaar of een bouwtekening? Dan hoef je je huis niet opnieuw op te meten. Importeer de tekening, stel de schaal in en begin met inrichten.',
+            hero: {
+                ...image('import-furnished', 1600, 1241),
+                alt: 'Ingerichte plattegrond van een appartement met woonkamer, keuken, badkamer en twee slaapkamers',
+                caption: 'Dit appartement begon als een afbeelding. De muren, deuren en ramen komen uit de import.',
+            },
+            stepsTitle: 'Een plattegrond importeren in vier stappen',
+            steps: [
+                {
+                    title: 'Kies de tekening',
+                    body: [
+                        'Kies in de editor Meer en dan Tekening importeren. Je kunt een pdf, PNG, JPG of WebP gebruiken. Heeft de pdf meer pagina’s, dan kies je de juiste.',
+                        'Voor dit voorbeeld hebben we zelf een appartement getekend, in de stijl die makelaars vaak gebruiken.',
+                    ],
+                    image: {
+                        ...image('import-drawing-nl', 1400, 1100),
+                        alt: 'Plattegrond in makelaarsstijl met zwarte muren, kamernamen en maten',
+                        caption: 'Zwarte muren, dunne lijnen voor deuren en ramen: zo’n tekening werkt het best.',
+                    },
+                },
+                {
+                    title: 'Stel de schaal in',
+                    body: [
+                        'De muren, deuren en ramen worden herkend en krijgen elk een kleur, zodat je meteen ziet of er iets ontbreekt.',
+                        'Klik daarna op twee punten waarvan je de afstand weet en vul die in. Neem een lange maat, zoals de hele breedte van de woning: een klein foutje bij het klikken telt dan nauwelijks mee.',
+                    ],
+                    image: {
+                        ...image('import-detected-nl', 1400, 1100),
+                        alt: 'Dezelfde tekening met de herkende muren in groen, deuren in oranje en ramen in blauw, en een meetlijn over de hele breedte',
+                        caption:
+                            'Groen zijn muren, oranje deuren en doorgangen, blauw ramen. De stippellijn is de maat van 9,60 m die we invulden.',
+                    },
+                },
+                {
+                    title: 'Controleer het resultaat',
+                    body: [
+                        'De tekening blijft licht op de achtergrond staan, zodat je kunt vergelijken. Kijk vooral naar de deuren. In dit voorbeeld klopten alle muren en ramen, maar kreeg de open doorgang naar de keuken een deur. Daar hebben we een schuifdeur van gemaakt.',
+                        'Een muur verschuif je door hem te slepen. Ontbreekt er een deur of raam, klik dan op de muur om er een in te zetten.',
+                    ],
+                },
+                {
+                    title: 'Richt de woning in',
+                    body: [
+                        'Nu is het een gewone plattegrond. Kleur de vloeren, zet je meubels neer en bekijk het geheel in 3D.',
+                    ],
+                    image: {
+                        ...image('import-3d', 1600, 1040),
+                        alt: 'Hetzelfde appartement in 3D, van schuin boven, met meubels in alle kamers',
+                    },
+                },
+            ],
+            tipsTitle: 'Welke tekeningen werken goed?',
+            tipsIntro:
+                'De import zoekt naar effen, donkere muren. Hoe strakker de tekening, hoe minder je hoeft bij te werken.',
+            tips: [
+                {
+                    title: 'Gebruik het originele bestand',
+                    body: 'Een pdf of afbeelding uit de woningbrochure werkt beter dan een foto van een papieren afdruk.',
+                },
+                {
+                    title: 'Zorg dat de tekening recht is',
+                    body: 'De import herkent horizontale en verticale muren. Draai een scheve scan eerst recht. Schuine muren teken je zelf.',
+                },
+                {
+                    title: 'Kies een groot formaat',
+                    body: 'Op een klein plaatje zijn binnenmuren maar een paar pixels dik en vallen ze soms weg.',
+                },
+                {
+                    title: 'Let op deuren zonder kozijn',
+                    body: 'Is een deur getekend als een open gat in de muur, zonder dunne lijnen erin, dan kan hij gemist worden.',
+                },
+                {
+                    title: 'Bouwtekening met arcering?',
+                    body: 'Gearceerde of open muren worden niet goed herkend. Leg zo’n tekening op schaal onder je plattegrond en trek de muren over.',
+                },
+                {
+                    title: 'Meet één muur na',
+                    body: 'Maten in een brochure zijn soms afgerond. Meet een muur in het echt voordat je een kast op maat bestelt.',
+                },
+            ],
+            faqTitle: 'Veelgestelde vragen',
+            faq: [
+                {
+                    question: 'Kost het importeren iets?',
+                    answer: 'Nee, InterieurPlanner is op dit moment gratis. Je kunt het importeren ook zonder account proberen in de demo.',
+                },
+                {
+                    question: 'Wat als ik geen enkele maat weet?',
+                    answer: 'Dan wordt de schaal geschat op basis van een gangbare muurdikte. Dat is een ruwe schatting. Meet later een deur of muur na en gebruik Plan herschalen; meubels die er al staan houden hun echte maat.',
+                },
+                {
+                    question: 'Hoe gebruik ik een bouwtekening op schaal 1:50 of 1:100?',
+                    answer: 'Kies in het menu Meer voor Tekening als onderlegger. Bij een pdf geef je de schaal op die in het titelblok staat, waarna de tekening op ware grootte onder je plattegrond ligt en je eroverheen tekent.',
+                },
+                {
+                    question: 'Kan ik een schets of foto gebruiken?',
+                    answer: 'De muren worden dan meestal niet herkend. Als onderlegger om over te trekken kan het wel, als je er een bekende afstand in aanwijst.',
+                },
+                {
+                    question: 'Kan een AI-assistent de tekening voor me overnemen?',
+                    answer: 'Ja, met een gratis account. Koppel Claude of ChatGPT, geef de tekening en vraag om hem over te tekenen. Controleer daarna de maten, net als bij een import.',
+                },
+            ],
+            finalTitle: 'Probeer het met je eigen plattegrond',
+            finalBody:
+                'Open de demo, kies Meer en dan Tekening importeren. Met een gratis account bewaar je het resultaat.',
+        },
+        'en-US': {
+            seoTitle: 'Import a floor plan from an image or PDF | InterieurPlanner',
+            description:
+                'Turn an estate agent’s floor plan or an architect’s drawing (PDF or image) into a plan you can change, furnish and view in 3D. Free in your browser.',
+            link: 'Import a floor plan',
+            title: 'Turn an existing floor plan into your own design',
+            intro: 'Do you already have a floor plan from the estate agent, or an architect’s drawing? Then there is no need to measure your home again. Import the drawing, set the scale and start furnishing.',
+            hero: {
+                ...image('import-furnished', 1600, 1241),
+                alt: 'Furnished floor plan of an apartment with a living room, kitchen, bathroom and two bedrooms',
+                caption: 'This apartment started as an image. The walls, doors and windows come from the import.',
+            },
+            stepsTitle: 'Import a floor plan in four steps',
+            steps: [
+                {
+                    title: 'Choose the drawing',
+                    body: [
+                        'In the editor, choose More and then Import drawing. You can use a PDF, PNG, JPG or WebP. If the PDF has several pages, pick the right one.',
+                        'For this example we drew an apartment ourselves, in the style estate agents often use.',
+                    ],
+                    image: {
+                        ...image('import-drawing-en', 1400, 1100),
+                        alt: 'Floor plan in estate agent style with black walls, room names and dimensions',
+                        caption: 'Black walls, thin lines for doors and windows: this kind of drawing works best.',
+                    },
+                },
+                {
+                    title: 'Set the scale',
+                    body: [
+                        'The walls, doors and windows are detected and each get a colour, so you can see right away if anything is missing.',
+                        'Then click two points you know the distance between and enter it. Use a long distance, such as the full width of the home: a small slip while clicking then hardly matters.',
+                    ],
+                    image: {
+                        ...image('import-detected-en', 1400, 1100),
+                        alt: 'The same drawing with the detected walls in green, doors in orange and windows in blue, and a measuring line across the full width',
+                        caption:
+                            'Green is walls, orange doors and doorways, blue windows. The dashed line is the 9.60 m we entered.',
+                    },
+                },
+                {
+                    title: 'Check the result',
+                    body: [
+                        'The drawing stays faintly in the background, so you can compare. Look at the doors in particular. In this example all walls and windows were right, but the open doorway to the kitchen was given a door. We turned that into a sliding door.',
+                        'Drag a wall to move it. If a door or window is missing, click the wall to add one.',
+                    ],
+                },
+                {
+                    title: 'Furnish the home',
+                    body: [
+                        'From here on it is a normal floor plan. Colour the floors, place your furniture and look at the whole home in 3D.',
+                    ],
+                    image: {
+                        ...image('import-3d', 1600, 1040),
+                        alt: 'The same apartment in 3D, seen from above at an angle, with furniture in every room',
+                    },
+                },
+            ],
+            tipsTitle: 'Which drawings work well?',
+            tipsIntro: 'The import looks for solid, dark walls. The cleaner the drawing, the less there is to correct.',
+            tips: [
+                {
+                    title: 'Use the original file',
+                    body: 'A PDF or image from the property brochure works better than a photo of a printout.',
+                },
+                {
+                    title: 'Make sure the drawing is straight',
+                    body: 'The import detects horizontal and vertical walls. Straighten a tilted scan first. Draw angled walls yourself.',
+                },
+                {
+                    title: 'Pick a large size',
+                    body: 'In a small picture, inner walls are only a few pixels thick and sometimes disappear.',
+                },
+                {
+                    title: 'Watch for doors without a frame',
+                    body: 'A door drawn as an open gap in the wall, without thin lines in it, can be missed.',
+                },
+                {
+                    title: 'Hatched architect’s drawing?',
+                    body: 'Hatched or outlined walls are not detected well. Lay a drawing like that under your plan, to scale, and trace the walls.',
+                },
+                {
+                    title: 'Measure one wall yourself',
+                    body: 'Dimensions in a brochure are sometimes rounded. Measure the real wall before you order a fitted cabinet.',
+                },
+            ],
+            faqTitle: 'Frequently asked questions',
+            faq: [
+                {
+                    question: 'Does importing cost anything?',
+                    answer: 'No, InterieurPlanner is free at the moment. You can also try importing in the demo, without an account.',
+                },
+                {
+                    question: 'What if I do not know any of the dimensions?',
+                    answer: 'The scale is then estimated from a typical wall thickness. That is a rough guess. Measure a door or wall later and use Rescale plan; furniture you have already placed keeps its real size.',
+                },
+                {
+                    question: 'How do I use an architect’s drawing at 1:50 or 1:100?',
+                    answer: 'In the More menu, choose Drawing underneath. For a PDF, enter the scale given in its title block. The drawing then lies under your plan at its real size, and you draw over it.',
+                },
+                {
+                    question: 'Can I use a sketch or a photo?',
+                    answer: 'The walls are usually not detected then. You can still lay it under your plan to trace, as long as you can point out one distance you know.',
+                },
+                {
+                    question: 'Can an AI assistant copy the drawing for me?',
+                    answer: 'Yes, with a free account. Connect Claude or ChatGPT, give it the drawing and ask it to redraw it. Check the dimensions afterwards, as you would with an import.',
+                },
+            ],
+            finalTitle: 'Try it with your own floor plan',
+            finalBody: 'Open the demo, choose More and then Import drawing. A free account saves the result.',
         },
     },
 };

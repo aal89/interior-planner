@@ -5,6 +5,7 @@
  */
 export const GUIDE_PATHS = {
     drawFloorPlan: { 'nl-NL': '/plattegrond-tekenen', 'en-US': '/en/draw-floor-plan' },
+    importFloorPlan: { 'nl-NL': '/plattegrond-importeren', 'en-US': '/en/import-floor-plan' },
 } as const;
 
 export type GuideId = keyof typeof GUIDE_PATHS;

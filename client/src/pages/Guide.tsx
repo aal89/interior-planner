@@ -33,8 +33,8 @@ export const Guide = ({ id }: { id: GuideId }) => {
 
     // Links to these pages are often far down another one; the back button keeps its own position.
     useEffect(() => {
-        if (navigation !== 'POP') window.scrollTo(0, 0);
-    }, [navigation]);
+        if (id && navigation !== 'POP') window.scrollTo(0, 0);
+    }, [id, navigation]);
 
     return (
         <div className="min-h-dvh bg-background">
@@ -50,7 +50,7 @@ export const Guide = ({ id }: { id: GuideId }) => {
                             <span aria-hidden="true"> / </span>
                             <span aria-current="page">{guide.link}</span>
                         </nav>
-                        <h1 className="mt-8 max-w-3xl font-display text-5xl text-balance text-foreground md:text-6xl">
+                        <h1 className="mt-8 max-w-3xl font-display text-4xl text-balance wrap-break-word hyphens-auto text-foreground sm:text-5xl md:text-6xl">
                             {guide.title}
                         </h1>
                         <p className="mt-6 max-w-2xl text-lg text-pretty text-muted-foreground">{guide.intro}</p>

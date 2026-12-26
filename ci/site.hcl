@@ -47,13 +47,13 @@ job "interior-planner" {
 {{ with secret "ci-cd/interiorplanner" }}
 DEPLOYMENT_ENV=prod
 PORT=7080
-PUBLIC_URL=https://www.interieurplanner.com
+PUBLIC_URL=https://interieurplanner.com
 LOG_OUTPUT_JSON=true
 LOG_OUTPUT_DEBUG=false
 SQLITE_PATH=/data/app.sqlite3
-OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://www.interieurplanner.com/otel/v1/logs
-OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://www.interieurplanner.com/otel/v1/traces
-OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=https://www.interieurplanner.com/otel/v1/metrics
+OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://interieurplanner.com/otel/v1/logs
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://interieurplanner.com/otel/v1/traces
+OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=https://interieurplanner.com/otel/v1/metrics
 JWT_SECRET="{{ .Data.data.JWT_SECRET }}"
 ADMIN_USER="{{ .Data.data.ADMIN_USER }}"
 SMTP_HOST="{{ .Data.data.SMTP_HOST }}"

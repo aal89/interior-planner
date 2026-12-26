@@ -2,6 +2,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import config from './config';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { attachOtelLogStream, log, nonCorrelatedLogger } from './log';
@@ -106,6 +107,9 @@ app.use(seoRouter);
 
 app.use(
     express.static('public', {
+        // The pages are the last handler's, / included.
+        index: false,
+        redirect: false,
         setHeaders: (res, file) => {
             // Vite puts a hash of the contents in these names, so a name never gets other contents.
             if (path.relative(path.resolve('public'), file).startsWith(`assets${path.sep}`)) {
@@ -137,6 +141,23 @@ if (config.get('deploymentEnv') !== 'prod') {
     app.use('/dev', devRouter);
 }
 
+// The public pages, whose HTML is complete before any script runs (client/scripts/prerender.tsx).
+const PRERENDERED: Record<string, string> = {
+    '': 'nl.html',
+    '/nl': 'nl.html',
+    '/en': 'en.html',
+    '/editor': 'editor.html',
+    '/login': 'login.html',
+    '/signup': 'signup.html',
+};
+
+/** The HTML for a page: its own when it was pre-rendered, otherwise the app's empty shell. */
+const pageFile = (pathname: string) => {
+    const name = PRERENDERED[pathname.toLowerCase().replace(/\/+$/, '')];
+    const file = name && path.resolve('public', 'pages', name);
+    return file && existsSync(file) ? file : path.resolve('public', 'index.html');
+};
+
 // The app's pages. Any other address is a 404, so search engines do not take it for a page: with the app all
 // the same, which sends a visitor on to the landing page, or in plain text when it asked for a file.
 app.get(/(.*)/, (req, res) => {
@@ -144,7 +165,7 @@ app.get(/(.*)/, (req, res) => {
         res.status(404);
         if (req.path.startsWith('/assets/') || path.extname(req.path)) return res.type('text/plain').send('Not found');
     }
-    return res.sendFile(path.resolve('public', 'index.html'));
+    return res.sendFile(pageFile(req.path));
 });
 
 app.use(errorHandlerMiddleware);

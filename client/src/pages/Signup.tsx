@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AppLogo } from '@/components/AppLogo';
+import { LanguageSelector } from '@/components/LanguageSelector';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/AuthContext';
@@ -138,6 +139,10 @@ export function Signup() {
                         {t.signup.loginLink}
                     </Link>
                 </p>
+            </div>
+
+            <div className="mt-6">
+                <LanguageSelector />
             </div>
         </div>
     );

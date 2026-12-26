@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 
+import { useLanguage } from '@/context/LanguageContext';
 import { APP_NAME } from '@/lib/app';
 import { cn } from '@/lib/utils';
 
@@ -25,9 +26,12 @@ export const AppName = ({ className }: { className?: string }) => (
 );
 
 /** Mark + name, linking home. `size="lg"` is the variant used above the auth cards. */
-export const AppLogo = ({ className, size = 'md' }: { className?: string; size?: 'md' | 'lg' }) => (
-    <Link to="/" className={cn('flex items-center gap-2.5', className)}>
-        <AppMark className={size === 'lg' ? 'size-8' : undefined} />
-        <AppName className={size === 'lg' ? 'text-lg' : undefined} />
-    </Link>
-);
+export const AppLogo = ({ className, size = 'md' }: { className?: string; size?: 'md' | 'lg' }) => {
+    const { homePath } = useLanguage();
+    return (
+        <Link to={homePath} className={cn('flex items-center gap-2.5', className)}>
+            <AppMark className={size === 'lg' ? 'size-8' : undefined} />
+            <AppName className={size === 'lg' ? 'text-lg' : undefined} />
+        </Link>
+    );
+};

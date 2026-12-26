@@ -8,7 +8,7 @@
     "preview": "vite preview",
     "check": "biome check --write",
     "typecheck": "tsc -b",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && NODE_ENV=production bun scripts/prerender.tsx",
     "test": "echo 'Testing not implemented yet'; exit 0;"
   },
   "dependencies": {

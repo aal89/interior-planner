@@ -1,34 +1,47 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { en, nl } from '@/i18n/translations';
-import { storageKey } from '@/lib/app';
-
-export type Locale = 'en-US' | 'nl-NL';
-
-const STORAGE_KEY = storageKey('lang');
+import { DEFAULT_LOCALE, HOME_PATHS, type Locale, localeOfPath, storedLocale, storeLocale } from '@/lib/languages';
 
 type LanguageContextValue = {
     lang: Locale;
     setLang: (lang: Locale) => void;
+    /** The landing page in the current language. */
+    homePath: string;
     t: typeof en;
 };
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
+/**
+ * The landing page is in the language of its address; every other page in the one the visitor chose, or
+ * came in with. Needs the router around it.
+ */
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-    const [lang, setLangState] = useState<Locale>(() => {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        return stored === 'nl-NL' ? 'nl-NL' : 'en-US';
-    });
+    const { pathname } = useLocation();
+    const navigate = useNavigate();
+    const pageLang = localeOfPath(pathname);
+    const [appLang, setAppLang] = useState<Locale>(() => pageLang ?? storedLocale() ?? DEFAULT_LOCALE);
+    const lang = pageLang ?? appLang;
+
+    useEffect(() => {
+        if (!pageLang) return;
+        // Going on into the app from here keeps the language, but only a first visit is remembered: opening
+        // a link to the other language does not undo an earlier choice.
+        setAppLang(pageLang);
+        if (!storedLocale() && pathname !== '/') storeLocale(pageLang);
+    }, [pageLang, pathname]);
 
     function setLang(next: Locale) {
-        localStorage.setItem(STORAGE_KEY, next);
-        setLangState(next);
+        storeLocale(next);
+        setAppLang(next);
+        if (pageLang && pageLang !== next) navigate(HOME_PATHS[next]);
     }
 
     const t = lang === 'nl-NL' ? nl : en;
 
-    return <LanguageContext value={{ lang, setLang, t }}>{children}</LanguageContext>;
+    return <LanguageContext value={{ lang, setLang, homePath: HOME_PATHS[lang], t }}>{children}</LanguageContext>;
 }
 
 export function useLanguage(): LanguageContextValue {

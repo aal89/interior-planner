@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 
 /** `fluid` spans the full width, for app-like pages such as the editor. */
 export const PublicNav = ({ fluid = false }: { fluid?: boolean }) => {
-    const { t } = useLanguage();
+    const { t, homePath } = useLanguage();
     const { state } = useAuth();
 
     return (
@@ -21,9 +21,9 @@ export const PublicNav = ({ fluid = false }: { fluid?: boolean }) => {
                     {!fluid && (
                         <nav className="hidden items-center gap-6 text-sm text-muted-foreground md:flex">
                             {[
-                                { href: '/#features', label: t.nav.features },
-                                { href: '/#view-3d', label: t.nav.view3d },
-                                { href: '/#ai', label: t.nav.ai },
+                                { href: `${homePath}#features`, label: t.nav.features },
+                                { href: `${homePath}#view-3d`, label: t.nav.view3d },
+                                { href: `${homePath}#ai`, label: t.nav.ai },
                             ].map((l) => (
                                 <a key={l.href} href={l.href} className="transition-colors hover:text-foreground">
                                     {l.label}

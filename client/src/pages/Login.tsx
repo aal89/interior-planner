@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { AppLogo } from '@/components/AppLogo';
+import { LanguageSelector } from '@/components/LanguageSelector';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/AuthContext';
@@ -119,6 +120,10 @@ export function Login() {
                         {t.login.signupLink}
                     </Link>
                 </p>
+            </div>
+
+            <div className="mt-6">
+                <LanguageSelector />
             </div>
         </div>
     );

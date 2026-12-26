@@ -1,6 +1,19 @@
 import { FURNITURE_NAMES } from '@shared/furniture-names';
 
 export const en = {
+    /** Titles and descriptions for the browser tab, search results and link previews. */
+    seo: {
+        homeTitle: 'Draw floor plans and design interiors in 3D | InterieurPlanner',
+        homeDescription:
+            'Draw your floor plan to scale for free, furnish every room and see it in 3D. Do it yourself in your browser, or let ChatGPT or Claude do it for you.',
+        editorTitle: 'Try the floor plan editor, no account needed | InterieurPlanner',
+        editorDescription:
+            'Try InterieurPlanner on a sample home: move walls, place furniture, colour the floors and switch to 3D. Free, without an account.',
+        loginTitle: 'Sign in | InterieurPlanner',
+        loginDescription: 'Sign in to InterieurPlanner to pick up your floor plans and projects.',
+        signupTitle: 'Create a free account | InterieurPlanner',
+        signupDescription: 'Create a free InterieurPlanner account to save your floor plans and projects.',
+    },
     nav: {
         features: 'Features',
         view3d: '3D view',
@@ -585,9 +598,9 @@ export const en = {
         footerAccount: 'Account',
         badgeAi: 'AI native',
         badgeWorksWith: 'Works with Claude and ChatGPT',
-        title: 'Plan the room. Present it like a designer.',
+        title: 'Draw your floor plan. Present it like a designer.',
         subtitle:
-            'Draw walls, furnish every room and colour the floors, or just ask your AI assistant to do it for you. Then walk your client through it in 3D, or hand them a sheet that looks drawn by hand. Free, right in your browser.',
+            'Design your interior in 2D and 3D: draw walls, furnish every room and colour the floors, or just ask your AI assistant to do it for you. Then hand your client a sheet that looks drawn by hand. Free, right in your browser.',
         ctaSignup: 'Create a free account',
         ctaDemo: 'See the demo',
         ctaProjects: 'Go to my projects',
@@ -970,6 +983,18 @@ export const en = {
 };
 
 export const nl: typeof en = {
+    seo: {
+        homeTitle: 'Plattegrond tekenen en interieur ontwerpen in 3D | InterieurPlanner',
+        homeDescription:
+            'Teken gratis je plattegrond op schaal, richt je interieur in en bekijk het in 3D. Zelf in je browser, of laat ChatGPT of Claude het voor je doen.',
+        editorTitle: 'Probeer plattegrond tekenen zonder account | InterieurPlanner',
+        editorDescription:
+            'Probeer InterieurPlanner met een voorbeeldwoning: verplaats muren, zet meubels neer, kleur de vloeren en bekijk het in 3D. Gratis en zonder account.',
+        loginTitle: 'Inloggen | InterieurPlanner',
+        loginDescription: 'Log in bij InterieurPlanner en ga verder met je plattegronden en projecten.',
+        signupTitle: 'Maak een gratis account | InterieurPlanner',
+        signupDescription: 'Maak een gratis account bij InterieurPlanner om je plattegronden en projecten te bewaren.',
+    },
     nav: {
         features: 'Functies',
         view3d: '3D-weergave',
@@ -1562,9 +1587,9 @@ export const nl: typeof en = {
         footerAccount: 'Account',
         badgeAi: 'AI-native',
         badgeWorksWith: 'Werkt met Claude en ChatGPT',
-        title: 'Plan de ruimte. Presenteer als een ontwerper.',
+        title: 'Teken je plattegrond. Presenteer als een ontwerper.',
         subtitle:
-            'Teken muren, richt elke kamer in en kleur de vloeren, of vraag je AI-assistent het voor je te doen. Laat je klant het daarna in 3D zien, of geef een presentatieblad dat eruitziet alsof het met de hand getekend is. Gratis, gewoon in je browser.',
+            'Ontwerp je interieur in 2D en 3D: teken muren, richt elke kamer in en kleur de vloeren, of vraag je AI-assistent het voor je te doen. Geef je klant daarna een presentatieblad dat eruitziet alsof het met de hand getekend is. Gratis, gewoon in je browser.',
         ctaSignup: 'Maak een gratis account',
         ctaDemo: 'Bekijk de demo',
         ctaProjects: 'Naar mijn projecten',

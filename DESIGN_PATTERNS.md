@@ -376,8 +376,9 @@ export const useTheme = (): ThemeContextValue => {
 Note `<ThemeContext value={...}>` — React 19 shorthand, no `.Provider`. Persisted state reads
 localStorage in a `useState` lazy initialiser so the first render is already correct.
 
-Provider order in `App.tsx` is load-bearing: `ThemeProvider` outermost so `Toaster` picks up the
-theme, then `LanguageProvider`, `TooltipProvider`, `BrowserRouter`, `AuthProvider`.
+Provider order in `App.tsx` is load-bearing: `BrowserRouter` outermost because the landing page's
+address decides its language, then `ThemeProvider` so `Toaster` picks up the theme, `LanguageProvider`,
+`TooltipProvider`, `AuthProvider`.
 
 ### HTTP
 
@@ -423,6 +424,20 @@ Always `useState<string | null>(null)` — not `''`, not a boolean.
 if (res.ok) toast.success(t.settings.saveSuccess);
 else toast.error(res.data.message ?? t.settings.saveError);
 ```
+
+### Pages and search engines
+
+A page in `App.tsx` must also be in `PAGE_ROUTES` (`shared/routes.ts`), or the server answers it with a 404.
+
+A public page, one people should find in a search engine, needs more:
+
+- its title and description in both languages under `seo` in `translations.ts`;
+- a `writePage` in `client/scripts/prerender.tsx`, which writes its HTML at build time, and its file in
+  `PRERENDERED` in `server/src/app.ts`;
+- its tab title in `components/PageHead.tsx`, and its address in `SITEMAP_PATHS` (`server/src/routers/seo.ts`).
+
+Whatever is pre-rendered with its content runs once without a browser: no `window` or `localStorage` while
+rendering, only in effects and handlers.
 
 ### Copy and i18n
 

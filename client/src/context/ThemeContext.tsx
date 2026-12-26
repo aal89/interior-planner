@@ -22,8 +22,11 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+/** Null also while pre-rendering (scripts/prerender.tsx), where there is no browser. */
+const stored = (key: string) => (typeof window === 'undefined' ? null : localStorage.getItem(key));
+
 function systemTheme(): ResolvedTheme {
-    return window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light';
+    return typeof window !== 'undefined' && window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light';
 }
 
 function applyTheme(resolved: ResolvedTheme) {
@@ -34,10 +37,10 @@ function applyTheme(resolved: ResolvedTheme) {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
     // Only a cached '0' disables the toggle; unknown assumes on, matching the seeded site setting.
-    const [enabled, setEnabled] = useState(() => localStorage.getItem(ENABLED_KEY) !== '0');
+    const [enabled, setEnabled] = useState(() => stored(ENABLED_KEY) !== '0');
     const [theme, setThemeState] = useState<Theme>(() => {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        return stored === 'light' || stored === 'dark' ? stored : 'system';
+        const chosen = stored(STORAGE_KEY);
+        return chosen === 'light' || chosen === 'dark' ? chosen : 'system';
     });
     const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
         !enabled ? 'light' : theme === 'system' ? systemTheme() : theme,

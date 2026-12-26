@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import { AuthProvider } from '@/context/AuthContext';
 import { LanguageProvider } from '@/context/LanguageContext';
@@ -7,7 +7,9 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { DashboardPage } from '@/components/DashboardPage';
+import { PageHead } from '@/components/PageHead';
 import { PageTelemetry } from '@/components/PageTelemetry';
+import { HOME_PATHS, storedLocale } from '@/lib/languages';
 import { ForgotPassword } from '@/pages/ForgotPassword';
 import { Landing } from '@/pages/Landing';
 import { Login } from '@/pages/Login';
@@ -25,20 +27,29 @@ import { EmailVerifiedSuccess } from '@/pages/EmailVerifiedSuccess';
 import { Settings } from '@/pages/Settings';
 import { SharedPlan } from '@/pages/SharedPlan';
 
+/** `/` is the Dutch landing page, except for whoever chose English before: they go on to that one. */
+const Home = () => {
+    const { hash } = useLocation();
+    return storedLocale() === 'en-US' ? <Navigate to={`${HOME_PATHS['en-US']}${hash}`} replace /> : <Landing />;
+};
+
 // Every route pattern here must also be listed in PAGE_ROUTES in shared/routes.ts, or the server
 // answers it with a 404 and its page views are not reported.
 function App() {
     return (
-        <ThemeProvider>
-            <LanguageProvider>
-                <TooltipProvider>
-                    <Toaster position="bottom-right" />
-                    <BrowserRouter>
+        <BrowserRouter>
+            <ThemeProvider>
+                <LanguageProvider>
+                    <TooltipProvider>
+                        <Toaster position="bottom-right" />
                         <AuthProvider>
                             {/* Inside AuthProvider so a page view knows whether it was logged in. */}
                             <PageTelemetry />
+                            <PageHead />
                             <Routes>
-                                <Route path="/" element={<Landing />} />
+                                <Route path="/" element={<Home />} />
+                                <Route path="/nl" element={<Landing />} />
+                                <Route path="/en" element={<Landing />} />
                                 <Route path="/editor" element={<Editor />} />
                                 <Route path="/login" element={<Login />} />
                                 <Route path="/signup" element={<Signup />} />
@@ -82,10 +93,10 @@ function App() {
                                 <Route path="*" element={<Navigate to="/" replace />} />
                             </Routes>
                         </AuthProvider>
-                    </BrowserRouter>
-                </TooltipProvider>
-            </LanguageProvider>
-        </ThemeProvider>
+                    </TooltipProvider>
+                </LanguageProvider>
+            </ThemeProvider>
+        </BrowserRouter>
     );
 }
 

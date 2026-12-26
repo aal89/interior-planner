@@ -74,7 +74,7 @@ const useNoIndex = () => {
  */
 export const SharedPlan = () => {
     const { token = '' } = useParams();
-    const { t } = useLanguage();
+    const { t, homePath } = useLanguage();
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [notFound, setNotFound] = useState(false);
     useNoIndex();
@@ -134,7 +134,7 @@ export const SharedPlan = () => {
     return (
         <div className="flex h-dvh flex-col bg-background">
             <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-3">
-                <Link to="/" aria-label={APP_NAME} className="shrink-0">
+                <Link to={homePath} aria-label={APP_NAME} className="shrink-0">
                     <AppMark />
                 </Link>
                 {loaded ? (
@@ -164,7 +164,10 @@ export const SharedPlan = () => {
                             <h2 className="text-base font-semibold text-foreground">{t.viewer.notFoundTitle}</h2>
                             <p className="text-sm text-muted-foreground">{t.viewer.notFoundBody}</p>
                         </div>
-                        <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline">
+                        <Link
+                            to={homePath}
+                            className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+                        >
                             <HugeiconsIcon icon={LinkBackwardIcon} size={16} />
                             {t.smallScreen.home}
                         </Link>
@@ -181,7 +184,7 @@ export const SharedPlan = () => {
 
             <footer className="flex h-8 shrink-0 items-center justify-end border-t border-border px-3 text-xs text-muted-foreground">
                 {t.viewer.madeWith}&nbsp;
-                <Link to="/" className="font-medium text-foreground hover:underline">
+                <Link to={homePath} className="font-medium text-foreground hover:underline">
                     {APP_NAME}
                 </Link>
             </footer>

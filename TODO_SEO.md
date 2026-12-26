@@ -2,7 +2,7 @@
 
 Goal: let people find InterieurPlanner in search engines and AI search, in Dutch first and English second.
 
-## Why (checked on the live site, 23 December 2026)
+## Why (how the live site was on 23 December 2026, before this work)
 
 - Search engines only see an English page titled "InterieurPlanner". Dutch is chosen from `localStorage`
   (`client/src/context/LanguageContext.tsx`) and has no URL of its own.
@@ -36,18 +36,21 @@ Goal: let people find InterieurPlanner in search engines and AI search, in Dutch
 
 ## 2. Dutch and English pages
 
-- [ ] Give each language its own URL: `/` and `/nl/` Dutch, `/en/` English. New pages go in `PAGE_ROUTES`
+- [x] Give each language its own URL: `/` and `/nl/` Dutch, `/en/` English. New pages go in `PAGE_ROUTES`
       (`shared/routes.ts`) and `SITEMAP_PATHS` (`server/src/routers/seo.ts`)
-- [ ] Make the language switch go to the other URL, and set `<html lang>` correctly
-- [ ] Pre-render both landing pages at build time (no move to Next.js needed)
-- [ ] Give each its own title, description, canonical, `hreflang` and social preview tags
-- [ ] Make a social preview image
-- [ ] Rewrite the main heading and intro to mention "plattegrond" and "interieur"
-- [ ] Add basic structured data, without star ratings (those need genuine reviews)
-- [ ] Set titles for `/editor`, `/login` and `/signup`, and decide which should be indexed
-- [ ] Test: status codes, page HTML, both languages, and logged-in use
+- [x] Make the language switch go to the other URL, and set `<html lang>` correctly
+- [x] Pre-render both landing pages at build time (no move to Next.js needed)
+- [x] Give each its own title, description, canonical, `hreflang` and social preview tags
+- [x] Make a social preview image
+- [x] Rewrite the main heading and intro to mention "plattegrond" and "interieur"
+- [x] Add basic structured data, without star ratings (those need genuine reviews)
+- [x] Set titles for `/editor`, `/login` and `/signup`, and decide which should be indexed: all three may be, only
+      `/editor` is in the sitemap
+- [x] Test: status codes, page HTML, both languages, and logged-in use
 
 ## 3. New content pages, in both languages
+
+How to add one: "Pages and search engines" in `DESIGN_PATTERNS.md`.
 
 Each with real examples and a link to the demo. No thin, near-identical keyword pages.
 
@@ -60,11 +63,10 @@ Each with real examples and a link to the demo. No thin, near-identical keyword 
 
 ## 4. Outside the code (Alex)
 
-- [ ] Check in admin whether the Dutch-only IP restriction is on. The search engines and AI crawlers get through
-      it, but link previews (WhatsApp, LinkedIn) and foreign visitors do not
-- [ ] Set up Search Console and Bing Webmaster Tools, then submit the sitemap once it is live
-- [ ] Pitch id.nl, Consumentenbond and similar sites
-- [ ] Submit the connector to MCP directories
+- [x] Check in admin whether the Dutch-only IP restriction is on: it is (26 December 2026). The search engines and
+      AI crawlers get through it; foreign visitors and most link previews do not
+- [ ] Set up Search Console and Bing Webmaster Tools after the push, then submit the sitemap. Verify by DNS record:
+      the IP restriction may block the check of a file or tag on the site
 
 ## Skip
 

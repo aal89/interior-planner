@@ -5,6 +5,8 @@
  */
 export const PAGE_ROUTES = [
     '/',
+    '/nl',
+    '/en',
     '/editor',
     '/login',
     '/signup',

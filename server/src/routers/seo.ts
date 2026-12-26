@@ -43,7 +43,7 @@ const PRIVATE_PATHS = [
 ];
 
 /** The pages to be found by. */
-const SITEMAP_PATHS = ['/'];
+const SITEMAP_PATHS = ['/', '/en/', '/editor'];
 
 /** Both files need full addresses; empty without PUBLIC_URL, which only happens in development. */
 const siteUrl = () => config.get('publicUrl');

@@ -1,7 +1,6 @@
-import { storageKey } from '@/lib/app';
+import { DEFAULT_LOCALE, storedLocale } from '@/lib/languages';
 
 const CORRELATION_ID_KEY = 'x-correlation-id';
-const LANG_KEY = storageKey('lang');
 const TOKEN_KEY = 'token';
 
 function syncCorrelationId(res: Response): void {
@@ -14,7 +13,7 @@ function syncCorrelationId(res: Response): void {
 function buildHeaders(): Record<string, string> {
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        'Accept-Language': localStorage.getItem(LANG_KEY) ?? 'en-US',
+        'Accept-Language': storedLocale() ?? DEFAULT_LOCALE,
     };
     const correlationId = localStorage.getItem(CORRELATION_ID_KEY);
     if (correlationId) {

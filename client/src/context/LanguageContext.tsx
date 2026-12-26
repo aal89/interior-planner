@@ -2,7 +2,15 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { en, nl } from '@/i18n/translations';
-import { DEFAULT_LOCALE, HOME_PATHS, type Locale, localeOfPath, storedLocale, storeLocale } from '@/lib/languages';
+import {
+    DEFAULT_LOCALE,
+    HOME_PATHS,
+    type Locale,
+    localeOfPath,
+    storedLocale,
+    storeLocale,
+    translationsOfPath,
+} from '@/lib/languages';
 
 type LanguageContextValue = {
     lang: Locale;
@@ -15,7 +23,7 @@ type LanguageContextValue = {
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 /**
- * The landing page is in the language of its address; every other page in the one the visitor chose, or
+ * The landing page and the content pages are in the language of their address; every other page in the one the visitor chose, or
  * came in with. Needs the router around it.
  */
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
@@ -36,7 +44,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     function setLang(next: Locale) {
         storeLocale(next);
         setAppLang(next);
-        if (pageLang && pageLang !== next) navigate(HOME_PATHS[next]);
+        const translations = translationsOfPath(pathname);
+        if (translations && pageLang !== next) navigate(translations[next]);
     }
 
     const t = lang === 'nl-NL' ? nl : en;

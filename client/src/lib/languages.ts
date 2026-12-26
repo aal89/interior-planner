@@ -1,3 +1,5 @@
+import { GUIDE_IDS, GUIDE_PATHS, type GuideId } from '@shared/routes';
+
 import { storageKey } from '@/lib/app';
 
 export type Locale = 'en-US' | 'nl-NL';
@@ -19,9 +21,24 @@ export const storedLocale = (): Locale | null => {
 
 export const storeLocale = (lang: Locale) => localStorage.setItem(LANG_KEY, lang);
 
+const normalized = (pathname: string) => pathname.toLowerCase().replace(/\/+$/, '');
+
+/** The content page at an address, or null. */
+export const guideOfPath = (pathname: string): GuideId | null => {
+    const path = normalized(pathname);
+    return GUIDE_IDS.find((id) => Object.values(GUIDE_PATHS[id]).some((p) => p === path)) ?? null;
+};
+
+/** The addresses, per language, of the page an address is of; null for pages with one address for both. */
+export const translationsOfPath = (pathname: string): Record<Locale, string> | null => {
+    const guide = guideOfPath(pathname);
+    if (guide) return GUIDE_PATHS[guide];
+    return ['', '/nl', '/en'].includes(normalized(pathname)) ? HOME_PATHS : null;
+};
+
 /** The language an address is in, or null for the pages that follow the visitor's own choice. */
 export const localeOfPath = (pathname: string): Locale | null => {
-    const path = pathname.toLowerCase().replace(/\/+$/, '');
-    if (path === '' || path === '/nl') return 'nl-NL';
-    return path === '/en' ? 'en-US' : null;
+    if (!translationsOfPath(pathname)) return null;
+    const path = normalized(pathname);
+    return path === '/en' || path.startsWith('/en/') ? 'en-US' : 'nl-NL';
 };

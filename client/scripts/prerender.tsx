@@ -1,10 +1,11 @@
 // Runs after `vite build`. Writes the public pages to dist/pages/ as HTML that is complete before any
-// script runs, for search engines, AI crawlers and link previews: the landing page in each language with
-// its text, and the demo, login and signup with their own title and description. The server sends them for
+// script runs, for search engines, AI crawlers and link previews: the landing page and the content pages
+// in each language with their text, and the demo, login and signup with their own title and description. The server sends them for
 // their addresses (server/src/app.ts), and index.html, the empty shell, for the rest of the app. In the
 // browser the app then renders over them as usual (createRoot, no hydration).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { GUIDE_PAGES, GUIDE_PATHS } from '@shared/routes';
 import { renderToString } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom';
 
@@ -12,9 +13,11 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { AuthProvider } from '@/context/AuthContext';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { ThemeProvider } from '@/context/ThemeContext';
+import { GUIDES } from '@/i18n/guides';
 import { en, nl } from '@/i18n/translations';
 import { APP_NAME, SITE_URL } from '@/lib/app';
 import { HOME_PATHS, type Locale } from '@/lib/languages';
+import { Guide } from '@/pages/Guide';
 import { Landing } from '@/pages/Landing';
 
 const DIST = path.resolve(import.meta.dirname, process.argv[2] ?? '../dist');
@@ -65,20 +68,23 @@ const writePage = ({ file, lang, path: pagePath, title, description, head = [], 
     writeFileSync(path.join(DIST, 'pages', file), html);
 };
 
-const renderLanding = (location: string) =>
+const renderPage = (location: string, page: React.ReactNode) =>
     renderToString(
         <StaticRouter location={location}>
             <ThemeProvider>
                 <LanguageProvider>
                     <TooltipProvider>
                         <AuthProvider>
-                            <Landing />
+                            {page}
                         </AuthProvider>
                     </TooltipProvider>
                 </LanguageProvider>
             </ThemeProvider>
         </StaticRouter>,
     );
+
+const jsonLd = (data: object) =>
+    `<script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`;
 
 /** What the site is, in schema.org terms. No ratings: those need genuine reviews. */
 const structuredData = (lang: Locale, description: string) => {
@@ -99,13 +105,25 @@ const structuredData = (lang: Locale, description: string) => {
             },
         ],
     };
-    return `<script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`;
+    return jsonLd(data);
 };
 
-const ALTERNATES = [
-    `<link rel="alternate" hreflang="nl" href="${SITE_URL}${HOME_PATHS['nl-NL']}" />`,
-    `<link rel="alternate" hreflang="en" href="${SITE_URL}${HOME_PATHS['en-US']}" />`,
-    `<link rel="alternate" hreflang="x-default" href="${SITE_URL}${HOME_PATHS['en-US']}" />`,
+/** Where a content page is in the site: search results show it above the title. */
+const breadcrumb = (lang: Locale, name: string, pagePath: string) =>
+    jsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+            { '@type': 'ListItem', position: 1, name: APP_NAME, item: `${SITE_URL}${HOME_PATHS[lang]}` },
+            { '@type': 'ListItem', position: 2, name, item: `${SITE_URL}${pagePath}` },
+        ],
+    });
+
+/** The addresses of a page in each language; English for whoever speaks neither. */
+const alternates = (paths: Record<Locale, string>) => [
+    `<link rel="alternate" hreflang="nl" href="${SITE_URL}${paths['nl-NL']}" />`,
+    `<link rel="alternate" hreflang="en" href="${SITE_URL}${paths['en-US']}" />`,
+    `<link rel="alternate" hreflang="x-default" href="${SITE_URL}${paths['en-US']}" />`,
 ];
 
 // Someone who chose English goes from / to /en/ before the Dutch page shows. App.tsx does the same for
@@ -125,11 +143,24 @@ for (const [lang, t] of [
         title: t.seo.homeTitle,
         description: t.seo.homeDescription,
         head: [
-            ...ALTERNATES,
+            ...alternates(HOME_PATHS),
             structuredData(lang, t.seo.homeDescription),
             ...(lang === 'nl-NL' ? [TO_CHOSEN_LANGUAGE] : []),
         ],
-        body: renderLanding(HOME_PATHS[lang]),
+        body: renderPage(HOME_PATHS[lang], <Landing />),
+    });
+}
+
+for (const { id, lang, path: pagePath, file } of GUIDE_PAGES) {
+    const guide = GUIDES[id][lang];
+    writePage({
+        file,
+        lang,
+        path: pagePath,
+        title: guide.seoTitle,
+        description: guide.description,
+        head: [...alternates(GUIDE_PATHS[id]), breadcrumb(lang, guide.link, pagePath)],
+        body: renderPage(pagePath, <Guide id={id} />),
     });
 }
 

@@ -54,19 +54,20 @@ How to add one: "Pages and search engines" in `DESIGN_PATTERNS.md`.
 
 Each with real examples and a link to the demo. No thin, near-identical keyword pages.
 
-- [ ] Plattegrond tekenen
+- [x] Plattegrond tekenen: `/plattegrond-tekenen` and `/en/draw-floor-plan`
 - [ ] Kamer inrichten in 3D
 - [ ] Bouwtekening of makelaarsplattegrond importeren
 - [ ] For interior designers: client presentations
 - [ ] Floor plans with Claude and ChatGPT
-- [ ] Link them from the landing page and footer, and add them to the sitemap
+- [ ] Link each from a fitting place on the landing page (the footer and sitemap follow by themselves)
 
 ## 4. Outside the code (Alex)
 
 - [x] Check in admin whether the Dutch-only IP restriction is on: it is (26 December 2026). The search engines and
       AI crawlers get through it; foreign visitors and most link previews do not
-- [ ] Set up Search Console and Bing Webmaster Tools after the push, then submit the sitemap. Verify by DNS record:
-      the IP restriction may block the check of a file or tag on the site
+- [x] Set up Search Console and submit the sitemap (26 December 2026)
+- [ ] Set up Bing Webmaster Tools and submit the sitemap. Verify by DNS record: the IP restriction may block the
+      check of a file or tag on the site
 
 ## Skip
 

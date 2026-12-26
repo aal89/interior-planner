@@ -1,3 +1,4 @@
+import { GUIDE_PAGES } from '@shared/routes';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import { AuthProvider } from '@/context/AuthContext';
@@ -11,6 +12,7 @@ import { PageHead } from '@/components/PageHead';
 import { PageTelemetry } from '@/components/PageTelemetry';
 import { HOME_PATHS, storedLocale } from '@/lib/languages';
 import { ForgotPassword } from '@/pages/ForgotPassword';
+import { Guide } from '@/pages/Guide';
 import { Landing } from '@/pages/Landing';
 import { Login } from '@/pages/Login';
 import { ResetPassword } from '@/pages/ResetPassword';
@@ -50,6 +52,9 @@ function App() {
                                 <Route path="/" element={<Home />} />
                                 <Route path="/nl" element={<Landing />} />
                                 <Route path="/en" element={<Landing />} />
+                                {GUIDE_PAGES.map((page) => (
+                                    <Route key={page.path} path={page.path} element={<Guide id={page.id} />} />
+                                ))}
                                 <Route path="/editor" element={<Editor />} />
                                 <Route path="/login" element={<Login />} />
                                 <Route path="/signup" element={<Signup />} />

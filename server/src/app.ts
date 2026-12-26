@@ -24,7 +24,7 @@ import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { otlpMetricReader, recordHttpRequest } from './metrics';
 import { routeTemplate } from './utils/route';
 import { SERVICE_NAME, SERVICE_VERSION } from './constants';
-import { isPagePath } from '../../shared/routes';
+import { GUIDE_PAGES, isPagePath } from '../../shared/routes';
 
 process.on('uncaughtException', (err, origin) => {
     try {
@@ -149,6 +149,7 @@ const PRERENDERED: Record<string, string> = {
     '/editor': 'editor.html',
     '/login': 'login.html',
     '/signup': 'signup.html',
+    ...Object.fromEntries(GUIDE_PAGES.map((page) => [page.path, page.file])),
 };
 
 /** The HTML for a page: its own when it was pre-rendered, otherwise the app's empty shell. */

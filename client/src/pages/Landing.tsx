@@ -13,37 +13,15 @@ import {
     Tick02Icon,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { GUIDE_PATHS } from '@shared/routes';
 import { Link } from 'react-router-dom';
 
-import { AppLogo } from '@/components/AppLogo';
+import { PublicFooter } from '@/components/PublicFooter';
 import { PublicNav } from '@/components/PublicNav';
-import { buttonVariants } from '@/components/ui/button';
-import { useAuth } from '@/context/AuthContext';
+import { Ctas, Shot } from '@/components/PublicParts';
 import { useLanguage } from '@/context/LanguageContext';
-import { APP_NAME } from '@/lib/app';
+import { GUIDES } from '@/i18n/guides';
 import { cn } from '@/lib/utils';
-
-/** The two calls to action: an account (or, logged in, the projects) and the demo. */
-const Ctas = ({ className }: { className?: string }) => {
-    const { t } = useLanguage();
-    const { state } = useAuth();
-    return (
-        <div className={cn('flex flex-wrap items-center gap-3', className)}>
-            {state === 'loggedin' ? (
-                <Link to="/dashboard" className={buttonVariants({ size: 'lg' })}>
-                    {t.landing.ctaProjects}
-                </Link>
-            ) : (
-                <Link to="/signup" className={buttonVariants({ size: 'lg' })}>
-                    {t.landing.ctaSignup}
-                </Link>
-            )}
-            <Link to="/editor" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-                {t.landing.ctaDemo}
-            </Link>
-        </div>
-    );
-};
 
 /** The assistants the connector works with, by name and mark. */
 const ASSISTANTS = [
@@ -105,11 +83,6 @@ const Row = ({
     </section>
 );
 
-/** A picture of the product, in a plain frame. */
-const Shot = ({ className, children }: { className?: string; children: React.ReactNode }) => (
-    <div className={cn('overflow-hidden rounded-lg border border-border bg-card shadow-sm', className)}>{children}</div>
-);
-
 /** A made-up exchange with an assistant, to show what working from chat looks like. */
 const ChatExample = () => {
     const { t } = useLanguage();
@@ -137,8 +110,7 @@ const ChatExample = () => {
 
 /** What the tool is, for visitors: the way in to an account, and to the demo. */
 export const Landing = () => {
-    const { t } = useLanguage();
-    const { state } = useAuth();
+    const { t, lang } = useLanguage();
 
     const features = [
         { icon: BrickWallIcon, title: t.landing.featureWallsTitle, body: t.landing.featureWallsBody },
@@ -216,6 +188,12 @@ export const Landing = () => {
                             className="w-full bg-white"
                         />
                     </Shot>
+                    <Link
+                        to={GUIDE_PATHS.drawFloorPlan[lang]}
+                        className="mt-5 inline-block text-sm font-medium text-brand-strong hover:underline"
+                    >
+                        {GUIDES.drawFloorPlan[lang].title} →
+                    </Link>
                 </Row>
 
                 <Row
@@ -318,67 +296,7 @@ export const Landing = () => {
                 </section>
             </main>
 
-            <footer className="border-t border-border bg-muted/40">
-                <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 text-sm md:grid-cols-[2fr_1fr_1fr] md:px-6">
-                    <div>
-                        <AppLogo />
-                        <p className="mt-3 text-muted-foreground">{t.landing.footer}</p>
-                    </div>
-                    <div>
-                        <p className="font-medium text-foreground">{t.landing.footerProduct}</p>
-                        <ul className="mt-3 space-y-2 text-muted-foreground">
-                            <li>
-                                <a href="#features" className="hover:text-foreground">
-                                    {t.nav.features}
-                                </a>
-                            </li>
-                            <li>
-                                <a href="#view-3d" className="hover:text-foreground">
-                                    {t.nav.view3d}
-                                </a>
-                            </li>
-                            <li>
-                                <a href="#ai" className="hover:text-foreground">
-                                    {t.nav.ai}
-                                </a>
-                            </li>
-                            <li>
-                                <Link to="/editor" className="hover:text-foreground">
-                                    {t.nav.demo}
-                                </Link>
-                            </li>
-                        </ul>
-                    </div>
-                    <div>
-                        <p className="font-medium text-foreground">{t.landing.footerAccount}</p>
-                        <ul className="mt-3 space-y-2 text-muted-foreground">
-                            {state === 'loggedin' ? (
-                                <li>
-                                    <Link to="/dashboard" className="hover:text-foreground">
-                                        {t.landing.ctaProjects}
-                                    </Link>
-                                </li>
-                            ) : (
-                                <>
-                                    <li>
-                                        <Link to="/login" className="hover:text-foreground">
-                                            {t.nav.login}
-                                        </Link>
-                                    </li>
-                                    <li>
-                                        <Link to="/signup" className="hover:text-foreground">
-                                            {t.nav.signup}
-                                        </Link>
-                                    </li>
-                                </>
-                            )}
-                        </ul>
-                    </div>
-                </div>
-                <div className="mx-auto max-w-6xl border-t border-border px-4 py-6 text-xs text-muted-foreground md:px-6">
-                    © {new Date().getFullYear()} {APP_NAME}
-                </div>
-            </footer>
+            <PublicFooter />
         </div>
     );
 };

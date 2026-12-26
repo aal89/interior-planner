@@ -3,7 +3,8 @@ import { useLocation } from 'react-router-dom';
 
 import { useLanguage } from '@/context/LanguageContext';
 import { APP_NAME } from '@/lib/app';
-import { localeOfPath } from '@/lib/languages';
+import { GUIDES } from '@/i18n/guides';
+import { guideOfPath, localeOfPath } from '@/lib/languages';
 
 // Renders nothing: keeps the tab's title and the document's language right while someone moves through the
 // app. What search engines read is already in the HTML the server sends (scripts/prerender.tsx).
@@ -24,8 +25,13 @@ export const PageHead = () => {
             '/login': t.seo.loginTitle,
             '/signup': t.seo.signupTitle,
         };
+        const guide = guideOfPath(pathname);
+        if (guide) {
+            document.title = GUIDES[guide][lang].seoTitle;
+            return;
+        }
         document.title = localeOfPath(pathname) ? t.seo.homeTitle : (titles[path] ?? APP_NAME);
-    }, [pathname, t]);
+    }, [pathname, lang, t]);
 
     return null;
 };

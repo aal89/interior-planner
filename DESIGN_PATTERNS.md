@@ -436,6 +436,11 @@ A public page, one people should find in a search engine, needs more:
   `PRERENDERED` in `server/src/app.ts`;
 - its tab title in `components/PageHead.tsx`, and its address in `SITEMAP_PATHS` (`server/src/routers/seo.ts`).
 
+A content page (a guide such as `/plattegrond-tekenen`) needs only two of these: its addresses in `GUIDE_PATHS`
+(`shared/routes.ts`) and its text in both languages in `client/src/i18n/guides.ts`. Routes, HTML, tab title, sitemap,
+language switch and footer link follow from those. Its pictures go in `client/public/guides`. Write for the person
+searching, with a real example, and claim only what the editor does.
+
 Whatever is pre-rendered with its content runs once without a browser: no `window` or `localStorage` while
 rendering, only in effects and handlers.
 

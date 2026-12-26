@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { http } from '@/lib/http';
-import { HOME_PATHS, type Locale, localeOfPath } from '@/lib/languages';
+import { type Locale, translationsOfPath } from '@/lib/languages';
 
 const LOCALES: { value: Locale; label: string }[] = [
     { value: 'en-US', label: 'EN' },
@@ -14,8 +14,8 @@ export function LanguageSelector() {
     const { lang, setLang } = useLanguage();
     const { state } = useAuth();
     const { pathname } = useLocation();
-    // The landing page has an address per language: real links there, so search engines find both.
-    const linked = localeOfPath(pathname) !== null;
+    // The landing page and content pages have an address per language: real links there, so search engines find both.
+    const translations = translationsOfPath(pathname);
 
     function handleSelect(value: Locale) {
         setLang(value);
@@ -33,10 +33,10 @@ export function LanguageSelector() {
                         ? 'bg-background text-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground',
                 );
-                return linked ? (
+                return translations ? (
                     <a
                         key={value}
-                        href={HOME_PATHS[value]}
+                        href={translations[value]}
                         hrefLang={value.slice(0, 2)}
                         onClick={(e) => {
                             e.preventDefault();

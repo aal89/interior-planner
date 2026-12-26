@@ -170,7 +170,7 @@ export const parseDelegations = (text: string, country: string): RangeSet => {
 };
 
 /**
- * The ranges in a list of prefixes as Google, Bing and DuckDuckGo publish their crawlers' addresses:
+ * The ranges in a list of prefixes as search engines and AI companies publish their crawlers' addresses:
  * `{ "prefixes": [{ "ipv4Prefix": "66.249.64.0/27" }, { "ipv6Prefix": "2001:4860:4801:10::/64" }] }`.
  */
 export const parsePrefixList = (json: unknown): RangeSet => {

@@ -12,30 +12,32 @@ Goal: let people find InterieurPlanner in search engines and AI search, in Dutch
 - `robots.txt` (`ROBOTS_TXT` in `server/src/app.ts`) lets in only Google, Bing and DuckDuckGo.
 - Files are sent uncompressed and with `max-age=0`; the main script is 1.2 MB.
 
-## Open questions
+## Decisions (26 December 2026)
 
-- [ ] Dutch at `/` and English at `/en/`? Proposed: yes. Not confirmed yet.
-- [ ] Allow AI search (`OAI-SearchBot`, `Claude-SearchBot`) and keep blocking training (`GPTBot`, `ClaudeBot`)?
-      Proposed: yes. Not confirmed yet.
+- The main address is `https://interieurplanner.com`, without `www`.
+- Dutch, the primary market, is at `/` and also at `/nl/`; English is at `/en/`. `/` and `/nl/` are the same page,
+  so both name `/` as their canonical address.
+- AI crawlers are welcome, for search as well as training: OpenAI's and Anthropic's.
 
 ## 1. Basics
 
 - [x] nginx: redirect `www` to `https://interieurplanner.com`, the main address (decided 26 December 2026, so AI
       connectors and logins there keep working). The config lives outside this repo; Alex deploys it. `www`
       keeps answering `/api/`, `/mcp`, the OAuth endpoints and `/.well-known/`, for connectors added there
-- [ ] Deploy `ci/site.hcl` (`PUBLIC_URL` and telemetry) and `ci/cron.yml` with the bare domain. Telemetry went to
+- [x] Deploy `ci/site.hcl` (`PUBLIC_URL` and telemetry) and `ci/cron.yml` with the bare domain. Telemetry went to
       `www/otel/`, which nginx does not route to the collector: check that it arrives afterwards
 - [x] nginx: turn on compression
-- [ ] App: long caching for `/assets` only. Fix the 404s first or together with this: a missing asset now
+- [x] App: long caching for `/assets` only. Fix the 404s first or together with this: a missing asset now
       answers 200 with HTML, which must never be cached for long
-- [ ] App: a real 404 for unknown URLs; app routes such as `/plans/:id` and `/view/:token` must keep working
-- [ ] App: add `/sitemap.xml` and link it from `robots.txt`
-- [ ] Shrink the three images in `client/public/landing` (250 to 320 KB each)
-- [ ] Update `robots.txt` for AI search and link previews (depends on the open question)
+- [x] App: a real 404 for unknown URLs; app routes such as `/plans/:id` and `/view/:token` must keep working
+- [x] App: add `/sitemap.xml` and link it from `robots.txt`
+- [x] Shrink the three images in `client/public/landing` (250 to 320 KB each)
+- [x] Update `robots.txt` for AI search and link previews
 
 ## 2. Dutch and English pages
 
-- [ ] Give each language its own URL (depends on the open question)
+- [ ] Give each language its own URL: `/` and `/nl/` Dutch, `/en/` English. New pages go in `PAGE_ROUTES`
+      (`shared/routes.ts`) and `SITEMAP_PATHS` (`server/src/routers/seo.ts`)
 - [ ] Make the language switch go to the other URL, and set `<html lang>` correctly
 - [ ] Pre-render both landing pages at build time (no move to Next.js needed)
 - [ ] Give each its own title, description, canonical, `hreflang` and social preview tags
@@ -58,8 +60,8 @@ Each with real examples and a link to the demo. No thin, near-identical keyword 
 
 ## 4. Outside the code (Alex)
 
-- [ ] Check in admin whether the Dutch-only IP restriction is on. If so, AI search crawlers need an exception
-      (`CRAWLER_SOURCES` in `server/src/services/ipAccess.ts`), and foreign visitors stay blocked
+- [ ] Check in admin whether the Dutch-only IP restriction is on. The search engines and AI crawlers get through
+      it, but link previews (WhatsApp, LinkedIn) and foreign visitors do not
 - [ ] Set up Search Console and Bing Webmaster Tools, then submit the sitemap once it is live
 - [ ] Pitch id.nl, Consumentenbond and similar sites
 - [ ] Submit the connector to MCP directories

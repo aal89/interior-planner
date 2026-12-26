@@ -20,8 +20,8 @@ import {
 import { nowSec } from '../utils/time';
 
 // Who may reach the site while it is limited to the Netherlands: addresses registered to the
-// Netherlands at RIPE NCC (the registry for Europe), the search engine crawlers of Google, Bing and
-// DuckDuckGo (from the address lists they publish), addresses an admin allowed, and internal ones.
+// Netherlands at RIPE NCC (the registry for Europe), the crawlers of search engines and AI
+// assistants (from the address lists they publish), addresses an admin allowed, and internal ones.
 // Kept in memory, since every request is checked: loaded at boot, and reloaded whenever the admin
 // changes something or the ranges are refreshed (daily, from the cron run).
 //
@@ -51,7 +51,7 @@ const COUNTRY_SOURCE: Source = {
     least: 100,
 };
 
-/** The crawlers let in from anywhere, so the site can still be found in their search engines. */
+/** The crawlers let in from anywhere, so the site can still be found through them. */
 const CRAWLER_SOURCES: Source[] = [
     {
         key: 'crawler:googlebot',
@@ -71,6 +71,35 @@ const CRAWLER_SOURCES: Source[] = [
         key: 'crawler:duckduckbot',
         name: 'DuckDuckBot',
         url: 'https://duckduckgo.com/duckduckbot.json',
+        parse: prefixList,
+        least: 1,
+    },
+    {
+        key: 'crawler:oai-searchbot',
+        name: 'OAI-SearchBot',
+        url: 'https://openai.com/searchbot.json',
+        parse: prefixList,
+        least: 1,
+    },
+    {
+        key: 'crawler:chatgpt-user',
+        name: 'ChatGPT-User',
+        url: 'https://openai.com/chatgpt-user.json',
+        parse: prefixList,
+        least: 1,
+    },
+    {
+        key: 'crawler:gptbot',
+        name: 'GPTBot',
+        url: 'https://openai.com/gptbot.json',
+        parse: prefixList,
+        least: 1,
+    },
+    {
+        // One list for ClaudeBot, Claude-SearchBot and Claude-User.
+        key: 'crawler:anthropic',
+        name: 'Anthropic',
+        url: 'https://claude.com/crawling/bots.json',
         parse: prefixList,
         least: 1,
     },

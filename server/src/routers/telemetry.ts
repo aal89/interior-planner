@@ -4,6 +4,7 @@ import { recordPageView, recordSessionEnd, recordSessionHeartbeat } from '../met
 import { isUUID } from '../utils/string';
 import { TimeInMs } from '../TimeInMs';
 import { ALLOWED_LANGS } from '../constants';
+import { PAGE_ROUTES } from '../../../shared/routes';
 
 // The client is a SPA, so a route change never reaches the server: without this endpoint the only
 // page view we can see is the initial document load. client/src/lib/telemetry.ts posts here on
@@ -15,29 +16,10 @@ import { ALLOWED_LANGS } from '../constants';
 // kept server-side; the duration is computed in the browser and we only record what arrives.
 export const telemetryRouter = Router();
 
-// Mirror of ROUTE_PATTERNS in client/src/lib/telemetry.ts — keep both in sync.
-//
 // This allowlist is the security boundary of an open endpoint, not a convenience. `route` becomes
 // a metric attribute, so an unbounded value would let anyone create timeseries at will.
 // A page missing from this list reports nothing rather than reporting something unbounded.
-const ALLOWED_ROUTES = new Set([
-    '/',
-    '/editor',
-    '/login',
-    '/signup',
-    '/forgot-password',
-    '/reset-password',
-    '/verified/success',
-    '/verified/fail',
-    '/dashboard',
-    '/dashboard/projects/:id',
-    '/dashboard/studio',
-    '/dashboard/settings',
-    '/dashboard/admin',
-    '/plans/:id',
-    '/view/:token',
-    '/oauth/consent',
-]);
+const ALLOWED_ROUTES = new Set(PAGE_ROUTES);
 
 const SESSION_EVENTS = ['heartbeat', 'end'];
 

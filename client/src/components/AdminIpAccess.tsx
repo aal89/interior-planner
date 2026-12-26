@@ -28,7 +28,7 @@ type IpAccess = {
     forced_off: boolean;
     blocking: boolean;
     country: string;
-    /** Each downloaded list: the Dutch ranges, then the search engine crawlers. */
+    /** Each downloaded list: the Dutch ranges, then the search engine and AI crawlers. */
     ranges: { key: string; name: string; crawler: boolean; v4: number; v6: number; fetched_at: number | null }[];
     recently_blocked: BlockedVisit[];
     allowlist: AllowedRange[];
@@ -53,7 +53,7 @@ const when = (unix: number) =>
 
 /**
  * The site for Dutch visitors only: the switch, the Dutch IP ranges it checks against (from RIPE
- * NCC), the search engine crawlers let in too, the allowlist for addresses let in anyway, and the addresses turned away lately, to allow
+ * NCC), the search engine and AI crawlers let in too, the allowlist for addresses let in anyway, and the addresses turned away lately, to allow
  * with one click. Admin-only, so in English.
  */
 export const IpAccessSection = () => {
@@ -141,7 +141,7 @@ export const IpAccessSection = () => {
                                 ? 'Switched off on the server (GEO_BLOCK_FORCE_OFF), whatever this switch says.'
                                 : state.enabled && !state.blocking
                                   ? 'On, but not blocking anyone until the Dutch IP ranges are loaded.'
-                                  : 'Addresses registered to the Netherlands, search engine crawlers, and the allowlist below.'}{' '}
+                                  : 'Addresses registered to the Netherlands, search engine and AI crawlers, and the allowlist below.'}{' '}
                             Your address: <span className="font-mono">{state.you.ip ?? 'unknown'}</span> (
                             {VERDICT_LABEL[state.you.verdict]}).
                         </ItemDescription>
@@ -188,16 +188,16 @@ export const IpAccessSection = () => {
 
                 <Item size="sm">
                     <ItemContent className="gap-0.5">
-                        <ItemTitle>Search engine crawlers</ItemTitle>
+                        <ItemTitle>Search engine and AI crawlers</ItemTitle>
                         <ItemDescription className="line-clamp-none max-w-xl text-xs">
-                            Let in from anywhere, so the site can still be found, from the address lists each search
-                            engine publishes (refreshed daily, with the Dutch ranges):{' '}
+                            Let in from anywhere, so the site can still be found, from the address lists each of them
+                            publishes (refreshed daily, with the Dutch ranges):{' '}
                             {crawlers
                                 .map((r) =>
                                     r.fetched_at ? `${r.name} (${count(r)} ranges)` : `${r.name} (not loaded yet)`,
                                 )
                                 .join(', ')}
-                            . robots.txt lets these three index the public pages and keeps out everyone else.
+                            . robots.txt lets these read the public pages, and keeps out most others.
                         </ItemDescription>
                     </ItemContent>
                 </Item>

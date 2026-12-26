@@ -16,12 +16,14 @@ import { ipAccessMiddleware } from './middlewares/ipAccess';
 import { initIpAccess } from './services/ipAccess';
 import { routes } from './routes';
 import { devRouter } from './routers/dev';
+import { seoRouter } from './routers/seo';
 import { NodeSDK, api, logs, resources, tracing } from '@opentelemetry/sdk-node';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { otlpMetricReader, recordHttpRequest } from './metrics';
 import { routeTemplate } from './utils/route';
 import { SERVICE_NAME, SERVICE_VERSION } from './constants';
+import { isPagePath } from '../../shared/routes';
 
 process.on('uncaughtException', (err, origin) => {
     try {
@@ -100,32 +102,18 @@ app.use(
     }),
 );
 
-// Google, Bing and DuckDuckGo may index the public pages (the landing page, the demo editor, login and
-// signup), with the scripts and styles they need to render them; what is private or per user stays out,
-// and so does every other crawler. Their addresses are let in by the Dutch-only IP check too
-// (services/ipAccess.ts).
-const ROBOTS_TXT = `User-agent: Googlebot
-User-agent: Bingbot
-User-agent: DuckDuckBot
-Disallow: /api/
-Disallow: /dashboard
-Disallow: /plans/
-Disallow: /view/
-Disallow: /oauth/
-Disallow: /verified/
-Disallow: /forgot-password
-Disallow: /reset-password
+app.use(seoRouter);
 
-User-agent: *
-Disallow: /
-`;
-
-app.get('/robots.txt', (_, res) => {
-    res.type('text/plain');
-    res.send(ROBOTS_TXT);
-});
-
-app.use(express.static('public'));
+app.use(
+    express.static('public', {
+        setHeaders: (res, file) => {
+            // Vite puts a hash of the contents in these names, so a name never gets other contents.
+            if (path.relative(path.resolve('public'), file).startsWith(`assets${path.sep}`)) {
+                res.set('Cache-Control', 'public, max-age=31536000, immutable');
+            }
+        },
+    }),
+);
 app.use(
     express.json({
         limit: '2mb',
@@ -149,8 +137,14 @@ if (config.get('deploymentEnv') !== 'prod') {
     app.use('/dev', devRouter);
 }
 
-app.get(/(.*)/, (_, res) => {
-    res.sendFile(path.resolve('public', 'index.html'));
+// The app's pages. Any other address is a 404, so search engines do not take it for a page: with the app all
+// the same, which sends a visitor on to the landing page, or in plain text when it asked for a file.
+app.get(/(.*)/, (req, res) => {
+    if (!isPagePath(req.path)) {
+        res.status(404);
+        if (req.path.startsWith('/assets/') || path.extname(req.path)) return res.type('text/plain').send('Not found');
+    }
+    return res.sendFile(path.resolve('public', 'index.html'));
 });
 
 app.use(errorHandlerMiddleware);

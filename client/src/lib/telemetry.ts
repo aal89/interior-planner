@@ -1,6 +1,7 @@
 import { matchRoutes } from 'react-router-dom';
 import { storageKey } from '@/lib/app';
 import { http } from '@/lib/http';
+import { PAGE_ROUTES } from '@shared/routes';
 
 // Anonymous, per-tab usage telemetry.
 //
@@ -18,28 +19,8 @@ const ENDED_KEY = storageKey('session_ended');
 // arrives, which happens routinely on mobile where the tab is killed without firing anything.
 export const SESSION_HEARTBEAT_MS = 60_000;
 
-// Mirror of ALLOWED_ROUTES in server/src/routers/telemetry.ts — keep both in sync. Anything not on
-// this list is rejected there, so a page added to App.tsx without being added here reports nothing.
-const ROUTE_PATTERNS = [
-    '/',
-    '/editor',
-    '/login',
-    '/signup',
-    '/forgot-password',
-    '/reset-password',
-    '/verified/success',
-    '/verified/fail',
-    '/dashboard',
-    '/dashboard/projects/:id',
-    '/dashboard/studio',
-    '/dashboard/settings',
-    '/dashboard/admin',
-    '/plans/:id',
-    '/view/:token',
-    '/oauth/consent',
-];
-
-const routeObjects = ROUTE_PATTERNS.map((path) => ({ path }));
+// A page added to App.tsx without being added to PAGE_ROUTES reports nothing.
+const routeObjects = PAGE_ROUTES.map((path) => ({ path }));
 
 // The pattern a pathname belongs to, or null when it is not a page we count.
 //

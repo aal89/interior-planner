@@ -25,8 +25,8 @@ import { EmailVerifiedSuccess } from '@/pages/EmailVerifiedSuccess';
 import { Settings } from '@/pages/Settings';
 import { SharedPlan } from '@/pages/SharedPlan';
 
-// Every route pattern here must also be listed in ROUTE_PATTERNS in lib/telemetry.ts and
-// ALLOWED_ROUTES in server/src/routers/telemetry.ts, or its page views are not reported.
+// Every route pattern here must also be listed in PAGE_ROUTES in shared/routes.ts, or the server
+// answers it with a 404 and its page views are not reported.
 function App() {
     return (
         <ThemeProvider>

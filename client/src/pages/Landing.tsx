@@ -124,7 +124,7 @@ const ChatExample = () => {
             </p>
             <p className="max-w-[92%] text-sm leading-relaxed text-foreground">{t.landing.aiChatAssistant}</p>
             <img
-                src="/landing/plan.jpg"
+                src="/landing/plan.webp"
                 alt={t.landing.previewAlt}
                 width={980}
                 height={448}
@@ -190,7 +190,7 @@ export const Landing = () => {
                             ))}
                         </div>
                         <img
-                            src="/landing/editor.jpg"
+                            src="/landing/editor.webp"
                             alt={t.landing.previewAlt}
                             width={2000}
                             height={1180}
@@ -208,7 +208,7 @@ export const Landing = () => {
                 >
                     <Shot>
                         <img
-                            src="/landing/plan.jpg"
+                            src="/landing/plan.webp"
                             alt={t.landing.previewAlt}
                             width={980}
                             height={448}
@@ -233,7 +233,7 @@ export const Landing = () => {
                 >
                     <Shot className="bg-[#f2f1ed]">
                         <img
-                            src="/landing/room-3d.jpg"
+                            src="/landing/room-3d.webp"
                             alt={t.landing.preview3dAlt}
                             width={1600}
                             height={1074}

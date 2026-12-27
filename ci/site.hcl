@@ -37,9 +37,10 @@ job "interior-planner" {
       }
 
       resources {
-        cpu    = 64
-        # One 3D picture for the MCP connector brings the server to 340 to 390 MB.
-        memory = 512
+        cpu    = 256
+        # 3D pictures for the MCP connector take the most: some 325 MB after a series, up to about 630 MB for
+        # a room full of very heavy 3D models.
+        memory = 1024
       }
 
       # Rendered from Vault into the .env Bun loads at boot. See server/.env.example for every key.

@@ -4,6 +4,10 @@ import * as THREE from 'three';
 // graphics card, and compiles to a single binary. A depth buffer at twice the picture's size each way,
 // so edges are smooth; the sun with shadows and soft light from around, as the 3D view lights it, with
 // its tone mapping. No reflections.
+//
+// The website is served by the same process, on one thread and with little memory: the picture is drawn in
+// strips, with buffers for one strip at a time, no objects are made per pixel, and every few milliseconds
+// whatever else is waiting gets its turn.
 
 /** A surface's own picture: colour (0–255, as stored) at a texture coordinate, already repeated. */
 export type Sampler = (u: number, v: number) => readonly [number, number, number];
@@ -14,6 +18,21 @@ export const sampledTexture = (sample: Sampler): THREE.Texture => {
     texture.userData.sample = sample;
     return texture;
 };
+
+/** Longest stretch of drawing (ms) before other requests get a turn. */
+const STRETCH = 8;
+
+/** Lets long work share the thread: `if (turns.due()) await turns.give()` inside its loops. */
+export class Turns {
+    private since = performance.now();
+    due() {
+        return performance.now() - this.since > STRETCH;
+    }
+    async give() {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        this.since = performance.now();
+    }
+}
 
 export type SceneCamera = {
     position: THREE.Vector3;
@@ -59,29 +78,10 @@ const surfaceOf = (m: THREE.Material): Surface => {
 };
 
 /** Every triangle of the scene in world metres: 3 corners × (position, normal, texture coordinate). */
-class Triangles {
-    count = 0;
-    data = new Float32Array(8 * 3 * 20_000);
-    surface = new Uint16Array(20_000);
-    casts = new Uint8Array(20_000);
+type Triangles = { count: number; data: Float32Array; surface: Uint16Array; casts: Uint8Array };
 
-    grow(more: number) {
-        const need = this.count + more;
-        if (need <= this.surface.length) return;
-        const size = Math.max(need, this.surface.length * 2);
-        const copy = <T extends Float32Array | Uint16Array | Uint8Array>(from: T, to: T) => {
-            to.set(from);
-            return to;
-        };
-        this.data = copy(this.data, new Float32Array(size * 24));
-        this.surface = copy(this.surface, new Uint16Array(size));
-        this.casts = copy(this.casts, new Uint8Array(size));
-    }
-}
-
-const collect = (root: THREE.Object3D) => {
+const collect = async (root: THREE.Object3D, turns: Turns) => {
     root.updateMatrixWorld(true);
-    const triangles = new Triangles();
     const surfaces: Surface[] = [];
     const known = new Map<THREE.Material, number>();
     const surfaceIndex = (m: THREE.Material) => {
@@ -92,52 +92,73 @@ const collect = (root: THREE.Object3D) => {
         }
         return i;
     };
-    const v = new THREE.Vector3();
-    const normalMatrix = new THREE.Matrix3();
+
+    // What each mesh draws, to make room for exactly that.
+    type Part = { mesh: THREE.Mesh; material: THREE.Material; start: number; end: number };
+    const parts: Part[] = [];
+    let total = 0;
     root.traverseVisible((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         const geometry = o.geometry as THREE.BufferGeometry;
-        const position = geometry.getAttribute('position');
-        if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
-        const normal = geometry.getAttribute('normal');
-        const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
-        const index = geometry.getIndex();
-        normalMatrix.getNormalMatrix(o.matrixWorld);
-        // Each corner once, then the triangles from them.
-        const corners = new Float32Array(position.count * 8);
-        for (let i = 0; i < position.count; i++) {
-            v.fromBufferAttribute(position, i)
-                .applyMatrix4(o.matrixWorld)
-                .toArray(corners, i * 8);
-            v.fromBufferAttribute(normal, i)
-                .applyMatrix3(normalMatrix)
-                .normalize()
-                .toArray(corners, i * 8 + 3);
-            if (uv) {
-                corners[i * 8 + 6] = uv.getX(i);
-                corners[i * 8 + 7] = uv.getY(i);
-            }
-        }
         const materials = o.material as THREE.Material | THREE.Material[];
-        const total = index ? index.count : position.count;
-        const groups = Array.isArray(materials) ? geometry.groups : [{ start: 0, count: total, materialIndex: 0 }];
+        const length = (geometry.getIndex() ?? geometry.getAttribute('position')).count;
+        const groups = Array.isArray(materials) ? geometry.groups : [{ start: 0, count: length, materialIndex: 0 }];
         for (const group of groups) {
             const material = Array.isArray(materials) ? materials[group.materialIndex ?? 0] : materials;
             if (!material) continue;
-            const surface = surfaceIndex(material);
-            const end = Math.min(total, group.start + group.count);
-            triangles.grow(Math.ceil((end - group.start) / 3));
-            for (let i = group.start; i + 2 < end; i += 3) {
-                const at = triangles.count++;
-                for (let c = 0; c < 3; c++) {
-                    const from = (index ? index.getX(i + c) : i + c) * 8;
-                    for (let k = 0; k < 8; k++) triangles.data[at * 24 + c * 8 + k] = corners[from + k]!;
-                }
-                triangles.surface[at] = surface;
-                triangles.casts[at] = o.castShadow ? 1 : 0;
-            }
+            const end = Math.min(length, group.start + group.count);
+            total += Math.max(0, Math.floor((end - group.start) / 3));
+            parts.push({ mesh: o, material, start: group.start, end });
         }
     });
+    const triangles: Triangles = {
+        count: 0,
+        data: new Float32Array(total * 24),
+        surface: new Uint16Array(total),
+        casts: new Uint8Array(total),
+    };
+
+    const v = new THREE.Vector3();
+    const normalMatrix = new THREE.Matrix3();
+    let corners = new Float32Array(0);
+    let last: THREE.Mesh | null = null;
+    for (const { mesh, material, start, end } of parts) {
+        const geometry = mesh.geometry as THREE.BufferGeometry;
+        const index = geometry.getIndex();
+        if (mesh !== last) {
+            // Each corner once, then the triangles from them.
+            last = mesh;
+            const position = geometry.getAttribute('position');
+            if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
+            const normal = geometry.getAttribute('normal');
+            const uv = geometry.getAttribute('uv') as THREE.BufferAttribute | undefined;
+            normalMatrix.getNormalMatrix(mesh.matrixWorld);
+            if (corners.length < position.count * 8) corners = new Float32Array(position.count * 8);
+            for (let i = 0; i < position.count; i++) {
+                if ((i & 1023) === 0 && turns.due()) await turns.give();
+                v.fromBufferAttribute(position, i)
+                    .applyMatrix4(mesh.matrixWorld)
+                    .toArray(corners, i * 8);
+                v.fromBufferAttribute(normal, i)
+                    .applyMatrix3(normalMatrix)
+                    .normalize()
+                    .toArray(corners, i * 8 + 3);
+                corners[i * 8 + 6] = uv ? uv.getX(i) : 0;
+                corners[i * 8 + 7] = uv ? uv.getY(i) : 0;
+            }
+        }
+        const surface = surfaceIndex(material);
+        for (let i = start; i + 2 < end; i += 3) {
+            const at = triangles.count++;
+            if ((at & 1023) === 0 && turns.due()) await turns.give();
+            for (let c = 0; c < 3; c++) {
+                const from = (index ? index.getX(i + c) : i + c) * 8;
+                for (let k = 0; k < 8; k++) triangles.data[at * 24 + c * 8 + k] = corners[from + k]!;
+            }
+            triangles.surface[at] = surface;
+            triangles.casts[at] = mesh.castShadow ? 1 : 0;
+        }
+    }
     return { triangles, surfaces };
 };
 
@@ -146,7 +167,7 @@ const SHADOW_SIZE = 2048;
 const SHADOW_BIAS = 0.025;
 
 /** What the sun sees: how far it reaches in each direction. Returns how lit a point is, 0–1. */
-const shadowMap = (triangles: Triangles, light: SceneLight) => {
+const shadowMap = async (triangles: Triangles, light: SceneLight, turns: Turns) => {
     const matrix = new THREE.Matrix4().lookAt(light.position, light.target, new THREE.Vector3(0, 1, 0)).transpose();
     const m = matrix.elements;
     const half = light.radius * 1.2;
@@ -165,6 +186,7 @@ const shadowMap = (triangles: Triangles, light: SceneLight) => {
     const p = new Float64Array(9);
     const { data, casts, count } = triangles;
     for (let t = 0; t < count; t++) {
+        if ((t & 63) === 0 && turns.due()) await turns.give();
         if (!casts[t]) continue;
         for (let c = 0; c < 3; c++) {
             const i = t * 24 + c * 8;
@@ -226,18 +248,18 @@ const STORED = Uint8Array.from({ length: 4097 }, (_, i) => {
 });
 const toStored = (c: number) => STORED[Math.min(4096, Math.max(0, Math.round(c * 4096)))]!;
 
-/** three.js's filmic (ACES) tone mapping, which the 3D view uses. */
-const filmic = (r: number, g: number, b: number): [number, number, number] => {
-    const [x, y, z] = [r / 0.6, g / 0.6, b / 0.6];
-    const curve = (v: number) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
-    const a = curve(0.59719 * x + 0.35458 * y + 0.04823 * z);
-    const c = curve(0.076 * x + 0.90834 * y + 0.01566 * z);
-    const d = curve(0.0284 * x + 0.13383 * y + 0.83777 * z);
-    return [
-        1.60475 * a - 0.53108 * c - 0.07367 * d,
-        -0.10208 * a + 1.10813 * c - 0.00605 * d,
-        -0.00327 * a - 0.07276 * c + 1.07602 * d,
-    ];
+/** Linear light to stored colour, in place: three.js's filmic (ACES) tone mapping, which the 3D view uses. */
+const film = (v: number) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+const develop = (c: [number, number, number]) => {
+    const x = c[0] / 0.6;
+    const y = c[1] / 0.6;
+    const z = c[2] / 0.6;
+    const r = film(0.59719 * x + 0.35458 * y + 0.04823 * z);
+    const g = film(0.076 * x + 0.90834 * y + 0.01566 * z);
+    const b = film(0.0284 * x + 0.13383 * y + 0.83777 * z);
+    c[0] = toStored(1.60475 * r - 0.53108 * g - 0.07367 * b);
+    c[1] = toStored(-0.10208 * r + 1.10813 * g - 0.00605 * b);
+    c[2] = toStored(-0.00327 * r - 0.07276 * g + 1.07602 * b);
 };
 
 /** The light as the 3D view has it: the sun (warm), and light from above and below around it. */
@@ -246,19 +268,24 @@ const SKY = 0.7;
 const GROUND = 0.48;
 
 const NEAR = 0.05;
+/** The picture is drawn this many rows at a time. */
+const STRIP = 80;
 
-/** Draws `root` as `camera` sees it: `width` × `height` px, 3 bytes each. `background` is where there is nothing. */
-export const renderScene = (
+/**
+ * Draws `root` as `camera` sees it into `into`: `width` × `height` px, 3 bytes each. `background` is where
+ * there is nothing.
+ */
+export const renderScene = async (
     root: THREE.Object3D,
     camera: SceneCamera,
     light: SceneLight,
-    width: number,
-    height: number,
+    { width, height, data: into }: { width: number; height: number; data: Uint8Array },
     background: readonly [number, number, number],
-): Uint8Array => {
-    const { triangles, surfaces } = collect(root);
+    turns: Turns,
+): Promise<void> => {
+    const { triangles, surfaces } = await collect(root, turns);
     const { data, count } = triangles;
-    const lit = shadowMap(triangles, light);
+    const lit = await shadowMap(triangles, light, turns);
     const sun = light.position.clone().sub(light.target).normalize();
 
     // Camera axes. Looking straight down, north stays up.
@@ -271,69 +298,120 @@ export const renderScene = (
     const H = height * 2;
     const focal = H / 2 / Math.tan((camera.fov * Math.PI) / 360);
 
-    // What is in front of the camera, cut off just before it: screen x and y, 1 / distance, and for
-    // each corner its weights in the triangle it came from.
+    // What shows in the picture, cut off just before the camera: screen x and y and 1 / distance of each
+    // corner. Of a triangle that was cut, also each corner's weights in the one it came from.
     let kept = 0;
-    let screen = new Float32Array(9 * 40_000);
-    let weights = new Float32Array(9 * 40_000);
-    let source = new Uint32Array(40_000);
-    const keep = (t: number, corners: number[][]) => {
-        if (kept === source.length) {
-            const [s, w, o] = [screen, weights, source];
-            screen = new Float32Array(s.length * 2);
-            weights = new Float32Array(w.length * 2);
-            source = new Uint32Array(o.length * 2);
-            screen.set(s);
-            weights.set(w);
-            source.set(o);
-        }
-        for (let c = 0; c < 3; c++) {
-            const [x, y, z, wa, wb, wc] = corners[c] as [number, number, number, number, number, number];
-            screen[kept * 9 + c * 3] = W / 2 + (x / z) * focal;
-            screen[kept * 9 + c * 3 + 1] = H / 2 - (y / z) * focal;
-            screen[kept * 9 + c * 3 + 2] = 1 / z;
-            weights[kept * 9 + c * 3] = wa;
-            weights[kept * 9 + c * 3 + 1] = wb;
-            weights[kept * 9 + c * 3 + 2] = wc;
-        }
+    let screen = new Float32Array(9 * 8192);
+    let source = new Uint32Array(8192);
+    const cutWeights = new Map<number, number[]>();
+    const clear: number[] = [];
+    /** Keeps the triangle now in `screen` at `kept`, unless it covers nothing. Returns whether it did. */
+    const keep = (t: number) => {
+        const s = kept * 9;
+        const ax = screen[s]!;
+        const ay = screen[s + 1]!;
+        const bx = screen[s + 3]!;
+        const by = screen[s + 4]!;
+        const cx = screen[s + 6]!;
+        const cy = screen[s + 7]!;
+        const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        if (Math.abs(area) < 1e-9) return false;
+        const surface = surfaces[triangles.surface[t]!]!;
+        // Facing away: seen from inside, which only two-sided surfaces show.
+        if (area > 0 && !surface.twoSided) return false;
+        if (
+            Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)) > Math.min(W - 1, Math.floor(Math.max(ax, bx, cx) - 0.5))
+        )
+            return false;
+        if (
+            Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5)) > Math.min(H - 1, Math.floor(Math.max(ay, by, cy) - 0.5))
+        )
+            return false;
+        if (surface.alpha < 1 || surface.alphaMap) clear.push(kept);
         source[kept++] = t;
+        if (kept === source.length) {
+            const [oldScreen, oldSource] = [screen, source];
+            screen = new Float32Array(oldScreen.length * 2);
+            source = new Uint32Array(oldSource.length * 2);
+            screen.set(oldScreen);
+            source.set(oldSource);
+        }
+        return true;
     };
+    const put = (c: number, x: number, y: number, z: number) => {
+        const s = kept * 9 + c * 3;
+        screen[s] = W / 2 + (x / z) * focal;
+        screen[s + 1] = H / 2 - (y / z) * focal;
+        screen[s + 2] = 1 / z;
+    };
+    const view = new Float64Array(9);
     for (let t = 0; t < count; t++) {
-        const view: number[][] = [];
+        if ((t & 255) === 0 && turns.due()) await turns.give();
         let behind = 0;
         for (let c = 0; c < 3; c++) {
             const i = t * 24 + c * 8;
-            const [dx, dy, dz] = [data[i]! - ex, data[i + 1]! - ey, data[i + 2]! - ez];
+            const dx = data[i]! - ex;
+            const dy = data[i + 1]! - ey;
+            const dz = data[i + 2]! - ez;
             const z = -(dx * back.x + dy * back.y + dz * back.z);
             if (z < NEAR) behind++;
-            view.push([
-                dx * right.x + dy * right.y + dz * right.z,
-                dx * above.x + dy * above.y + dz * above.z,
-                z,
-                c === 0 ? 1 : 0,
-                c === 1 ? 1 : 0,
-                c === 2 ? 1 : 0,
-            ]);
+            view[c * 3] = dx * right.x + dy * right.y + dz * right.z;
+            view[c * 3 + 1] = dx * above.x + dy * above.y + dz * above.z;
+            view[c * 3 + 2] = z;
         }
         if (behind === 3) continue;
         if (behind === 0) {
-            keep(t, view);
+            for (let c = 0; c < 3; c++) put(c, view[c * 3]!, view[c * 3 + 1]!, view[c * 3 + 2]!);
+            keep(t);
             continue;
         }
+        const corners = [0, 1, 2].map((c) => [
+            view[c * 3]!,
+            view[c * 3 + 1]!,
+            view[c * 3 + 2]!,
+            c === 0 ? 1 : 0,
+            c === 1 ? 1 : 0,
+            c === 2 ? 1 : 0,
+        ]);
         const clipped: number[][] = [];
         for (let c = 0; c < 3; c++) {
-            const [a, b] = [view[c]!, view[(c + 1) % 3]!];
+            const [a, b] = [corners[c]!, corners[(c + 1) % 3]!];
             if (a[2]! >= NEAR) clipped.push(a);
             if (a[2]! >= NEAR !== b[2]! >= NEAR) {
                 const f = (NEAR - a[2]!) / (b[2]! - a[2]!);
                 clipped.push(a.map((v, k) => v + (b[k]! - v) * f));
             }
         }
-        for (let c = 1; c + 1 < clipped.length; c++) keep(t, [clipped[0]!, clipped[c]!, clipped[c + 1]!]);
+        for (let c = 1; c + 1 < clipped.length; c++) {
+            const cut = [clipped[0]!, clipped[c]!, clipped[c + 1]!];
+            cut.forEach((p, k) => put(k, p[0]!, p[1]!, p[2]!));
+            const n = kept;
+            if (keep(t))
+                cutWeights.set(
+                    n,
+                    cut.flatMap((p) => p.slice(3)),
+                );
+        }
     }
 
-    /** Calls `each` for every sample a kept triangle covers, with its weights (over distance) there. */
-    const cover = (n: number, each: (i: number, x: number, y: number, inverse: number) => void) => {
+    /** Whether a kept triangle reaches into sample rows `from` up to `to`. */
+    const reaches = (n: number, from: number, to: number) => {
+        const ay = screen[n * 9 + 1]!;
+        const by = screen[n * 9 + 4]!;
+        const cy = screen[n * 9 + 7]!;
+        return Math.max(ay, by, cy) >= from && Math.min(ay, by, cy) <= to;
+    };
+
+    // One strip: the nearest surface at each of its samples, and its pixels.
+    const nearest = new Float32Array(W * STRIP * 2);
+    const seen = new Int32Array(W * STRIP * 2);
+    const picture = new Float32Array(width * STRIP * 3);
+
+    /**
+     * Goes over the samples kept triangle `n` covers in rows `from` up to `to`: a solid one is noted where it
+     * is nearest, a see-through one painted over what is there.
+     */
+    const cover = (n: number, from: number, to: number, solid: boolean) => {
         const s = n * 9;
         const ax = screen[s]!;
         const ay = screen[s + 1]!;
@@ -345,41 +423,35 @@ export const renderScene = (
         const cy = screen[s + 7]!;
         const ic = screen[s + 8]!;
         const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-        if (Math.abs(area) < 1e-9) return;
-        // Facing away: seen from inside, which only two-sided surfaces show.
-        if (area > 0 && !surfaces[triangles.surface[source[n]!]!]!.twoSided) return;
         const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5));
         const x1 = Math.min(W - 1, Math.floor(Math.max(ax, bx, cx) - 0.5));
-        const y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5));
-        const y1 = Math.min(H - 1, Math.floor(Math.max(ay, by, cy) - 0.5));
-        const [dax, dbx] = [(by - cy) / area, (cy - ay) / area];
+        const y0 = Math.max(from, Math.ceil(Math.min(ay, by, cy) - 0.5));
+        const y1 = Math.min(to - 1, Math.floor(Math.max(ay, by, cy) - 0.5));
+        const dax = (by - cy) / area;
+        const dbx = (cy - ay) / area;
         for (let y = y0; y <= y1; y++) {
             const py = y + 0.5;
             let wa = ((bx - x0 - 0.5) * (cy - py) - (by - py) * (cx - x0 - 0.5)) / area;
             let wb = ((cx - x0 - 0.5) * (ay - py) - (cy - py) * (ax - x0 - 0.5)) / area;
+            const row = (y - from) * W;
             for (let x = x0; x <= x1; x++, wa += dax, wb += dbx) {
                 const wc = 1 - wa - wb;
                 if (wa < 0 || wb < 0 || wc < 0) continue;
-                each(y * W + x, x, y, wa * ia + wb * ib + wc * ic);
+                const inverse = wa * ia + wb * ib + wc * ic;
+                if (inverse <= nearest[row + x]!) continue;
+                if (solid) {
+                    nearest[row + x] = inverse;
+                    seen[row + x] = n;
+                    continue;
+                }
+                const alpha = shade(n, x + 0.5, y + 0.5) / 4;
+                if (alpha < 0.002) continue;
+                develop(out);
+                const o = (((y - from) >> 1) * width + (x >> 1)) * 3;
+                for (let j = 0; j < 3; j++) picture[o + j]! += (out[j]! - picture[o + j]!) * alpha;
             }
         }
     };
-
-    const nearest = new Float32Array(W * H);
-    const seen = new Int32Array(W * H).fill(-1);
-    const clear: number[] = [];
-    for (let n = 0; n < kept; n++) {
-        const surface = surfaces[triangles.surface[source[n]!]!]!;
-        if (surface.alpha < 1 || surface.alphaMap) {
-            clear.push(n);
-            continue;
-        }
-        cover(n, (i, _x, _y, inverse) => {
-            if (inverse <= nearest[i]!) return;
-            nearest[i] = inverse;
-            seen[i] = n;
-        });
-    }
 
     /** The light leaving kept triangle `n` at sample (sx, sy), into `out`; returns how solid it is there. */
     const out: [number, number, number] = [0, 0, 0];
@@ -399,9 +471,13 @@ export const renderScene = (
         const wb = (((cx - sx) * (ay - sy) - (cy - sy) * (ax - sx)) / area) * ib;
         const wc = (((ax - sx) * (by - sy) - (ay - sy) * (bx - sx)) / area) * ic;
         const sum = wa + wb + wc;
-        const at = (k: number) => (wa * weights[s + k]! + wb * weights[s + 3 + k]! + wc * weights[s + 6 + k]!) / sum;
-        const u = at(0);
-        const v = at(1);
+        let u = wa / sum;
+        let v = wb / sum;
+        const from = cutWeights.size > 0 ? cutWeights.get(n) : undefined;
+        if (from) {
+            u = (wa * from[0]! + wb * from[3]! + wc * from[6]!) / sum;
+            v = (wa * from[1]! + wb * from[4]! + wc * from[7]!) / sum;
+        }
         const w = 1 - u - v;
         const t = source[n]! * 24;
         const mix = (k: number) => u * data[t + k]! + v * data[t + 8 + k]! + w * data[t + 16 + k]!;
@@ -438,40 +514,58 @@ export const renderScene = (
             : surface.alpha;
     };
 
-    // Solid surfaces: each picture pixel once, or from its four samples where surfaces meet.
-    const picture = new Float32Array(width * height * 3);
     const paint = (o: number, n: number, sx: number, sy: number, share: number) => {
-        let c = background;
         if (n >= 0) {
             shade(n, sx, sy);
-            c = filmic(out[0], out[1], out[2]).map(toStored) as [number, number, number];
+            develop(out);
         }
-        for (let j = 0; j < 3; j++) picture[o + j]! += c[j]! * share;
+        const c = n >= 0 ? out : background;
+        picture[o]! += c[0] * share;
+        picture[o + 1]! += c[1] * share;
+        picture[o + 2]! += c[2] * share;
     };
-    for (let y = 0; y < height; y++)
-        for (let x = 0; x < width; x++) {
-            const i = y * 2 * W + x * 2;
-            const o = (y * width + x) * 3;
-            const n = seen[i]!;
-            if (n === seen[i + 1] && n === seen[i + W] && n === seen[i + W + 1]) {
-                paint(o, n, x * 2 + 1, y * 2 + 1, 1);
-                continue;
-            }
-            for (let k = 0; k < 4; k++)
-                paint(o, seen[i + (k & 1) + (k >> 1) * W]!, x * 2 + (k & 1) + 0.5, y * 2 + (k >> 1) + 0.5, 0.25);
-        }
 
-    // See-through ones over them, the farthest first.
+    // See-through surfaces go over the solid ones, the farthest first.
     const distance = (n: number) => screen[n * 9 + 2]! + screen[n * 9 + 5]! + screen[n * 9 + 8]!;
-    const order = clear.map((n) => ({ n, d: distance(n) })).sort((a, b) => a.d - b.d);
-    for (const { n } of order)
-        cover(n, (i, x, y, inverse) => {
-            if (inverse <= nearest[i]!) return;
-            const alpha = shade(n, x + 0.5, y + 0.5) / 4;
-            if (alpha < 0.002) return;
-            const c = filmic(out[0], out[1], out[2]);
-            const o = ((y >> 1) * width + (x >> 1)) * 3;
-            for (let j = 0; j < 3; j++) picture[o + j]! += (toStored(c[j]!) - picture[o + j]!) * alpha;
-        });
-    return Uint8Array.from(picture, Math.round);
+    const seeThrough = new Set(clear);
+    clear.sort((a, b) => distance(a) - distance(b));
+
+    for (let top = 0; top < height; top += STRIP) {
+        const rows = Math.min(STRIP, height - top);
+        const [from, to] = [top * 2, (top + rows) * 2];
+        nearest.fill(0);
+        seen.fill(-1);
+        picture.fill(0);
+        for (let n = 0; n < kept; n++) {
+            if ((n & 63) === 0 && turns.due()) await turns.give();
+            if (reaches(n, from, to) && !seeThrough.has(n)) cover(n, from, to, true);
+        }
+        // Each picture pixel once, or from its four samples where surfaces meet.
+        for (let y = 0; y < rows; y++) {
+            if (turns.due()) await turns.give();
+            for (let x = 0; x < width; x++) {
+                const i = y * 2 * W + x * 2;
+                const o = (y * width + x) * 3;
+                const n = seen[i]!;
+                if (n === seen[i + 1] && n === seen[i + W] && n === seen[i + W + 1]) {
+                    paint(o, n, x * 2 + 1, from + y * 2 + 1, 1);
+                    continue;
+                }
+                for (let k = 0; k < 4; k++)
+                    paint(
+                        o,
+                        seen[i + (k & 1) + (k >> 1) * W]!,
+                        x * 2 + (k & 1) + 0.5,
+                        from + y * 2 + (k >> 1) + 0.5,
+                        0.25,
+                    );
+            }
+        }
+        for (const n of clear) {
+            if (turns.due()) await turns.give();
+            if (reaches(n, from, to)) cover(n, from, to, false);
+        }
+        const start = top * width * 3;
+        for (let i = 0; i < rows * width * 3; i++) into[start + i] = Math.round(picture[i]!);
+    }
 };

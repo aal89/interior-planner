@@ -644,17 +644,17 @@ export const buildMcpServer = (userId: string, clientId: string | null = null, i
         {
             title: 'Picture of a plan in 3D',
             description:
-                "The plan's 3D view as a PNG, as the editor shows it: walls at their height with doors and windows, floors, stairs and furniture, lit by the sun. Use it to check what a plan from above cannot show: heights, what stands on or hangs above something, how a room feels. Choose one: from (the whole plan from a side, a corner or above), room (standing in a room) or camera (any spot and direction). Without any, the whole plan from the south. The result says where the camera stood, to move it from there. Drawn simpler than in the editor: material samples and paintings are plain colours, and there are no reflections.",
+                "The plan's 3D view as a PNG, as the editor shows it: walls at their height with doors and windows, floors, stairs and furniture, lit by the sun. Use it to check what a plan from above cannot show: heights, what stands on or hangs above something, how a room feels. Choose one: from (the whole plan from a side, a corner or above), room (standing in a room) or camera (any spot and direction). Without any, the whole plan from the south. The result says where the camera stood, to move it from there. Drawn simpler than in the editor: material samples and paintings are plain colours, there are no reflections, and in a plan with very many detailed 3D models some pieces show their simple shape.",
             inputSchema: { plan_id: z.string(), ...sceneViewFields },
             annotations: { readOnlyHint: true },
         },
-        ({ plan_id, ...view }) => {
+        async ({ plan_id, ...view }) => {
             const plan = getPlan(plan_id, userId);
             if (!plan) return fail('Plan not found');
             loadStudio();
-            let picture: ReturnType<typeof scenePicture>;
+            let picture: Awaited<ReturnType<typeof scenePicture>>;
             try {
-                picture = scenePicture(parsePlan(plan.data), view, pictureLook(plan.settings));
+                picture = await scenePicture(parsePlan(plan.data), view, pictureLook(plan.settings));
             } catch (err) {
                 if (err instanceof SceneViewError) return fail(err.message);
                 throw err;

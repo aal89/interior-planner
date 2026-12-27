@@ -31,7 +31,7 @@ const OUTDOOR: Record<Parameters<SceneAssets['outdoor']>[0], Sampler> = {
     grass: () => GRASS,
     fade: (u, v) => {
         // White up to 0.64 of the way out, then to black at the edge (as the browser's gradient).
-        const out = Math.hypot(u - 0.5, v - 0.5) * 2;
+        const out = Math.sqrt((u - 0.5) ** 2 + (v - 0.5) ** 2) * 2;
         const c = 255 * Math.min(1, Math.max(0, (1 - out) / 0.36));
         return [c, c, c];
     },
@@ -44,7 +44,9 @@ const OUTDOOR: Record<Parameters<SceneAssets['outdoor']>[0], Sampler> = {
 /** Edges sharper than this (radians) stay sharp; the rest of a model is smooth. */
 const CREASE = Math.PI / 5;
 
-const loadModel = (url: string, color: string): HqTemplate | null => {
+type Model = { template: HqTemplate; triangles: number };
+
+const loadModel = (url: string, color: string): Model | null => {
     const file = path.basename(url);
     if (!FILE_NAME.test(file) || url !== hqModelUrl(file)) return null;
     const { triangles } = readGlb(readFileSync(path.join(modelsDir(), file)));
@@ -78,33 +80,58 @@ const loadModel = (url: string, color: string): HqTemplate | null => {
         mesh.userData.shared = true;
         scene.add(mesh);
     }
-    return { scene, box: new THREE.Box3().setFromObject(scene) };
+    return { template: { scene, box: new THREE.Box3().setFromObject(scene) }, triangles: triangles.length };
 };
 
-/** The models used last, by file and colour, so a series of pictures reads each once. */
-const models = new Map<string, HqTemplate | null>();
-const MAX_MODELS = 12;
+/**
+ * The models used last, by file and colour, so a series of pictures reads each once. A triangle takes some
+ * 70 bytes here, and as much again or more in a picture: both have a limit, or a few large models would
+ * fill the server's memory.
+ */
+const models = new Map<string, Model | null>();
+const MAX_KEPT_TRIANGLES = 300_000;
+const MAX_PICTURE_TRIANGLES = 600_000;
 
-export const serverAssets: SceneAssets = {
-    swatch: (_url, color) => {
-        const c = rgb(color);
-        return sampledTexture(() => c);
-    },
-    artwork: (id) => sampledTexture(artwork(id)),
-    outdoor: (kind) => sampledTexture(OUTDOOR[kind]),
-    model: (url, color, ready) => {
-        const key = `${url}:${color}`;
-        let template = models.get(key);
-        if (template === undefined) {
-            try {
-                template = loadModel(url, color);
-            } catch (err) {
-                log().warn({ err, url }, 'High-quality model could not be read; drawing its parts');
-                template = null;
-            }
-            if (models.size >= MAX_MODELS) models.delete(models.keys().next().value!);
-            models.set(key, template);
+const modelOf = (url: string, color: string): Model | null => {
+    const key = `${url}:${color}`;
+    let model = models.get(key);
+    if (model === undefined) {
+        try {
+            model = loadModel(url, color);
+        } catch (err) {
+            log().warn({ err, url }, 'High-quality model could not be read; drawing its parts');
+            model = null;
         }
-        if (template) ready(template);
-    },
+    }
+    // Last in line to go.
+    models.delete(key);
+    models.set(key, model);
+    let kept = 0;
+    for (const m of models.values()) kept += m?.triangles ?? 0;
+    for (const [k, m] of models) {
+        if (kept <= MAX_KEPT_TRIANGLES && models.size <= 100) break;
+        models.delete(k);
+        kept -= m?.triangles ?? 0;
+    }
+    return model;
+};
+
+/** The assets of one picture. Pieces past its limit of triangles are drawn from their parts. */
+export const serverAssets = (): SceneAssets => {
+    let drawn = 0;
+    return {
+        swatch: (_url, color) => {
+            const c = rgb(color);
+            return sampledTexture(() => c);
+        },
+        artwork: (id) => sampledTexture(artwork(id)),
+        outdoor: (kind) => sampledTexture(OUTDOOR[kind]),
+        model: (url, color, ready) => {
+            if (drawn >= MAX_PICTURE_TRIANGLES) return;
+            const model = modelOf(url, color);
+            if (!model || drawn + model.triangles > MAX_PICTURE_TRIANGLES) return;
+            drawn += model.triangles;
+            ready(model.template);
+        },
+    };
 };

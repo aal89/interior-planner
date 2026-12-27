@@ -15,7 +15,7 @@ import { EYE_HEIGHT, walkColliders, walkStart } from '../../../shared/scene/walk
 import { floorColours, roomPixels } from './floorPixels';
 import { Raster, rgb } from './modelPreview';
 import { serverAssets } from './sceneAssets';
-import { type SceneCamera, renderScene, sampledTexture } from './sceneRender';
+import { type SceneCamera, renderScene, sampledTexture, Turns } from './sceneRender';
 
 // The plan's 3D view as a picture, for the AI assistant that drew it: from outside on a side or corner,
 // from above, standing in a room, or from any spot. The same scene as the editor's 3D view, drawn in code.
@@ -219,7 +219,7 @@ const floorPicture = (plan: FloorPlan, min: Point, max: Point, pxPerCm: number, 
 };
 
 /** The plan in 3D as a PNG with where the camera stood, or null when there is nothing to draw. */
-export const scenePicture = (plan: FloorPlan, view: SceneView, light?: { sun: SunStyle; rotation: number }) => {
+const drawPicture = async (plan: FloorPlan, view: SceneView, light?: { sun: SunStyle; rotation: number }) => {
     const bounds = planBounds({ ...plan, notes: [] });
     if (!bounds) return null;
     const tallest = Math.max(planHeights(plan).wall, ...plan.walls.map((w) => w.height ?? 0));
@@ -231,7 +231,7 @@ export const scenePicture = (plan: FloorPlan, view: SceneView, light?: { sun: Su
     const garden = view.garden ?? false;
 
     const scene = buildPlanScene(plan, bounds, {
-        assets: serverAssets,
+        assets: serverAssets(),
         cut: walls === 'low' ? LOW_WALL_HEIGHT : null,
         outdoor: garden,
         onTextureLoad: () => undefined,
@@ -258,18 +258,16 @@ export const scenePicture = (plan: FloorPlan, view: SceneView, light?: { sun: Su
             -Math.sin(travels) * Math.cos(high),
         ).multiplyScalar(radius * 3);
         const raster = new Raster(WIDTH, HEIGHT);
-        raster.data.set(
-            renderScene(
-                scene.root,
-                camera,
-                { position: centre.clone().add(towardsSun), target: centre, radius },
-                WIDTH,
-                HEIGHT,
-                BACKDROP,
-            ),
+        await renderScene(
+            scene.root,
+            camera,
+            { position: centre.clone().add(towardsSun), target: centre, radius },
+            raster,
+            BACKDROP,
+            new Turns(),
         );
         return {
-            png: raster.png(),
+            png: await raster.pngInBackground(),
             camera: {
                 x: Math.round(eye.x),
                 y: Math.round(eye.y),
@@ -285,4 +283,29 @@ export const scenePicture = (plan: FloorPlan, view: SceneView, light?: { sun: Su
     } finally {
         scene.dispose();
     }
+};
+
+/** Pictures waiting for the one being drawn; more are refused, as an assistant would give up on them. */
+const MAX_WAITING = 10;
+let waiting = 0;
+let last: Promise<unknown> = Promise.resolve();
+
+/** `drawPicture`, one at a time: together they would need as many times the memory, and none be faster. */
+export const scenePicture = (...args: Parameters<typeof drawPicture>): ReturnType<typeof drawPicture> => {
+    if (waiting > MAX_WAITING)
+        return Promise.reject(
+            new SceneViewError(
+                'Many 3D pictures are being drawn right now: try again in a minute, or use get_plan_picture.',
+            ),
+        );
+    waiting++;
+    const picture = last
+        .then(() => drawPicture(...args))
+        .finally(() => {
+            waiting--;
+            // A picture leaves some 50 MB behind that would otherwise pile up over the next ones.
+            Bun.gc(true);
+        });
+    last = picture.catch(() => undefined);
+    return picture;
 };

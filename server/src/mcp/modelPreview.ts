@@ -1,4 +1,5 @@
-import { deflateSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { deflate, deflateSync } from 'node:zlib';
 import {
     type FurnitureModel,
     type ModelPart,
@@ -81,11 +82,24 @@ export class Raster {
     }
 
     png(): Buffer {
+        return this.file(deflateSync(this.rows()));
+    }
+
+    /** As `png`, packed on another thread so the server can go on meanwhile. */
+    async pngInBackground(): Promise<Buffer> {
+        return this.file(await promisify(deflate)(this.rows()));
+    }
+
+    private rows(): Buffer {
         const raw = Buffer.alloc((this.width * 3 + 1) * this.height);
         for (let y = 0; y < this.height; y++) {
             raw[y * (this.width * 3 + 1)] = 0;
             raw.set(this.data.subarray(y * this.width * 3, (y + 1) * this.width * 3), y * (this.width * 3 + 1) + 1);
         }
+        return raw;
+    }
+
+    private file(packed: Buffer): Buffer {
         const header = Buffer.alloc(13);
         header.writeUInt32BE(this.width, 0);
         header.writeUInt32BE(this.height, 4);
@@ -94,7 +108,7 @@ export class Raster {
         return Buffer.concat([
             Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
             chunk('IHDR', header),
-            chunk('IDAT', deflateSync(raw)),
+            chunk('IDAT', packed),
             chunk('IEND', Buffer.alloc(0)),
         ]);
     }

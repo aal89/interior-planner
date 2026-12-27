@@ -6,6 +6,7 @@
 export const GUIDE_PATHS = {
     drawFloorPlan: { 'nl-NL': '/plattegrond-tekenen', 'en-US': '/en/draw-floor-plan' },
     importFloorPlan: { 'nl-NL': '/plattegrond-importeren', 'en-US': '/en/import-floor-plan' },
+    roomIn3d: { 'nl-NL': '/kamer-inrichten-in-3d', 'en-US': '/en/design-room-in-3d' },
     aiFloorPlan: { 'nl-NL': '/plattegrond-maken-met-ai', 'en-US': '/en/ai-floor-plan' },
 } as const;
 

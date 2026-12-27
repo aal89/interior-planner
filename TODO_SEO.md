@@ -55,7 +55,7 @@ How to add one: "Pages and search engines" in `DESIGN_PATTERNS.md`.
 Each with real examples and a link to the demo. No thin, near-identical keyword pages.
 
 - [x] Plattegrond tekenen: `/plattegrond-tekenen` and `/en/draw-floor-plan`
-- [ ] Kamer inrichten in 3D
+- [x] Kamer inrichten in 3D: `/kamer-inrichten-in-3d` and `/en/design-room-in-3d`
 - [x] Bouwtekening of makelaarsplattegrond importeren: `/plattegrond-importeren` and `/en/import-floor-plan`
 - [ ] For interior designers: client presentations
 - [x] Floor plans with Claude and ChatGPT: `/plattegrond-maken-met-ai` and `/en/ai-floor-plan`
@@ -76,10 +76,9 @@ Visitors of `/plattegrond-importeren` try the importer with their own drawing, s
 
 ### Before the AI page goes live
 
-- [ ] The connector's `get_3d_picture` takes the live site down. One call on 26 December 2026 gave a 502 and about 40
-      seconds of downtime. Measured locally, one picture brings the server to 340 to 390 MB, while `ci/site.hcl` gave
-      it 128 MB; that is now 512 MB. Still to do: deploy it, then ask for one 3D picture on the live site to check.
-      If memory stays tight, make the render (`server/src/mcp/sceneRender.ts`) lighter
+- [x] The connector's `get_3d_picture` took the live site down on 26 December 2026: it used far more than the 128 MB
+      the server had. It now draws in strips, one picture at a time, and lets other requests through meanwhile
+- [ ] After deploying: ask for one 3D picture on the live site at a quiet moment, and check that the site stays up
 
 ## 4. Outside the code (Alex)
 

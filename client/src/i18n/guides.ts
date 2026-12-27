@@ -34,6 +34,7 @@ const CONNECTOR_URL = `${SITE_URL}/mcp`;
 
 const image = (name: string, width: number, height: number) => ({ src: `/guides/${name}.webp`, width, height });
 const planImage = (name: string) => image(name, 1600, 654);
+const sceneImage = (name: string) => image(name, 1600, 838);
 
 export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
     drawFloorPlan: {
@@ -373,7 +374,7 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                 },
                 {
                     question: 'Kan een AI-assistent de tekening voor me overnemen?',
-                    answer: 'Ja, met een gratis account. Koppel Claude of ChatGPT, geef de tekening en vraag om hem over te tekenen. Controleer daarna de maten, net als bij een import.',
+                    answer: 'Ja. Koppel Claude of ChatGPT aan je gratis account (bij ChatGPT heb je daar een zakelijk of Edu-abonnement voor nodig), geef de tekening en vraag om hem over te tekenen. Controleer daarna de maten, net als bij een import.',
                 },
             ],
             finalTitle: 'Probeer het met je eigen plattegrond',
@@ -485,11 +486,243 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                 },
                 {
                     question: 'Can an AI assistant copy the drawing for me?',
-                    answer: 'Yes, with a free account. Connect Claude or ChatGPT, give it the drawing and ask it to redraw it. Check the dimensions afterwards, as you would with an import.',
+                    answer: 'Yes. Connect Claude or ChatGPT to your free account (ChatGPT needs a business or Edu plan for this), give it the drawing and ask it to redraw it. Check the dimensions afterwards, as you would with an import.',
                 },
             ],
             finalTitle: 'Try it with your own floor plan',
             finalBody: 'Open the demo, choose More and then Import drawing. A free account saves the result.',
+        },
+    },
+    roomIn3d: {
+        'nl-NL': {
+            seoTitle: 'Kamer inrichten in 3D: gratis en online | InterieurPlanner',
+            description:
+                'Richt je kamer in 3D in, met je eigen maten en meubels. Teken in 2D, schakel met één klik naar 3D en loop op ooghoogte door je huis. Gratis in je browser.',
+            link: 'Kamer inrichten in 3D',
+            title: 'Richt je kamer in en loop er in 3D doorheen',
+            intro: 'Op een plattegrond zie je of de bank past. In 3D zie je hoe het voelt als hij er staat. Je tekent in 2D en schakelt met één klik om, zonder iets te installeren.',
+            hero: {
+                ...sceneImage('3d-living'),
+                alt: 'Woonkamer in 3D op ooghoogte, met een witte bank, een schilderij, een piano, een boekenkast en een schuifpui naar de tuin',
+                caption: 'De woonkamer uit onze demo. Je kunt er zelf doorheen lopen, ook zonder account.',
+            },
+            stepsTitle: 'Van plattegrond naar 3D in vier stappen',
+            steps: [
+                {
+                    title: 'Teken je kamer op maat',
+                    body: [
+                        'Begin in 2D: teken de muren met de maten die je hebt opgemeten en zet deuren en ramen erin. De 3D-weergave maak je niet apart, die volgt vanzelf uit je plattegrond.',
+                        'Eén kamer is genoeg. Teken je de kamers ernaast ook, dan zie je straks hoe ze in elkaar overlopen.',
+                    ],
+                    image: {
+                        ...planImage('plan-furnished'),
+                        alt: 'Plattegrond van een benedenverdieping met zithoek, eettafel en keuken',
+                        caption: 'Dezelfde benedenverdieping in 2D, van bovenaf getekend.',
+                    },
+                },
+                {
+                    title: 'Zet je meubels neer',
+                    body: [
+                        'Sleep meubels uit de bibliotheek en geef ze de breedte, diepte en hoogte van je eigen spullen. Kies ook de kleuren, de vloer en de afwerking van de wanden: verf, behang, panelen of tegels.',
+                        'Juist de hoogte telt in 3D. Een kast van 2 meter hoog maakt een kamer heel anders dan een dressoir van 80 cm, terwijl ze op een plattegrond bijna hetzelfde lijken.',
+                    ],
+                },
+                {
+                    title: 'Schakel naar 3D',
+                    body: [
+                        'Klik op 3D en je ziet het huis van schuin boven. Sleep om te draaien en scroll om dichterbij te komen. Zitten de muren in de weg, maak ze dan met één knop laag.',
+                        'Staat er iets niet goed? Ga terug naar 2D, verschuif het en schakel weer om.',
+                    ],
+                    image: {
+                        ...sceneImage('3d-overview'),
+                        alt: 'De benedenverdieping in 3D van schuin boven, met keuken, wenteltrap, eettafel en zithoek',
+                        caption: 'Hier zie je in één keer hoe keuken, eettafel en zithoek bij elkaar staan.',
+                    },
+                },
+                {
+                    title: 'Loop erdoorheen',
+                    body: [
+                        'Klik op het poppetje en je staat op ooghoogte in de kamer. Kijk rond met de muis en loop met W, A, S en D of de pijltjestoetsen. Ga bijvoorbeeld bij de bank staan en kijk naar de keuken.',
+                    ],
+                    image: {
+                        ...sceneImage('3d-kitchen'),
+                        alt: 'Vanuit de zithoek gezien in 3D: een eettafel met stoelen, daarachter het kookeiland en rechts een fauteuil',
+                        caption: 'Vanuit de zithoek kijk je over de eettafel naar de keuken.',
+                    },
+                },
+            ],
+            tipsTitle: 'Waar let je op in 3D?',
+            tipsIntro: 'Loop deze punten langs voordat je iets koopt of verplaatst.',
+            tips: [
+                {
+                    title: 'Wat zie je als je binnenkomt?',
+                    body: 'Ga in de deuropening staan. Het eerste wat je ziet, bepaalt voor een groot deel hoe de kamer overkomt.',
+                },
+                {
+                    title: 'Hoge kasten',
+                    body: 'Kijk of een hoge kast geen licht wegneemt of te dicht op een doorgang staat.',
+                },
+                {
+                    title: 'Meubels voor het raam',
+                    body: 'Vergelijk de rugleuning met de vensterbank. Zet die eerst op de juiste hoogte, anders klopt het beeld niet.',
+                },
+                {
+                    title: 'Het uitzicht vanaf de bank',
+                    body: 'Ga staan waar je straks zit en kijk rond. Zie je de tuin, de tv of juist het aanrecht?',
+                },
+                {
+                    title: 'Kleur op een hele wand',
+                    body: 'Op een staaltje lijkt een kleur vaak lichter dan op een hele wand. Probeer er in 3D een paar uit.',
+                },
+                {
+                    title: 'Meet looproutes in 2D',
+                    body: 'In 3D loop je dwars door meubels heen. Of je er echt langs kunt, zie je met het meetgereedschap in 2D: houd 90 cm aan.',
+                },
+            ],
+            faqTitle: 'Veelgestelde vragen',
+            faq: [
+                {
+                    question: 'Is een kamer inrichten in 3D gratis?',
+                    answer: 'Ja, InterieurPlanner is op dit moment gratis, ook de 3D-weergave. In de demo probeer je het zonder account. Met een gratis account bewaar je je plattegronden.',
+                },
+                {
+                    question: 'Moet ik iets installeren?',
+                    answer: 'Nee. Het werkt in de browser, zolang die 3D ondersteunt. Alle gangbare browsers van nu doen dat.',
+                },
+                {
+                    question: 'Werkt het op een telefoon of tablet?',
+                    answer: 'Je kunt het huis in 3D bekijken, draaien en inzoomen. Tekenen en rondlopen gaan het best op een computer met muis en toetsenbord.',
+                },
+                {
+                    question: 'Ziet het eruit als een foto?',
+                    answer: 'Nee. Het is een helder model met zonlicht en schaduw, zonder plafond. Het is bedoeld om te zien of de indeling, de maten en de kleuren kloppen.',
+                },
+                {
+                    question: 'Kan ik mijn eigen meubels gebruiken?',
+                    answer: 'Je kunt elk meubel uit de bibliotheek de maten en de kleur van je eigen meubel geven. Met een AI-assistent kun je ook een meubel laten namaken van een foto.',
+                },
+                {
+                    question: 'Hoe laat ik het aan iemand anders zien?',
+                    answer: 'Deel een kijklink vanuit je account. Daarmee bekijkt iemand je plattegrond in 2D en 3D, ook op een telefoon en zonder account. Of zet een 3D-beeld op het presentatieblad en print het.',
+                },
+            ],
+            finalTitle: 'Hoe ziet jouw kamer eruit in 3D?',
+            finalBody: 'Loop eerst rond in de demo, of maak een gratis account en teken je eigen kamer.',
+        },
+        'en-US': {
+            seoTitle: 'Design a room in 3D: free and online | InterieurPlanner',
+            description:
+                'Design your room in 3D with your own measurements and furniture. Draw in 2D, switch to 3D with one click and walk through your home at eye level. Free, in your browser.',
+            link: 'Design a room in 3D',
+            title: 'Furnish your room and walk through it in 3D',
+            intro: 'A floor plan tells you whether the sofa fits. In 3D you see what the room feels like once it is there. You draw in 2D and switch with one click, with nothing to install.',
+            hero: {
+                ...sceneImage('3d-living'),
+                alt: 'A living room in 3D at eye level, with a white sofa, a painting, a piano, a bookcase and a sliding door to the garden',
+                caption: 'The living room from our demo. You can walk through it yourself, even without an account.',
+            },
+            stepsTitle: 'From floor plan to 3D in four steps',
+            steps: [
+                {
+                    title: 'Draw your room to size',
+                    body: [
+                        'Start in 2D: draw the walls with the sizes you measured, then add doors and windows. There is no separate 3D model to build, because it follows from your floor plan.',
+                        'One room is enough. If you draw the rooms next to it too, you will see how they run into each other.',
+                    ],
+                    image: {
+                        ...planImage('plan-furnished'),
+                        alt: 'Floor plan of a ground floor with a seating area, dining table and kitchen',
+                        caption: 'The same ground floor in 2D, drawn from above.',
+                    },
+                },
+                {
+                    title: 'Place your furniture',
+                    body: [
+                        'Drag furniture from the library and give it the width, depth and height of your own pieces. Choose the colours, the floor and the wall finish too: paint, wallpaper, panelling or tiles.',
+                        'Height is what counts in 3D. A cabinet 2 metres tall changes a room far more than an 80 cm sideboard, while on a floor plan the two look almost the same.',
+                    ],
+                },
+                {
+                    title: 'Switch to 3D',
+                    body: [
+                        'Click 3D and you see the home from above, at an angle. Drag to turn it and scroll to get closer. If the walls are in the way, one button makes them low.',
+                        'Something in the wrong place? Go back to 2D, move it and switch again.',
+                    ],
+                    image: {
+                        ...sceneImage('3d-overview'),
+                        alt: 'The ground floor in 3D from above, with a kitchen, spiral staircase, dining table and seating area',
+                        caption: 'You can see at once how the kitchen, dining table and seating area sit together.',
+                    },
+                },
+                {
+                    title: 'Walk through it',
+                    body: [
+                        'Click the walking figure and you stand in the room at eye level. Look around with the mouse and walk with W, A, S and D or the arrow keys. Try standing by the sofa and looking towards the kitchen.',
+                    ],
+                    image: {
+                        ...sceneImage('3d-kitchen'),
+                        alt: 'Seen from the seating area in 3D: a dining table with chairs, the kitchen island behind it and an armchair on the right',
+                        caption: 'From the seating area you look across the dining table to the kitchen.',
+                    },
+                },
+            ],
+            tipsTitle: 'What should you look for in 3D?',
+            tipsIntro: 'Go through these before you buy or move anything.',
+            tips: [
+                {
+                    title: 'What do you see as you walk in?',
+                    body: 'Stand in the doorway. The first thing you see does a lot to set the mood of the room.',
+                },
+                {
+                    title: 'Tall cabinets',
+                    body: 'Check that a tall cabinet does not block the light or stand too close to a doorway.',
+                },
+                {
+                    title: 'Furniture under a window',
+                    body: 'Compare the back of the sofa with the window sill. Set the sill to its real height first, or the picture will be wrong.',
+                },
+                {
+                    title: 'The view from the sofa',
+                    body: 'Stand where you will be sitting and look around. Do you see the garden, the TV or the kitchen sink?',
+                },
+                {
+                    title: 'Colour on a whole wall',
+                    body: 'A colour often looks lighter on a sample than on a whole wall. Try a few of them in 3D.',
+                },
+                {
+                    title: 'Measure walkways in 2D',
+                    body: 'In 3D you walk straight through furniture. To know whether you can really get past, use the measuring tool in 2D: aim for 90 cm.',
+                },
+            ],
+            faqTitle: 'Frequently asked questions',
+            faq: [
+                {
+                    question: 'Is designing a room in 3D free?',
+                    answer: 'Yes, InterieurPlanner is free at the moment, including the 3D view. You can try it in the demo without an account. With a free account you can save your floor plans.',
+                },
+                {
+                    question: 'Do I have to install anything?',
+                    answer: 'No. It works in your browser, as long as that supports 3D. All common browsers today do.',
+                },
+                {
+                    question: 'Does it work on a phone or tablet?',
+                    answer: 'You can view the home in 3D, turn it and zoom in. Drawing and walking around work best on a computer with a mouse and keyboard.',
+                },
+                {
+                    question: 'Does it look like a photo?',
+                    answer: 'No. It is a clear model with sunlight and shadows, without a ceiling. It is meant to show whether the layout, sizes and colours work.',
+                },
+                {
+                    question: 'Can I use my own furniture?',
+                    answer: 'You can give any piece from the library the size and colour of your own. With an AI assistant you can also have a piece recreated from a photo.',
+                },
+                {
+                    question: 'How do I show it to someone else?',
+                    answer: 'Share a view-only link from your account. It lets someone see your plan in 2D and 3D, also on a phone and without an account. Or put a 3D view on the presentation sheet and print it.',
+                },
+            ],
+            finalTitle: 'What does your room look like in 3D?',
+            finalBody: 'Take a walk around the demo first, or create a free account and draw your own room.',
         },
     },
     aiFloorPlan: {

@@ -617,7 +617,7 @@ export const en = {
         aiPoint5: 'List what is in a plan, with sizes and specs',
         aiWorksWith: 'Works with',
         aiHowTo:
-            'Add InterieurPlanner as a connector in your assistant, log in, and start talking. Included with a free account.',
+            'Add InterieurPlanner as a connector in your assistant, log in, and start talking. A free InterieurPlanner account is enough. With ChatGPT you also need a Business, Enterprise or Edu plan.',
         aiChatLabel: 'An example conversation with an AI assistant',
         aiChatUser:
             'Furnish the living room for a family of four. Light oak, a cream sofa, and a table to eat with six.',
@@ -1607,7 +1607,7 @@ export const nl: typeof en = {
         aiPoint5: 'Zet op een rij wat er in een plattegrond staat, met maten en specificaties',
         aiWorksWith: 'Werkt met',
         aiHowTo:
-            'Voeg InterieurPlanner als connector toe in je assistent, log in en begin te praten. Inbegrepen bij een gratis account.',
+            'Voeg InterieurPlanner als connector toe in je assistent, log in en begin te praten. Een gratis account bij InterieurPlanner is genoeg. Bij ChatGPT heb je ook een Business-, Enterprise- of Edu-abonnement nodig.',
         aiChatLabel: 'Een voorbeeldgesprek met een AI-assistent',
         aiChatUser:
             'Richt de woonkamer in voor een gezin van vier. Licht eiken, een crèmekleurige bank en een tafel om met zes te eten.',

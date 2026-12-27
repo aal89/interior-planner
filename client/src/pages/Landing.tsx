@@ -224,6 +224,12 @@ export const Landing = () => {
                             className="w-full"
                         />
                     </Shot>
+                    <Link
+                        to={GUIDE_PATHS.roomIn3d[lang]}
+                        className="mt-5 inline-block text-sm font-medium text-brand-strong hover:underline"
+                    >
+                        {GUIDES.roomIn3d[lang].link} →
+                    </Link>
                 </Row>
 
                 <Row

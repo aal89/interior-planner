@@ -6,6 +6,12 @@ import { LanguageProvider } from '@/context/LanguageContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { DatabaseSection } from '@/components/AdminDatabase';
+import { FeedbackSection } from '@/components/AdminFeedback';
+import { IpAccessSection } from '@/components/AdminIpAccess';
+import { SiteSettingsSection } from '@/components/AdminSiteSettings';
+import { SupportSection } from '@/components/AdminSupport';
+import { UsersSection } from '@/components/AdminUsers';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { DashboardPage } from '@/components/DashboardPage';
 import { PageHead } from '@/components/PageHead';
@@ -79,8 +85,16 @@ function App() {
                                     <Route path="support" element={<Support />} />
                                     <Route path="support/:id" element={<SupportTicket />} />
                                     <Route path="settings" element={<Settings />} />
-                                    <Route path="admin" element={<Admin />} />
-                                    <Route path="admin/support/:id" element={<AdminSupportTicket />} />
+                                    <Route path="admin" element={<Admin />}>
+                                        <Route index element={<Navigate to="support" replace />} />
+                                        <Route path="support" element={<SupportSection />} />
+                                        <Route path="support/:id" element={<AdminSupportTicket />} />
+                                        <Route path="users" element={<UsersSection />} />
+                                        <Route path="settings" element={<SiteSettingsSection />} />
+                                        <Route path="ip-access" element={<IpAccessSection />} />
+                                        <Route path="feedback" element={<FeedbackSection />} />
+                                        <Route path="database" element={<DatabaseSection />} />
+                                    </Route>
                                     <Route path="*" element={<Navigate to="/dashboard" replace />} />
                                 </Route>
                                 <Route

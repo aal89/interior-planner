@@ -54,11 +54,11 @@ export const AdminSupportTicket = () => {
     return (
         <div className="mx-auto max-w-3xl space-y-6">
             <Link
-                to="/dashboard/admin"
+                to="/dashboard/admin/support"
                 className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
                 <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
-                Admin
+                Support tickets
             </Link>
 
             {ticket === undefined ? (

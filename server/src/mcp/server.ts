@@ -1295,7 +1295,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null, i
                         created_at: iso(f.created_at),
                         resolved_at: f.resolved_at === null ? null : iso(f.resolved_at),
                     })),
-                    url: `${appUrl()}/dashboard/admin`,
+                    url: `${appUrl()}/dashboard/admin/feedback`,
                 });
             },
         );

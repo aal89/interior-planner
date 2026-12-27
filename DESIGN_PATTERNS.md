@@ -228,7 +228,7 @@ Use `TimeInMs` for any millisecond duration rather than writing arithmetic inlin
 Every migration needs a real `down`. Add a comment when a seeded value encodes a decision:
 
 ```ts
-// Seeded off: the new feature stays dark until an admin flips the switch on /dashboard/admin.
+// Seeded off: the new feature stays dark until an admin flips the switch on /dashboard/admin/settings.
 export const up = async (knex: Knex): Promise<void> => {
     await knex('site_settings').insert({ key: 'my_feature_enabled', value: '0' });
 };
@@ -499,7 +499,7 @@ Site-wide flags live in the `site_settings` table and are admin-toggleable. The 
    reading it as `map.x !== '0'`.
 3. **`routers/admin.ts`** — destructure it in `PATCH /admin/settings` with a
    `typeof !== 'boolean'` → 400 guard.
-4. **`pages/Admin.tsx`** — add an `<Item variant="outline">` with a `<Switch>` to
+4. **`components/AdminSiteSettings.tsx`** — add an `<Item variant="outline">` with a `<Switch>` to
    `SiteSettingsSection`.
 5. **Expose it** — read it server-side with `getAllSiteSettings()`, or to the client through
    `GET /api/public/features` when unauthenticated UI needs it.

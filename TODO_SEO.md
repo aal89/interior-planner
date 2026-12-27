@@ -57,9 +57,10 @@ Each with real examples and a link to the demo. No thin, near-identical keyword 
 - [x] Plattegrond tekenen: `/plattegrond-tekenen` and `/en/draw-floor-plan`
 - [x] Kamer inrichten in 3D: `/kamer-inrichten-in-3d` and `/en/design-room-in-3d`
 - [x] Bouwtekening of makelaarsplattegrond importeren: `/plattegrond-importeren` and `/en/import-floor-plan`
-- [ ] For interior designers: client presentations
+- [x] For interior designers: client presentations: `/interieurontwerp-presenteren` and
+      `/en/interior-design-presentation`
 - [x] Floor plans with Claude and ChatGPT: `/plattegrond-maken-met-ai` and `/en/ai-floor-plan`
-- [ ] Link each from a fitting place on the landing page (the footer and sitemap follow by themselves)
+- [x] Link each from a fitting place on the landing page (the footer and sitemap follow by themselves)
 
 ### Importer bugs found while making the import page
 

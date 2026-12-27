@@ -124,7 +124,12 @@ export const Landing = () => {
             guide: 'importFloorPlan' as const,
         },
         { icon: ShoppingCart01Icon, title: t.landing.featureListTitle, body: t.landing.featureListBody },
-        { icon: Presentation01Icon, title: t.landing.featureSheetTitle, body: t.landing.featureSheetBody },
+        {
+            icon: Presentation01Icon,
+            title: t.landing.featureSheetTitle,
+            body: t.landing.featureSheetBody,
+            guide: 'clientPresentation' as const,
+        },
         { icon: Camera01Icon, title: t.landing.featureStudioTitle, body: t.landing.featureStudioBody },
     ];
     const steps = [

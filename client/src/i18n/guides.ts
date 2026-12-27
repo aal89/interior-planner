@@ -35,6 +35,8 @@ const CONNECTOR_URL = `${SITE_URL}/mcp`;
 const image = (name: string, width: number, height: number) => ({ src: `/guides/${name}.webp`, width, height });
 const planImage = (name: string) => image(name, 1600, 654);
 const sceneImage = (name: string) => image(name, 1600, 838);
+const sheetImage = (name: string) => image(name, 1600, 1116);
+const listImage = (name: string) => image(name, 1600, 581);
 
 export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
     drawFloorPlan: {
@@ -981,6 +983,240 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
             ],
             finalTitle: 'What would you like drawn?',
             finalBody: 'Create a free account, connect your assistant and describe your first room.',
+        },
+    },
+    clientPresentation: {
+        'nl-NL': {
+            seoTitle: 'Interieurontwerp presenteren aan je klant | InterieurPlanner',
+            description:
+                'Presenteer je interieurontwerp op een verzorgd A3-blad: plattegrond op schaal, 3D-beeld en meubellijst, met je eigen logo. Print het of stuur een pdf of kijklink.',
+            link: 'Interieurontwerp presenteren',
+            title: 'Presenteer je ontwerp zoals je klant het wil zien',
+            intro: 'Als interieurontwerper wil je tijd steken in het ontwerp, niet in het opmaken van bladen. Hier maak je van je plattegrond een presentatie op A3, met een 3D-beeld, een meubellijst en je eigen logo.',
+            hero: {
+                ...sheetImage('sheet-nl'),
+                alt: 'Presentatieblad op A3 met een gekleurde plattegrond, handgeschreven notities bij de meubels, een schaalbalk en een titelblok',
+                caption: 'Een blad uit InterieurPlanner, met een verzonnen klant en studio.',
+            },
+            stepsTitle: 'Van ontwerp naar presentatie',
+            steps: [
+                {
+                    title: 'Kies hoe je tekening eruitziet',
+                    body: [
+                        'Open Stijl en geef de plattegrond de uitstraling van een handtekening: potloodlijnen, vloeren met markerstrepen, schaduw onder de meubels en zonlicht door de ramen. Je ziet meteen wat een instelling doet.',
+                        'De tekening blijft op schaal. Verschuif je later een kast, dan verandert het blad vanzelf mee.',
+                    ],
+                },
+                {
+                    title: 'Schrijf erbij wat het is',
+                    body: [
+                        'Geef een meubel een merk, model, kleur en opmerking. Met één klik zet je die als handgeschreven notitie op de plattegrond, met een lijn naar het meubel. In het voorbeeld hierboven zie je dat bij de bank en het vloerkleed.',
+                        'Je vult het één keer in. Dezelfde gegevens komen ook in de meubellijst.',
+                    ],
+                },
+                {
+                    title: 'Kies een beeld in 3D',
+                    body: [
+                        'Loop in 3D door het ontwerp tot je het beeld hebt dat je wilt laten zien en klik op de camera. Dat beeld komt op een eigen blad.',
+                    ],
+                    image: {
+                        ...sheetImage('sheet-3d-nl'),
+                        alt: 'Presentatieblad met een 3D-beeld van de woonkamer op ooghoogte en hetzelfde titelblok',
+                        caption: 'Hetzelfde ontwerp, gezien vanaf de eettafel.',
+                    },
+                },
+                {
+                    title: 'Voeg de meubellijst toe',
+                    body: [
+                        'Alle meubels uit het ontwerp staan op een rij, met aantal, kleur, maat en opmerkingen. Je kunt de lijst ook als csv downloaden en in een spreadsheet openen, bijvoorbeeld om er prijzen bij te zetten.',
+                    ],
+                    image: {
+                        ...listImage('sheet-list-nl'),
+                        alt: 'Meubellijst op het presentatieblad met kolommen voor aantal, meubel, merk, model, kleur, maat en opmerkingen',
+                    },
+                },
+                {
+                    title: 'Print het, of stuur het op',
+                    body: [
+                        'Vul het project, de opdrachtgever en je eigen naam in en zet je logo erbij. Print de bladen op A3 of sla ze op als pdf.',
+                        'Wil je klant liever zelf rondkijken, deel dan een kijklink. Die opent de plattegrond in 2D en 3D, ook op een telefoon en zonder account. Pas je iets aan, dan ziet je klant dat vanzelf.',
+                    ],
+                },
+            ],
+            tipsTitle: 'Tips voor het gesprek met je klant',
+            tipsIntro: 'Een goed blad helpt, maar het gesprek doet het werk.',
+            tips: [
+                {
+                    title: 'Begin met de plattegrond',
+                    body: 'Laat eerst zien waar alles staat. Daarna begrijpt je klant het 3D-beeld veel sneller.',
+                },
+                {
+                    title: 'Kies één sterk 3D-beeld',
+                    body: 'Neem de plek waar je klant het vaakst zal zijn, zoals de bank of de eettafel.',
+                },
+                {
+                    title: 'Houd notities kort',
+                    body: 'Schrijf op het blad alleen wat je klant moet weten. De rest past in de meubellijst.',
+                },
+                {
+                    title: 'Zet erbij wat blijft',
+                    body: 'Een notitie als “Bestaande keuken” voorkomt vragen over wat er wel en niet nieuw is.',
+                },
+                {
+                    title: 'Verander het ter plekke',
+                    body: 'Neem je laptop mee. Vraagt je klant of de tafel gedraaid kan, dan draai je hem en kijken jullie samen.',
+                },
+                {
+                    title: 'Print op ware grootte',
+                    body: 'Kies 100% en niet “aanpassen aan pagina”. Alleen dan klopt de schaal en kun je op het blad meten.',
+                },
+            ],
+            faqTitle: 'Veelgestelde vragen',
+            faq: [
+                {
+                    question: 'Wat kost het?',
+                    answer: 'InterieurPlanner is op dit moment gratis, ook als je het voor je werk gebruikt. In de demo kun je zonder account een presentatieblad maken.',
+                },
+                {
+                    question: 'Staat er reclame van InterieurPlanner op het blad?',
+                    answer: 'Nee. Op de bladen staan alleen de gegevens en het logo die jij invult. Een kijklink opent wel op onze website, met ons logo bovenaan.',
+                },
+                {
+                    question: 'Op welke schaal staat de plattegrond?',
+                    answer: 'Op 1:50 als de woning op A3 past. Is hij groter, dan kiest het programma een kleinere schaal en zet die op het blad. Er staat ook een schaalbalk bij.',
+                },
+                {
+                    question: 'Kan ik een tekening van een architect of makelaar gebruiken?',
+                    answer: 'Ja. Importeer de tekening en laat de muren overnemen, of leg hem onder je plattegrond en teken hem over. Controleer daarna altijd de maten.',
+                },
+                {
+                    question: 'Kan mijn klant het ontwerp aanpassen?',
+                    answer: 'Nee, met een kijklink kun je alleen kijken. Je kunt het delen ook weer stoppen, dan werkt de link niet meer.',
+                },
+                {
+                    question: 'Krijg ik er fotorealistische beelden mee?',
+                    answer: 'Nee. De 3D-beelden zijn heldere modellen die indeling, maten en kleuren laten zien. Voor foto-echte beelden heb je een renderprogramma nodig.',
+                },
+            ],
+            finalTitle: 'Maak je volgende presentatie',
+            finalBody:
+                'Open de demo en kies Presenteren in het menu Meer, of maak een gratis account voor je eerste klant.',
+        },
+        'en-US': {
+            seoTitle: 'Interior design presentations for clients | InterieurPlanner',
+            description:
+                'Present your interior design on a polished A3 sheet: a floor plan to scale, a 3D view and an item list, with your own logo. Print it, or send a PDF or view link.',
+            link: 'Present an interior design',
+            title: 'Present your design the way clients want to see it',
+            intro: 'As an interior designer you want to spend your time on the design, not on laying out sheets. Turn your floor plan into an A3 presentation with a 3D view, an item list and your own logo.',
+            hero: {
+                ...sheetImage('sheet-en'),
+                alt: 'A3 presentation sheet with a coloured floor plan, handwritten notes next to the furniture, a scale bar and a title block',
+                caption: 'A sheet from InterieurPlanner, with a made-up client and studio.',
+            },
+            stepsTitle: 'From design to presentation',
+            steps: [
+                {
+                    title: 'Choose how your drawing looks',
+                    body: [
+                        'Open Style and give the floor plan the look of a hand drawing: pencil lines, floors with marker strokes, shadows under the furniture and sunlight through the windows. You see right away what each setting does.',
+                        'The drawing stays to scale. If you move a cabinet later, the sheet changes with it.',
+                    ],
+                },
+                {
+                    title: 'Say what everything is',
+                    body: [
+                        'Give a piece of furniture a brand, model, colour and note. One click puts them on the plan as a handwritten callout, with a line to the piece. In the example above, look at the sofa and the rug.',
+                        'You enter it once. The same details also appear in the item list.',
+                    ],
+                },
+                {
+                    title: 'Pick a view in 3D',
+                    body: [
+                        'Walk through the design in 3D until you have the view you want to show, then click the camera. That view gets a sheet of its own.',
+                    ],
+                    image: {
+                        ...sheetImage('sheet-3d-en'),
+                        alt: 'Presentation sheet with a 3D view of the living room at eye level and the same title block',
+                        caption: 'The same design, seen from the dining table.',
+                    },
+                },
+                {
+                    title: 'Add the item list',
+                    body: [
+                        'Every piece of furniture in the design is listed with its quantity, colour, size and notes. You can also download the list as a CSV file and open it in a spreadsheet, to add prices for example.',
+                    ],
+                    image: {
+                        ...listImage('sheet-list-en'),
+                        alt: 'Item list on the presentation sheet, with columns for quantity, item, brand, model, colour, size and notes',
+                    },
+                },
+                {
+                    title: 'Print it, or send it',
+                    body: [
+                        'Fill in the project, the client and your own name, and add your logo. Print the sheets on A3 or save them as a PDF.',
+                        'If your client would rather look around, share a view-only link. It opens the plan in 2D and 3D, also on a phone and without an account. When you change something, your client sees it automatically.',
+                    ],
+                },
+            ],
+            tipsTitle: 'Tips for the meeting with your client',
+            tipsIntro: 'A good sheet helps, but the conversation does the work.',
+            tips: [
+                {
+                    title: 'Start with the floor plan',
+                    body: 'Show where everything goes first. After that, your client will understand the 3D view much faster.',
+                },
+                {
+                    title: 'Choose one strong 3D view',
+                    body: 'Pick the spot where your client will spend the most time, such as the sofa or the dining table.',
+                },
+                {
+                    title: 'Keep callouts short',
+                    body: 'Only write what your client needs to know on the sheet. The rest fits in the item list.',
+                },
+                {
+                    title: 'Say what stays',
+                    body: 'A note such as “Existing kitchen” prevents questions about what is new and what is not.',
+                },
+                {
+                    title: 'Change it on the spot',
+                    body: 'Bring your laptop. If your client asks whether the table can be turned, turn it and look together.',
+                },
+                {
+                    title: 'Print at actual size',
+                    body: 'Choose 100% and not “fit to page”. Only then is the scale right, so you can measure on the sheet.',
+                },
+            ],
+            faqTitle: 'Frequently asked questions',
+            faq: [
+                {
+                    question: 'What does it cost?',
+                    answer: 'InterieurPlanner is free at the moment, also when you use it for work. In the demo you can make a presentation sheet without an account.',
+                },
+                {
+                    question: 'Does the sheet advertise InterieurPlanner?',
+                    answer: 'No. The sheets only show the details and the logo you fill in. A view-only link does open on our website, with our logo at the top.',
+                },
+                {
+                    question: 'What scale is the floor plan?',
+                    answer: '1:50 if the home fits on A3. If it is larger, the program picks a smaller scale and prints it on the sheet. There is a scale bar too.',
+                },
+                {
+                    question: 'Can I use a drawing from an architect or estate agent?',
+                    answer: 'Yes. Import the drawing and have the walls traced, or lay it under your floor plan and draw over it. Always check the dimensions afterwards.',
+                },
+                {
+                    question: 'Can my client change the design?',
+                    answer: 'No, a view-only link is only for looking. You can also stop sharing, and then the link no longer works.',
+                },
+                {
+                    question: 'Does it make photorealistic images?',
+                    answer: 'No. The 3D views are clear models that show the layout, sizes and colours. For images that look like photos you need rendering software.',
+                },
+            ],
+            finalTitle: 'Make your next presentation',
+            finalBody:
+                'Open the demo and choose Present in the More menu, or create a free account for your first client.',
         },
     },
 };

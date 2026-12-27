@@ -8,6 +8,7 @@ export const GUIDE_PATHS = {
     importFloorPlan: { 'nl-NL': '/plattegrond-importeren', 'en-US': '/en/import-floor-plan' },
     roomIn3d: { 'nl-NL': '/kamer-inrichten-in-3d', 'en-US': '/en/design-room-in-3d' },
     aiFloorPlan: { 'nl-NL': '/plattegrond-maken-met-ai', 'en-US': '/en/ai-floor-plan' },
+    clientPresentation: { 'nl-NL': '/interieurontwerp-presenteren', 'en-US': '/en/interior-design-presentation' },
 } as const;
 
 export type GuideId = keyof typeof GUIDE_PATHS;

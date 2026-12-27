@@ -20,6 +20,8 @@ export type GlbSummary = {
     max: Vec;
     triangles: Triangle[];
     triangleCount: number;
+    /** Triangles per object (named as in Blender's outliner), the heaviest first. */
+    objects: { name: string; triangles: number }[];
     meshes: number;
     materials: number;
     textures: number;
@@ -100,6 +102,7 @@ type Gltf = {
     scene?: number;
     scenes?: { nodes?: number[] }[];
     nodes?: {
+        name?: string;
         children?: number[];
         mesh?: number;
         matrix?: number[];
@@ -107,7 +110,10 @@ type Gltf = {
         rotation?: number[];
         scale?: Vec;
     }[];
-    meshes?: { primitives: { attributes: Json; indices?: number; mode?: number; material?: number }[] }[];
+    meshes?: {
+        name?: string;
+        primitives: { attributes: Json; indices?: number; mode?: number; material?: number }[];
+    }[];
     accessors?: {
         bufferView?: number;
         byteOffset?: number;
@@ -257,6 +263,7 @@ export const readGlb = (file: Uint8Array): GlbSummary => {
     const max: Vec = [-Infinity, -Infinity, -Infinity];
     const triangles: Triangle[] = [];
     let triangleCount = 0;
+    const objects: GlbSummary['objects'] = [];
     const meshesUsed = new Set<number>();
 
     const visit = (nodeIndex: number, parent: Mat, depth: number) => {
@@ -267,6 +274,7 @@ export const readGlb = (file: Uint8Array): GlbSummary => {
         const mesh = node.mesh === undefined ? undefined : gltf.meshes?.[node.mesh];
         if (mesh && node.mesh !== undefined) {
             meshesUsed.add(node.mesh);
+            const before = triangleCount;
             for (const prim of mesh.primitives) {
                 if ((prim.mode ?? 4) !== 4) continue; // points and lines add nothing to see
                 const position = prim.attributes.POSITION;
@@ -298,6 +306,10 @@ export const readGlb = (file: Uint8Array): GlbSummary => {
                 }
                 triangleCount += Math.floor(order.length / 3);
             }
+            objects.push({
+                name: node.name ?? mesh.name ?? `object ${nodeIndex}`,
+                triangles: triangleCount - before,
+            });
         }
         for (const child of node.children ?? []) visit(child, world, depth + 1);
     };
@@ -343,6 +355,7 @@ export const readGlb = (file: Uint8Array): GlbSummary => {
         max,
         triangles,
         triangleCount,
+        objects: objects.sort((a, b) => b.triangles - a.triangles),
         meshes: meshesUsed.size,
         materials: gltf.materials?.length ?? 0,
         textures: gltf.textures?.length ?? 0,

@@ -20,7 +20,45 @@ import { GlbError, readGlb } from './glb';
 
 /** Every plan with the piece downloads the file: keep it small enough for a room full of furniture. */
 export const MAX_HQ_MODEL_BYTES = 15 * 1024 * 1024;
-export const MAX_HQ_TRIANGLES = 300_000;
+
+/**
+ * How many triangles a 3D HQ model should have, by what the piece is: every plan with the piece draws them
+ * all, once per copy, on phones too, and get_3d_picture draws them on this server. Past the aim the
+ * assistant is told, past twice the aim the file is refused. Smooth shading and normal maps give the
+ * looks; more triangles than this do not show at the distance furniture is seen from.
+ */
+const TRIANGLE_AIMS: { aim: number; shapes: FurnitureShape[] }[] = [
+    // Soft and curved: cushions, folds, bedding.
+    { aim: 25_000, shapes: ['sofa', 'cornerSofa', 'armchair', 'bed'] },
+    // Many parts, or fine ones: a table with its chairs, leaves, weaving, keys.
+    { aim: 40_000, shapes: ['diningSet', 'ovalDiningSet', 'plant', 'basket', 'piano'] },
+    // Small, but curved or with many parts.
+    {
+        aim: 15_000,
+        shapes: ['chair', 'stool', 'officeChair', 'lamp', 'toilet', 'basin', 'bathtub', 'shower', 'shelf'],
+    },
+];
+/** The rest is mostly flat: tables, cabinets, appliances, rugs, paintings. */
+const PLAIN_AIM = 10_000;
+
+export const triangleBudget = (shape: string) => {
+    const aim = TRIANGLE_AIMS.find((t) => (t.shapes as string[]).includes(shape))?.aim ?? PLAIN_AIM;
+    return { aim, max: aim * 2 };
+};
+
+/** How to get a model within its budget without it looking any worse. */
+export const LIGHTER_MODEL_TIPS =
+    'Rebuild the heavy parts with fewer segments rather than decimating the whole model: 24 to 32 segments around legs and other thin round parts, 64 to 96 around a large round top, 2 segments per bevel, subdivision level 1 or 2 on cushions, no subdivision on flat parts, shade smooth (by angle), and grain, weave and stitching in a normal map.';
+
+export const triangleWarnings = (triangles: number, shape: string) => {
+    const { aim } = triangleBudget(shape);
+    return triangles > aim
+        ? [
+              `${triangles} triangles is more than this kind of piece needs: aim for ${aim} or fewer. ${LIGHTER_MODEL_TIPS}`,
+          ]
+        : [];
+};
+
 /** Larger textures can run a phone's or a laptop's graphics memory out on their own. */
 export const MAX_TEXTURE_PX = 4096;
 const TICKET_MINUTES = 60;
@@ -86,7 +124,7 @@ export const storeHqModel = (pieceId: string, userId: string, file: Uint8Array):
         return {
             ok: false,
             status: 413,
-            message: `The file is larger than ${MAX_HQ_MODEL_BYTES / 1024 / 1024} MB: decimate it or shrink its textures.`,
+            message: `The file is larger than ${MAX_HQ_MODEL_BYTES / 1024 / 1024} MB: shrink its textures or save them as JPEG.`,
         };
     }
 
@@ -98,11 +136,16 @@ export const storeHqModel = (pieceId: string, userId: string, file: Uint8Array):
             return { ok: false, status: 400, message: err.message };
         throw err;
     }
-    if (summary.triangleCount > MAX_HQ_TRIANGLES) {
+    const { aim, max } = triangleBudget(piece.shape);
+    if (summary.triangleCount > max) {
+        const heaviest = summary.objects
+            .slice(0, 5)
+            .map((o) => `${o.name} (${o.triangles})`)
+            .join(', ');
         return {
             ok: false,
             status: 400,
-            message: `It has ${summary.triangleCount} triangles; the most is ${MAX_HQ_TRIANGLES}. Decimate it (20 000 to 100 000 is plenty for furniture).`,
+            message: `It has ${summary.triangleCount} triangles; the most for this kind of piece is ${max}, and ${aim} is plenty. Heaviest parts: ${heaviest}. ${LIGHTER_MODEL_TIPS}`,
         };
     }
     const tooLarge = summary.images.find((i) => i && (i.width > MAX_TEXTURE_PX || i.height > MAX_TEXTURE_PX));
@@ -132,9 +175,7 @@ export const storeHqModel = (pieceId: string, userId: string, file: Uint8Array):
             `Its bottom is ${round(summary.min[2])} cm from the floor (z = 0 in Blender): it is set on the floor.`,
         );
     }
-    if (info.triangles > 100_000) {
-        warnings.push(`${info.triangles} triangles is heavy for a plan full of furniture: aim for under 100 000.`);
-    }
+    warnings.push(...triangleWarnings(info.triangles, piece.shape));
     if (summary.textured.length) {
         warnings.push(
             `${summary.textured.join(', ')} take their colour from an image texture. The 3D view shows it; get_furniture's flat picture cannot, and draws them hatched. Nothing to fix for that.`,

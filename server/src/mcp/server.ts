@@ -92,7 +92,10 @@ import { applyOperations, EditError, operationSchema } from './planEdits';
 import { readGlb } from './glb';
 import {
     createUploadTicket,
+    LIGHTER_MODEL_TIPS,
     MAX_HQ_MODEL_BYTES,
+    triangleBudget,
+    triangleWarnings,
     MAX_TEXTURE_PX,
     mayChangePiece,
     modelsDir,
@@ -128,7 +131,7 @@ Making furniture for the Studio: when the user asks you to make or generate a pi
 
 Furniture in 3D: the editor has a 3D view, where a Studio piece is drawn as the usual model of its shape unless it has a model of its own. When you make a piece for the Studio, also give it a model: pass height (cm) and model, a list of simple parts (boxes, cylinders, spheres) that together look like the real piece. Work out its proportions from what the user shared: a dining chair is four legs, a seat and a back; a sideboard a plinth or legs, a body and handles; a floor lamp a base, a stem and a shade. Use about 5 to 30 parts: enough to recognise the piece, not every screw. Every part is a box with its centre at x (across the width, 0 in the middle) and y (back to front: negative is the back, positive the front), its bottom at z above the floor, sized w × d × h; a cylinder or sphere fills its box. Keep every part within ±width/2 and ±depth/2 and below the height, let parts touch (legs reach up to the seat, the seat rests on the legs), and give most parts material body (the piece's colour and finish). The result says what looks wrong (parts floating or sticking out) and shows a picture of the model from the front, the right side and above: look at it, and when it does not look like the piece, correct it with update_furniture.
 
-3D HQ models: that model of parts is the quick one, which every piece should have so there is always something to show. When you can run Python with Blender (bpy: Blender as a Python module, pip install bpy) in your own environment, also build a 3D HQ model of the piece in code: a detailed, realistic model, exported as a GLB file and uploaded to the piece, which every plan with the piece then shows in the 3D view instead. create_furniture and update_furniture give you the conventions it must follow and a one-time upload link with the Python that exports and uploads it (get_model_upload_link gives a new link, also to replace a model). Find what you can about the real piece first (product pages, dimensions, materials, photos from several sides). After uploading, call get_furniture: it draws the model as the 3D view shows it; fix it and upload again when it looks wrong. When your environment cannot reach the upload link, give the user the .glb file and ask them to upload it on the piece in their Studio. When you cannot run Blender at all, the model of parts is enough. To give older pieces a 3D HQ model, search_furniture with without_hq_model lists the pieces that have none, most used first.
+3D HQ models: that model of parts is the quick one, which every piece should have so there is always something to show. When you can run Python with Blender (bpy: Blender as a Python module, pip install bpy) in your own environment, also build a 3D HQ model of the piece in code: a detailed, realistic model that stays light (its triangle budget is in the conventions), exported as a GLB file and uploaded to the piece, which every plan with the piece then shows in the 3D view instead. create_furniture and update_furniture give you the conventions it must follow and a one-time upload link with the Python that exports and uploads it (get_model_upload_link gives a new link, also to replace a model). Find what you can about the real piece first (product pages, dimensions, materials, photos from several sides). After uploading, call get_furniture: it draws the model as the 3D view shows it; fix it and upload again when it looks wrong. When your environment cannot reach the upload link, give the user the .glb file and ask them to upload it on the piece in their Studio. When you cannot run Blender at all, the model of parts is enough. To give older pieces a 3D HQ model, search_furniture with without_hq_model lists the pieces that have none, most used first.
 
 Heights: plans have wall, door, window sill and window top heights (get_plan lists them as heights) that the 3D view builds with. Change them for the whole plan with the edit_plan operation set_heights, or for one wall, door, window or piece of furniture with its update operation.
 
@@ -313,7 +316,11 @@ const describeDrawing = (u: Underlay, pixels: Pixels | null) => ({
 });
 
 /** How a 3D HQ model must be made, so the 3D view places it right. */
-const hqConventions = (p: { width: number; depth: number }, height: number) => [
+const hqConventions = (
+    p: { width: number; depth: number },
+    height: number,
+    triangles: { aim: number; max: number },
+) => [
     `Real size: ${p.width} cm wide (X), ${p.depth} cm deep (Y), ${height} cm high (Z). Model it at that size in metres (1 Blender unit = 1 m): ${p.width / 100} × ${p.depth / 100} × ${height / 100}. The 3D view stretches the model to the piece's size, so a wrong scale shows as a distorted piece.`,
     'Start from an empty scene (bpy.ops.wm.read_factory_settings(use_empty=True)), so no default cube, camera or light ends up in the file. Only the piece itself: no floor, walls, cameras or lights.',
     "Z up. Its front (the side you sit on, open, or look at) faces -Y, as Blender's Front view shows it. Pieces against a wall have their back towards +Y.",
@@ -321,7 +328,7 @@ const hqConventions = (p: { width: number; depth: number }, height: number) => [
     "Materials: Principled BSDF with base colour, roughness and metallic set directly. Procedural textures (noise, wave, voronoi, …) and colour attributes are not exported to GLB: give each part its own plain-coloured material, or bake textures to images and connect each through an Image Texture node (UV-mapped) to the Principled BSDF's Base Color (at most 2048 px; 1024 px is usually plenty). Parts coloured by an image are hatched in get_furniture's flat picture; the 3D view shows the image.",
     "Surface detail (grain, weave, stitching, seams): bake it to texture maps, UV-mapped, each through an Image Texture node set to Non-Color. A normal map through a Normal Map node into the Principled BSDF's Normal; roughness (and metallic where it varies) into Roughness and Metallic, which the exporter packs into one image; ambient occlusion baked to an image into the Occlusion input of a node group named exactly 'glTF Material Output' (the exporter reads occlusion only from there; in a script, make it with bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree') and a float input socket 'Occlusion', and feed it the image's red channel through a Separate Color node). 1024 px each is usually plenty. Height, displacement, bump and parallax maps are not exported to GLB: bake them into the normal map, and model depth seen from the side (tufting, piping, carving) as real geometry. get_furniture's flat picture does not show these maps; the 3D view does.",
     `Keep the file small, as every plan with the piece downloads it: a few MB at most (the limit is ${MAX_HQ_MODEL_BYTES / 1024 / 1024} MB). Images take most of the space: save colour and detail textures as JPEG (export_image_format="JPEG" when exporting) unless they need transparency.`,
-    'Detailed but light: bevel edges a little (they catch the light), round what is round with enough segments, cushions soft; aim for 20 000 to 100 000 triangles in total (at most 300 000), no hidden insides.',
+    `Detailed but light: at most ${triangles.aim} triangles in total for this piece, fewer when it is simple (a file with more than ${triangles.max} is refused). That is enough to look high quality: bevel edges a little (they catch the light), keep cushions soft, and leave out hidden insides. ${LIGHTER_MODEL_TIPS} Count the triangles, with modifiers applied, before uploading.`,
     `Before uploading, render it from the front and a corner (Eevee or Workbench) and look at it. The file may be at most ${MAX_HQ_MODEL_BYTES / 1024 / 1024} MB, with textures at most ${MAX_TEXTURE_PX} px on a side.`,
 ];
 
@@ -350,10 +357,11 @@ const hqUpload = (p: StudioCatalogEntry, userId: string) => {
     const url = `${appUrl()}/api/studio/hq-models/${token}`;
     return {
         when: 'Only if you can run Python with Blender (bpy). Otherwise the model of parts is enough.',
-        conventions: hqConventions(p, pieceHeight(p)),
+        conventions: hqConventions(p, pieceHeight(p), triangleBudget(p.shape)),
         upload_url: url,
         method: 'PUT, the GLB file as the body',
         max_file_mb: MAX_HQ_MODEL_BYTES / 1024 / 1024,
+        max_triangles: triangleBudget(p.shape).max,
         expires_in_minutes: expiresInMinutes,
         blender_python: uploadScript(url),
         if_the_upload_cannot_reach_the_server:
@@ -401,11 +409,14 @@ const pieceResult = (
             ? {
                   hq_model: {
                       ...p.hq_model_info,
-                      warnings: sizeWarnings(p.hq_model_info, {
-                          width: p.width,
-                          depth: p.depth,
-                          height: pieceHeight(p),
-                      }),
+                      warnings: [
+                          ...sizeWarnings(p.hq_model_info, {
+                              width: p.width,
+                              depth: p.depth,
+                              height: pieceHeight(p),
+                          }),
+                          ...triangleWarnings(p.hq_model_info.triangles, p.shape),
+                      ],
                       note: 'The 3D view draws this model in place of the model of parts.',
                   },
               }

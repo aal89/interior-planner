@@ -312,7 +312,7 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                 {
                     title: 'Controleer het resultaat',
                     body: [
-                        'De tekening blijft licht op de achtergrond staan, zodat je kunt vergelijken. Kijk vooral naar de deuren. In dit voorbeeld klopten alle muren en ramen, maar kreeg de open doorgang naar de keuken een deur. Daar hebben we een schuifdeur van gemaakt.',
+                        'De tekening blijft licht op de achtergrond staan, zodat je kunt vergelijken. Kijk vooral naar de deuren. In dit voorbeeld klopten alle muren, deuren en ramen. In de open doorgang naar de keuken hebben we later zelf een schuifdeur gezet.',
                         'Een muur verschuif je door hem te slepen. Ontbreekt er een deur of raam, klik dan op de muur om er een in te zetten.',
                     ],
                 },
@@ -344,8 +344,8 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                     body: 'Op een klein plaatje zijn binnenmuren maar een paar pixels dik en vallen ze soms weg.',
                 },
                 {
-                    title: 'Let op deuren zonder kozijn',
-                    body: 'Is een deur getekend als een open gat in de muur, zonder dunne lijnen erin, dan kan hij gemist worden.',
+                    title: 'Kijk welke kant deuren opengaan',
+                    body: 'Sommige tekeningen laten alleen zien dat er een deur zit, niet hoe hij draait. De import kiest dan zelf een kant.',
                 },
                 {
                     title: 'Bouwtekening met arcering?',
@@ -425,7 +425,7 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                 {
                     title: 'Check the result',
                     body: [
-                        'The drawing stays faintly in the background, so you can compare. Look at the doors in particular. In this example all walls and windows were right, but the open doorway to the kitchen was given a door. We turned that into a sliding door.',
+                        'The drawing stays faintly in the background, so you can compare. Look at the doors in particular. In this example all walls, doors and windows were right. We later put a sliding door in the open doorway to the kitchen ourselves.',
                         'Drag a wall to move it. If a door or window is missing, click the wall to add one.',
                     ],
                 },
@@ -456,8 +456,8 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                     body: 'In a small picture, inner walls are only a few pixels thick and sometimes disappear.',
                 },
                 {
-                    title: 'Watch for doors without a frame',
-                    body: 'A door drawn as an open gap in the wall, without thin lines in it, can be missed.',
+                    title: 'Check which way doors open',
+                    body: 'Some drawings only show that there is a door, not which way it swings. The import then picks a side for you.',
                 },
                 {
                     title: 'Hatched architect’s drawing?',

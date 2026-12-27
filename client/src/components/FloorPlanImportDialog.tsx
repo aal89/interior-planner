@@ -123,7 +123,7 @@ const ImportBody = ({ onImport }: { onImport: OnImport }) => {
         return snapToWallFaces({ x: p.x, y: p.y }, detection.walls, SNAP_SCREEN_PX * u);
     };
 
-    const doors = detection.openings.filter((o) => o.kind === 'door').length;
+    const doors = detection.openings.filter((o) => o.kind !== 'window').length;
     const windows = detection.openings.length - doors;
     const lineEnd = points.length === 1 ? hover : points.length === 2 ? points[1] : null;
     const submit = () => {
@@ -172,7 +172,7 @@ const ImportBody = ({ onImport }: { onImport: OnImport }) => {
                                 y={horizontal ? c - half : o.from}
                                 width={horizontal ? o.to - o.from : half * 2}
                                 height={horizontal ? half * 2 : o.to - o.from}
-                                fill={o.kind === 'door' ? '#f97316' : '#0ea5e9'}
+                                fill={o.kind === 'window' ? '#0ea5e9' : '#f97316'}
                                 fillOpacity={0.6}
                             />
                         );

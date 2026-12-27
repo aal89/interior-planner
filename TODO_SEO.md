@@ -64,22 +64,26 @@ Each with real examples and a link to the demo. No thin, near-identical keyword 
 
 ### Importer bugs found while making the import page
 
-Visitors of `/plattegrond-importeren` try the importer with their own drawing, so these matter for that page. All in
-`client/src/lib/floor-plan-import.ts`, found with a drawn test apartment on 26 December 2026:
+All in `client/src/lib/floor-plan-import.ts`. Fixed on 27 December 2026, and checked with three real estate agent
+drawings, the same three with white floors, and a drawn test apartment in seven styles:
 
-- [ ] Doors drawn as a bare gap, without thin frame lines in the wall, are not found, even with a leaf and swing arc:
-      `walkFramed` only bridges framed gaps. The wall is then cut in two as well
-- [ ] With white room floors, doors between rooms become windows: `facesOutside` takes white for outside
-- [ ] A door leaf as wide as its opening is probably missed (seen together with the white floors, not tested apart):
-      `classifySpans` allows the swing only 3 px past the opening
-- [ ] An open doorway is imported as a hinged door
-- [ ] When fixed, update the tips and step 3 of `importFloorPlan` in `client/src/i18n/guides.ts`
+- [x] Doors drawn as a bare gap, without frame lines
+- [x] White room floors: doors between rooms became windows
+- [x] Slanted door leaves, walls beside brightly coloured floors, corner windows, closet doors, windows under a carport
+- [x] An open doorway with a frame stays open
+- [x] Tips and step 3 of `importFloorPlan` in `client/src/i18n/guides.ts`
+
+Still open, both small:
+
+- [ ] A frame straight between two cross walls, without any wall of its own in line with it, is missed (a closet with
+      two small doors in one of the drawings)
+- [ ] A dashed niche in a shower wall is taken for an open doorway
 
 ### Before the AI page goes live
 
 - [x] The connector's `get_3d_picture` took the live site down on 26 December 2026: it used far more than the 128 MB
       the server had. It now draws in strips, one picture at a time, and lets other requests through meanwhile
-- [ ] After deploying: ask for one 3D picture on the live site at a quiet moment, and check that the site stays up
+- [x] Checked on the live site on 27 December 2026: three pictures, two of them asked for together, all came back
 
 ## 4. Outside the code (Alex)
 

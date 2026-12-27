@@ -82,6 +82,14 @@ export const mailMessages = {
             hourSingular: 'hour',
             hourPlural: 'hours',
         },
+        supportReply: {
+            subject: 'Reply to your question: {subject}',
+            heading: 'You have a reply',
+            body: 'Hi {name}, we replied to your support ticket “{subject}”. Read the reply and respond on the website.',
+            cta: 'View reply →',
+            urlFallback: "If the button doesn't work, copy and paste this link into your browser:",
+            disclaimer: 'Replies to this email do not reach us. Please respond on the website instead.',
+        },
     },
     'nl-NL': {
         layout: {
@@ -121,6 +129,14 @@ export const mailMessages = {
             disclaimer: 'Als jij dit niet hebt aangevraagd, kun je deze e-mail veilig negeren.',
             hourSingular: 'uur',
             hourPlural: 'uren',
+        },
+        supportReply: {
+            subject: 'Antwoord op je vraag: {subject}',
+            heading: 'Je hebt antwoord',
+            body: 'Hoi {name}, we hebben gereageerd op je supportticket “{subject}”. Lees het antwoord en reageer op de website.',
+            cta: 'Antwoord bekijken →',
+            urlFallback: 'Als de knop niet werkt, kopieer en plak dan deze link in je browser:',
+            disclaimer: 'Antwoorden op deze e-mail komen niet bij ons aan. Reageer in plaats daarvan op de website.',
         },
     },
 } as const;

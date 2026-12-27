@@ -9,6 +9,7 @@ import { settingsRouter } from './routers/settings';
 import { sharingRouter } from './routers/sharing';
 import { drawingsRouter } from './routers/drawings';
 import { studioRouter } from './routers/studio';
+import { supportRouter } from './routers/support';
 import { telemetryRouter } from './routers/telemetry';
 
 const notFoundRouter = Router();
@@ -24,6 +25,7 @@ export const routes = [
     sharingRouter,
     drawingsRouter,
     studioRouter,
+    supportRouter,
     oauthRouter,
     publicRouter,
     telemetryRouter,

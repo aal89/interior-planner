@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { Router, type Request } from 'express';
+import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
 import config from '../config';
@@ -23,12 +23,9 @@ import { sendEmailVerificationMail, sendPasswordResetMail, sendRegistrationMail 
 import { ALLOWED_LANGS } from '../constants';
 import { log } from '../log';
 import { recordAuthEvent } from '../metrics';
+import { publicOrigin } from '../utils/route';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-// Where links in transactional mail point. PUBLIC_URL wins so mail sent from behind a proxy never
-// links to an internal host; otherwise the request's own origin, which is right for local dev.
-const baseUrl = (req: Request) => config.get('publicUrl') || `${req.protocol}://${req.get('host')}`;
 
 export const authRouter = Router();
 
@@ -75,7 +72,7 @@ authRouter.post('/auth/signup', async (req, res) => {
 
     const verificationToken = uuidv4();
     setEmailVerificationToken(id, verificationToken);
-    const verifyUrl = `${baseUrl(req)}/api/auth/verify-email?token=${verificationToken}`;
+    const verifyUrl = `${publicOrigin(req)}/api/auth/verify-email?token=${verificationToken}`;
     const locale = validLang === 'nl-NL' ? 'nl-NL' : 'en-US';
     sendRegistrationMail(email, name, verifyUrl, locale);
 
@@ -149,7 +146,7 @@ authRouter.post('/auth/send-verification', authMiddleware, async (req, res) => {
 
     const settings = getUserSettings(fullUser.id);
     const locale = settings.lang === 'nl-NL' ? 'nl-NL' : 'en-US';
-    const verifyUrl = `${baseUrl(req)}/api/auth/verify-email?token=${token}`;
+    const verifyUrl = `${publicOrigin(req)}/api/auth/verify-email?token=${token}`;
 
     const result = await sendEmailVerificationMail(
         fullUser.email,
@@ -214,7 +211,7 @@ authRouter.post('/auth/forgot-password', async (req, res) => {
 
     const settings = getUserSettings(user.id);
     const locale = settings.lang === 'nl-NL' ? 'nl-NL' : 'en-US';
-    const resetUrl = `${baseUrl(req)}/reset-password?token=${token}`;
+    const resetUrl = `${publicOrigin(req)}/reset-password?token=${token}`;
 
     const result = await sendPasswordResetMail(user.email, user.name, resetUrl, locale);
 

@@ -5,8 +5,13 @@ import { log } from '../log';
 import { Cache } from '../cache';
 import { TimeInMs } from '../TimeInMs';
 
-import { emailVerificationTemplate, passwordResetTemplate, registrationTemplate } from './templates';
-import type { EmailVerificationTemplateData } from './templates';
+import {
+    emailVerificationTemplate,
+    passwordResetTemplate,
+    registrationTemplate,
+    supportReplyTemplate,
+} from './templates';
+import type { EmailVerificationTemplateData, SupportReplyTemplateData } from './templates';
 import { MARK_CID, MARK_PNG_BASE64 } from './templates/mark';
 import SMTPTransport from 'nodemailer/lib/smtp-transport';
 
@@ -122,4 +127,17 @@ export async function sendEmailVerificationMail(
     locale: Locale,
 ): Promise<SendResult> {
     return send({ to, ...emailVerificationTemplate(data, locale) }, 'emailVerification');
+}
+
+/**
+ * Tells a user that an admin answered their ticket; false when no mail server is set up. Not through
+ * send(): its limits are there for mail a visitor can trigger. An admin triggers this one, at most once per
+ * answer the user has yet to open (see addAdminMessage), and it must not hold back a password reset either.
+ */
+export async function sendSupportReplyMail(
+    to: string,
+    data: SupportReplyTemplateData,
+    locale: Locale,
+): Promise<boolean> {
+    return sendViaProvider({ to, ...supportReplyTemplate(data, locale) });
 }

@@ -88,9 +88,9 @@ export function layout(content: string, locale: Locale, preheader = ''): string 
 export type ActionEmail = {
     heading: string;
     body: string;
-    /** May hold {expiresLabel}, set in bold. */
-    expiresNotice: string;
-    expiresLabel: string;
+    /** For a link that expires. May hold {expiresLabel}, set in bold. */
+    expiresNotice?: string;
+    expiresLabel?: string;
     cta: string;
     url: string;
     urlFallback: string;
@@ -100,23 +100,29 @@ export type ActionEmail = {
 /** Renders an ActionEmail as HTML (in the layout) and as plain text. */
 export function actionEmail(e: ActionEmail, locale: Locale): { html: string; text: string } {
     const lm = mailMessages[locale].layout;
-    const expires = e.expiresNotice.replace(
+    const expiresNotice = e.expiresNotice ?? '';
+    const expiresLabel = e.expiresLabel ?? '';
+    const expires = expiresNotice.replace(
         '{expiresLabel}',
-        `<strong style="font-weight:600;color:${c.ink};">${e.expiresLabel}</strong>`,
+        `<strong style="font-weight:600;color:${c.ink};">${expiresLabel}</strong>`,
     );
-    const expiresPlain = e.expiresNotice.replace('{expiresLabel}', e.expiresLabel);
+    const bodyPlain = `${e.body} ${expiresNotice.replace('{expiresLabel}', expiresLabel)}`.trim();
 
     const html = layout(
         `
       <h1 style="margin:0 0 8px;font-size:20px;font-weight:600;color:${c.ink};line-height:1.3;letter-spacing:-0.2px;">
         ${escapeHtml(e.heading)}
       </h1>
-      <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:${c.muted};">
+      <p style="margin:0 0 ${expires ? 8 : 28}px;font-size:14px;line-height:1.6;color:${c.muted};">
         ${escapeHtml(e.body)}
       </p>
-      <p style="margin:0 0 28px;font-size:14px;line-height:1.6;color:${c.muted};">
+      ${
+          expires
+              ? `<p style="margin:0 0 28px;font-size:14px;line-height:1.6;color:${c.muted};">
         ${expires}
-      </p>
+      </p>`
+              : ''
+      }
 
       <!-- Button -->
       <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
@@ -145,12 +151,12 @@ export function actionEmail(e: ActionEmail, locale: Locale): { html: string; tex
       </p>
     `,
         locale,
-        `${e.body} ${expiresPlain}`,
+        bodyPlain,
     );
 
     const text = `${e.heading}
 
-${e.body} ${expiresPlain}
+${bodyPlain}
 
 ${e.cta}: ${e.url}
 

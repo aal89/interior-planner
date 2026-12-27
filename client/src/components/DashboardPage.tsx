@@ -1,4 +1,5 @@
 import {
+    BubbleChatQuestionIcon,
     DashboardSquare01Icon,
     Logout01Icon,
     PaintBrush01Icon,
@@ -21,6 +22,7 @@ import {
     SidebarHeader,
     SidebarInset,
     SidebarMenu,
+    SidebarMenuBadge,
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarProvider,
@@ -29,14 +31,16 @@ import {
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
+import { useSupportCounts } from '@/hooks/use-support-counts';
 
 // To add a dashboard page: add an id here, an icon and a path below, a label in NAV_ITEMS, and a
 // child <Route> under /dashboard in App.tsx (plus the route pattern in lib/telemetry.ts).
-type NavId = 'dashboard' | 'studio' | 'settings' | 'admin';
+type NavId = 'dashboard' | 'studio' | 'support' | 'settings' | 'admin';
 
 const NAV_ICONS: Record<NavId, typeof DashboardSquare01Icon> = {
     dashboard: DashboardSquare01Icon,
     studio: PaintBrush01Icon,
+    support: BubbleChatQuestionIcon,
     settings: Settings01Icon,
     admin: UserShield01Icon,
 };
@@ -44,15 +48,19 @@ const NAV_ICONS: Record<NavId, typeof DashboardSquare01Icon> = {
 const NAV_PATHS: Record<NavId, string> = {
     dashboard: '/dashboard',
     studio: '/dashboard/studio',
+    support: '/dashboard/support',
     settings: '/dashboard/settings',
     admin: '/dashboard/admin',
 };
+
+/** `badge`: how many things wait there, shown when there are any, with what they are for screen readers. */
+type NavItem = { id: NavId; label: string; badge?: { count: number; label: string } };
 
 interface DashboardPageProps {
     actions?: React.ReactNode;
 }
 
-function DashboardNav({ items, activeNav }: { items: { id: NavId; label: string }[]; activeNav: NavId }) {
+function DashboardNav({ items, activeNav }: { items: NavItem[]; activeNav: NavId }) {
     const navigate = useNavigate();
     const { setOpenMobile } = useSidebar();
 
@@ -71,7 +79,20 @@ function DashboardNav({ items, activeNav }: { items: { id: NavId; label: string 
                     >
                         <HugeiconsIcon icon={NAV_ICONS[item.id]} size={18} />
                         <span>{item.label}</span>
+                        {item.badge && item.badge.count > 0 && (
+                            <span className="sr-only">
+                                {item.badge.count} {item.badge.label}
+                            </span>
+                        )}
                     </SidebarMenuButton>
+                    {item.badge && item.badge.count > 0 && (
+                        <SidebarMenuBadge
+                            aria-hidden
+                            className="rounded-full bg-primary text-primary-foreground peer-data-[size=default]/menu-button:top-2 peer-hover/menu-button:text-primary-foreground peer-data-active/menu-button:text-primary-foreground"
+                        >
+                            {item.badge.count}
+                        </SidebarMenuBadge>
+                    )}
                 </SidebarMenuItem>
             ))}
         </SidebarMenu>
@@ -82,11 +103,25 @@ export function DashboardPage({ actions }: DashboardPageProps) {
     const { user, logout } = useAuth();
     const { t } = useLanguage();
     const { pathname } = useLocation();
-    const NAV_ITEMS: { id: NavId; label: string }[] = [
+    const { unread, waiting } = useSupportCounts();
+    const NAV_ITEMS: NavItem[] = [
         { id: 'dashboard', label: t.dashboardPage.navDashboard },
         { id: 'studio', label: t.dashboardPage.navStudio },
+        {
+            id: 'support',
+            label: t.dashboardPage.navSupport,
+            badge: { count: unread, label: t.dashboardPage.unreadReplies },
+        },
         { id: 'settings', label: t.dashboardPage.navSettings },
-        ...(user?.role === 'admin' ? [{ id: 'admin' as NavId, label: t.dashboardPage.navAdmin }] : []),
+        ...(user?.role === 'admin'
+            ? [
+                  {
+                      id: 'admin' as NavId,
+                      label: t.dashboardPage.navAdmin,
+                      badge: { count: waiting, label: 'tickets need a reply' },
+                  },
+              ]
+            : []),
     ];
 
     const activeNav =

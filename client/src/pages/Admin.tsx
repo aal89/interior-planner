@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/item';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { IpAccessSection } from '@/components/AdminIpAccess';
+import { SupportSection } from '@/components/AdminSupport';
 import { http } from '@/lib/http';
 import {
     PencilEdit01Icon,
@@ -1231,6 +1232,10 @@ export function Admin() {
 
     return (
         <div className="space-y-8">
+            <SupportSection />
+
+            <div className="border-t border-border" />
+
             <SiteSettingsSection />
 
             <div className="border-t border-border" />

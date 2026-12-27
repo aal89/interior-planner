@@ -456,7 +456,7 @@ const { t } = useLanguage();
 ```
 
 **Exception:** admin-only UI (`/dashboard/admin`) may hardcode English. It is seen by one person and
-translating it is pure overhead. This applies to `pages/Admin.tsx` only — everything a customer can
+translating it is pure overhead. This applies to `pages/Admin.tsx` and the `Admin*` files that belong to it only — everything a customer can
 reach must be translated, including error and toast strings.
 
 ### Styling

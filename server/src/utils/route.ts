@@ -1,4 +1,9 @@
 import type { Request } from 'express';
+import config from '../config';
+
+// Where links in transactional mail point. PUBLIC_URL wins so mail sent from behind a proxy never
+// links to an internal host; otherwise the request's own origin, which is right for local dev.
+export const publicOrigin = (req: Request): string => config.get('publicUrl') || `${req.protocol}://${req.get('host')}`;
 
 // The route template a request matched, e.g. '/api/admin/users/:id'.
 //

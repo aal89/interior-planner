@@ -5,6 +5,7 @@ import { type Locale } from '../../i18n/translations';
 import { emailVerificationTemplate } from './emailVerification';
 import { passwordResetTemplate } from './passwordReset';
 import { registrationTemplate } from './registration';
+import { supportReplyTemplate } from './supportReply';
 
 export { registrationTemplate } from './registration';
 export type { RegistrationTemplateData, MailTemplate } from './registration';
@@ -12,6 +13,8 @@ export { passwordResetTemplate } from './passwordReset';
 export type { PasswordResetTemplateData } from './passwordReset';
 export { emailVerificationTemplate } from './emailVerification';
 export type { EmailVerificationTemplateData } from './emailVerification';
+export { supportReplyTemplate } from './supportReply';
+export type { SupportReplyTemplateData } from './supportReply';
 
 /** All templates with mock data, used by the dev preview endpoint. */
 export const TEMPLATE_PREVIEWS = {
@@ -47,6 +50,18 @@ export const TEMPLATE_PREVIEWS = {
                     name: 'Jane',
                     verifyUrl: 'https://www.example.com/verify-email?token=preview-mock-token-abc123',
                     expiresInHours: 24,
+                },
+                locale,
+            ),
+    },
+    'support-reply': {
+        label: 'Reply to a support ticket',
+        render: (locale: Locale) =>
+            supportReplyTemplate(
+                {
+                    name: 'Jane',
+                    subject: 'How do I draw a bay window?',
+                    ticketUrl: 'https://www.example.com/dashboard/support/preview-mock-ticket',
                 },
                 locale,
             ),

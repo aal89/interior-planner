@@ -23,7 +23,10 @@ import { Project } from '@/pages/Project';
 import { OAuthConsent } from '@/pages/OAuthConsent';
 import { Projects } from '@/pages/Projects';
 import { Studio } from '@/pages/Studio';
+import { Support } from '@/pages/Support';
+import { SupportTicket } from '@/pages/SupportTicket';
 import { Admin } from '@/pages/Admin';
+import { AdminSupportTicket } from '@/pages/AdminSupportTicket';
 import { EmailVerifiedFail } from '@/pages/EmailVerifiedFail';
 import { EmailVerifiedSuccess } from '@/pages/EmailVerifiedSuccess';
 import { Settings } from '@/pages/Settings';
@@ -73,8 +76,11 @@ function App() {
                                     <Route index element={<Projects />} />
                                     <Route path="projects/:id" element={<Project />} />
                                     <Route path="studio" element={<Studio />} />
+                                    <Route path="support" element={<Support />} />
+                                    <Route path="support/:id" element={<SupportTicket />} />
                                     <Route path="settings" element={<Settings />} />
                                     <Route path="admin" element={<Admin />} />
+                                    <Route path="admin/support/:id" element={<AdminSupportTicket />} />
                                     <Route path="*" element={<Navigate to="/dashboard" replace />} />
                                 </Route>
                                 <Route

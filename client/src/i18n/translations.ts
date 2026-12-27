@@ -252,7 +252,7 @@ export const en = {
     sheet: {
         button: 'Present',
         title: 'Presentation sheet',
-        description: 'The plan on an A3 sheet with your title block, ready to print or save as PDF for your client.',
+        description: 'The plan on an A3 sheet with your title block, ready to print, or to save as PDF and share.',
         fields: {
             project: 'Project',
             client: 'Client',
@@ -561,9 +561,9 @@ export const en = {
     viewer: {
         viewOnly: 'View only',
         notFoundTitle: 'This link does not work',
-        notFoundBody: 'The plan is no longer shared with this link. Ask the designer for a new one.',
+        notFoundBody: 'The plan is no longer shared with this link. Ask the person who sent it for a new one.',
         loadError: 'Could not load the plan',
-        updated: 'The designer changed this plan: you are seeing the latest version.',
+        updated: 'This plan was changed: you are seeing the latest version.',
         madeWith: 'Made with',
     },
     smallScreen: {
@@ -601,7 +601,7 @@ export const en = {
         badgeWorksWith: 'Works with Claude and ChatGPT',
         title: 'Draw your floor plan. Present it like a designer.',
         subtitle:
-            'Design your interior in 2D and 3D: draw walls, furnish every room and colour the floors, or just ask your AI assistant to do it for you. Then hand your client a sheet that looks drawn by hand. Free, right in your browser.',
+            'Design your interior in 2D and 3D: draw walls, furnish every room and colour the floors, or just ask your AI assistant to do it for you. Then print or share it as a sheet that looks drawn by hand. Free, right in your browser.',
         ctaSignup: 'Create a free account',
         ctaDemo: 'See the demo',
         ctaProjects: 'Go to my projects',
@@ -625,14 +625,14 @@ export const en = {
         aiChatAssistant:
             "Done. The three-seat sofa sits against the long wall with a floor lamp at each end, an armchair beside it and a low oak table on an oval rug. Next to the kitchen there's an oak dining table with six chairs. Want to see it in 3D?",
         view3dEyebrow: '3D view',
-        view3dTitle: 'Walk your client through it in 3D',
+        view3dTitle: 'Walk through it in 3D',
         view3dBody:
-            'Every plan is also a 3D model. Switch with one click to show your client how the rooms will feel, not just where things go.',
+            'Every plan is also a 3D model. Switch with one click to see how the rooms will feel, not just where things go, and show it to anyone you like.',
         view3dPoint1: 'Turn and zoom around the rooms, or look in from above',
         view3dPoint2: 'Lower the walls to see into every room at once',
         view3dPoint3: 'Set the height of walls, doors, windows and furniture',
         view3dPoint4: 'Pieces with a 3D HQ model show in full detail',
-        featuresTitle: 'Everything for a plan your client can keep',
+        featuresTitle: 'Everything for a plan worth keeping',
         featuresBody: 'From the first wall to the printed sheet, in one tool.',
         featureWallsTitle: 'Walls, doors and windows',
         featureWallsBody:
@@ -648,18 +648,19 @@ export const en = {
         featureSheetTitle: 'Presentation sheet',
         featureSheetBody: 'An A3 sheet with your plan, notes and legend, ready to print or save as PDF.',
         feature3dTitle: 'See it in 3D',
-        feature3dBody: 'Every plan in 3D with one click, to present to your client or check how a room feels.',
+        feature3dBody:
+            'Every plan in 3D with one click, to check how a room feels or show others what you have in mind.',
         featureStudioTitle: 'Furniture from a photo',
         featureStudioBody:
             'Show your AI assistant a photo of a piece you love and it turns it into furniture for your plans, with its own size, colour and material.',
         stepsTitle: 'How it works',
         step1Title: 'Create a project',
-        step1Body: 'One project per client or per home, so every plan has its place.',
+        step1Body: 'One project per home, renovation or client, so every plan has its place.',
         step2Title: 'Draw your plans',
         step2Body:
             'Draw them yourself or ask your AI assistant. Each floor or variant is its own plan, saved to your account as you go.',
         step3Title: 'Present the result',
-        step3Body: 'Show it in 3D, print the presentation sheet and item list, or save them as PDF for your client.',
+        step3Body: 'Show it in 3D, print the presentation sheet and item list, or save them as PDF to share.',
         finalTitle: 'Keep every plan in one place',
         finalBody:
             'With an account your projects and plans are saved on our server instead of in one browser, so you can pick them up on any computer.',
@@ -667,10 +668,10 @@ export const en = {
     },
     projects: {
         title: 'Projects',
-        subtitle: 'One folder per client or home, each with its floor plans.',
+        subtitle: 'One folder per home or client, each with its floor plans.',
         new: 'New project',
         newTitle: 'New project',
-        newBody: 'Give it a name you will recognise, such as the client or the address.',
+        newBody: 'Give it a name you will recognise, such as the address or a name.',
         name: 'Name',
         namePlaceholder: 'e.g. Jansen family, Main Street 12',
         create: 'Create project',
@@ -1237,8 +1238,7 @@ export const nl: typeof en = {
     sheet: {
         button: 'Presenteren',
         title: 'Presentatieblad',
-        description:
-            'De plattegrond op een A3-blad met je titelblok, klaar om te printen of als pdf naar je klant te sturen.',
+        description: 'De plattegrond op een A3-blad met je titelblok, klaar om te printen of als pdf te delen.',
         fields: {
             project: 'Project',
             client: 'Opdrachtgever',
@@ -1550,9 +1550,10 @@ export const nl: typeof en = {
     viewer: {
         viewOnly: 'Alleen bekijken',
         notFoundTitle: 'Deze link werkt niet',
-        notFoundBody: 'De plattegrond wordt niet meer gedeeld met deze link. Vraag de ontwerper om een nieuwe.',
+        notFoundBody:
+            'De plattegrond wordt niet meer gedeeld met deze link. Vraag degene die hem stuurde om een nieuwe.',
         loadError: 'Kon de plattegrond niet laden',
-        updated: 'De ontwerper heeft deze plattegrond aangepast: je ziet nu de nieuwste versie.',
+        updated: 'Deze plattegrond is aangepast: je ziet nu de nieuwste versie.',
         madeWith: 'Gemaakt met',
     },
     smallScreen: {
@@ -1591,7 +1592,7 @@ export const nl: typeof en = {
         badgeWorksWith: 'Werkt met Claude en ChatGPT',
         title: 'Teken je plattegrond. Presenteer als een ontwerper.',
         subtitle:
-            'Ontwerp je interieur in 2D en 3D: teken muren, richt elke kamer in en kleur de vloeren, of vraag je AI-assistent het voor je te doen. Geef je klant daarna een presentatieblad dat eruitziet alsof het met de hand getekend is. Gratis, gewoon in je browser.',
+            'Ontwerp je interieur in 2D en 3D: teken muren, richt elke kamer in en kleur de vloeren, of vraag je AI-assistent het voor je te doen. Print of deel het daarna als een blad dat eruitziet alsof het met de hand getekend is. Gratis, gewoon in je browser.',
         ctaSignup: 'Maak een gratis account',
         ctaDemo: 'Bekijk de demo',
         ctaProjects: 'Naar mijn projecten',
@@ -1615,14 +1616,14 @@ export const nl: typeof en = {
         aiChatAssistant:
             'Klaar. De driezitsbank staat tegen de lange muur, met aan elke kant een staande lamp, een fauteuil ernaast en een lage eiken salontafel op een ovaal vloerkleed. Naast de keuken staat een eiken eettafel met zes stoelen. Zal ik hem in 3D laten zien?',
         view3dEyebrow: '3D-weergave',
-        view3dTitle: 'Neem je klant mee in 3D',
+        view3dTitle: 'Loop er alvast doorheen in 3D',
         view3dBody:
-            'Elke plattegrond is ook een 3D-model. Schakel met één klik om en laat je klant zien hoe de kamers aanvoelen, niet alleen waar alles staat.',
+            'Elke plattegrond is ook een 3D-model. Schakel met één klik om en zie hoe de kamers aanvoelen, niet alleen waar alles staat. Handig om ook aan anderen te laten zien.',
         view3dPoint1: 'Draai en zoom door de kamers, of kijk van bovenaf',
         view3dPoint2: 'Maak de muren laag om in alle kamers tegelijk te kijken',
         view3dPoint3: 'Stel de hoogte in van muren, deuren, ramen en meubels',
         view3dPoint4: 'Meubels met een 3D HQ-model zie je tot in detail',
-        featuresTitle: 'Alles voor een plattegrond die je klant wil bewaren',
+        featuresTitle: 'Alles voor een plattegrond om te bewaren',
         featuresBody: 'Van de eerste muur tot het geprinte blad, in één programma.',
         featureWallsTitle: 'Muren, deuren en ramen',
         featureWallsBody:
@@ -1642,19 +1643,19 @@ export const nl: typeof en = {
             'Een A3-blad met je plattegrond, notities en legenda, klaar om te printen of als pdf op te slaan.',
         feature3dTitle: 'Bekijk het in 3D',
         feature3dBody:
-            'Elke plattegrond met één klik in 3D, om aan je klant te presenteren of te zien hoe een kamer aanvoelt.',
+            'Elke plattegrond met één klik in 3D, om te zien hoe een kamer aanvoelt of om anderen je idee te laten zien.',
         featureStudioTitle: 'Meubels uit een foto',
         featureStudioBody:
             'Laat je AI-assistent een foto zien van een meubel dat je mooi vindt en hij maakt er een meubel van voor je plattegronden, in de eigen maat, kleur en materiaal.',
         stepsTitle: 'Zo werkt het',
         step1Title: 'Maak een project',
-        step1Body: 'Eén project per klant of per woning, zodat elke plattegrond zijn plek heeft.',
+        step1Body: 'Eén project per woning, verbouwing of klant, zodat elke plattegrond zijn plek heeft.',
         step2Title: 'Teken je plattegronden',
         step2Body:
             'Teken ze zelf of vraag het je AI-assistent. Elke verdieping of variant is een eigen plattegrond, die tijdens het werken in je account bewaard wordt.',
         step3Title: 'Presenteer het resultaat',
         step3Body:
-            'Laat het in 3D zien, print het presentatieblad en de meubellijst, of sla ze op als pdf voor je klant.',
+            'Laat het in 3D zien, print het presentatieblad en de meubellijst, of sla ze op als pdf om te delen.',
         finalTitle: 'Al je plattegronden op één plek',
         finalBody:
             'Met een account worden je projecten en plattegronden op onze server bewaard in plaats van in één browser, zodat je op elke computer verder kunt.',
@@ -1662,10 +1663,10 @@ export const nl: typeof en = {
     },
     projects: {
         title: 'Projecten',
-        subtitle: 'Eén map per klant of woning, elk met zijn plattegronden.',
+        subtitle: 'Eén map per woning of klant, elk met zijn plattegronden.',
         new: 'Nieuw project',
         newTitle: 'Nieuw project',
-        newBody: 'Geef het een naam die je herkent, zoals de klant of het adres.',
+        newBody: 'Geef het een naam die je herkent, zoals het adres of een naam.',
         name: 'Naam',
         namePlaceholder: 'bijv. Familie Jansen, Dorpsstraat 12',
         create: 'Project maken',

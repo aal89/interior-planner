@@ -987,16 +987,16 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
     },
     clientPresentation: {
         'nl-NL': {
-            seoTitle: 'Interieurontwerp presenteren aan je klant | InterieurPlanner',
+            seoTitle: 'Interieurontwerp maken en presenteren | InterieurPlanner',
             description:
                 'Presenteer je interieurontwerp op een verzorgd A3-blad: plattegrond op schaal, 3D-beeld en meubellijst, met je eigen logo. Print het of stuur een pdf of kijklink.',
             link: 'Interieurontwerp presenteren',
-            title: 'Presenteer je ontwerp zoals je klant het wil zien',
-            intro: 'Als interieurontwerper wil je tijd steken in het ontwerp, niet in het opmaken van bladen. Hier maak je van je plattegrond een presentatie op A3, met een 3D-beeld, een meubellijst en je eigen logo.',
+            title: 'Laat zien hoe je interieur eruit komt te zien',
+            intro: 'Een plan in je hoofd is lastig uit te leggen, of het nu voor je partner, de aannemer of een klant is. Hier maak je van je plattegrond een presentatie op A3, met een 3D-beeld en een meubellijst. Werk je als ontwerper, dan zet je je eigen logo erbij.',
             hero: {
                 ...sheetImage('sheet-nl'),
                 alt: 'Presentatieblad op A3 met een gekleurde plattegrond, handgeschreven notities bij de meubels, een schaalbalk en een titelblok',
-                caption: 'Een blad uit InterieurPlanner, met een verzonnen klant en studio.',
+                caption: 'Een blad uit InterieurPlanner, met een verzonnen opdrachtgever en studio.',
             },
             stepsTitle: 'Van ontwerp naar presentatie',
             steps: [
@@ -1038,25 +1038,25 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                 {
                     title: 'Print het, of stuur het op',
                     body: [
-                        'Vul het project, de opdrachtgever en je eigen naam in en zet je logo erbij. Print de bladen op A3 of sla ze op als pdf.',
-                        'Wil je klant liever zelf rondkijken, deel dan een kijklink. Die opent de plattegrond in 2D en 3D, ook op een telefoon en zonder account. Pas je iets aan, dan ziet je klant dat vanzelf.',
+                        'Vul in het titelblok in wat je nodig hebt, zoals het project, het adres en je naam. Een opdrachtgever en logo kunnen er ook bij. Print de bladen op A3 of sla ze op als pdf.',
+                        'Wil iemand liever zelf rondkijken, deel dan een kijklink. Die opent de plattegrond in 2D en 3D, ook op een telefoon en zonder account. Pas je iets aan, dan is dat daar vanzelf te zien.',
                     ],
                 },
             ],
-            tipsTitle: 'Tips voor het gesprek met je klant',
+            tipsTitle: 'Tips om je ontwerp te laten zien',
             tipsIntro: 'Een goed blad helpt, maar het gesprek doet het werk.',
             tips: [
                 {
                     title: 'Begin met de plattegrond',
-                    body: 'Laat eerst zien waar alles staat. Daarna begrijpt je klant het 3D-beeld veel sneller.',
+                    body: 'Laat eerst zien waar alles staat. Daarna is het 3D-beeld veel sneller te begrijpen.',
                 },
                 {
                     title: 'Kies één sterk 3D-beeld',
-                    body: 'Neem de plek waar je klant het vaakst zal zijn, zoals de bank of de eettafel.',
+                    body: 'Neem de plek waar de bewoners het vaakst zullen zijn, zoals de bank of de eettafel.',
                 },
                 {
                     title: 'Houd notities kort',
-                    body: 'Schrijf op het blad alleen wat je klant moet weten. De rest past in de meubellijst.',
+                    body: 'Schrijf op het blad alleen wat de ander moet weten. De rest past in de meubellijst.',
                 },
                 {
                     title: 'Zet erbij wat blijft',
@@ -1064,7 +1064,7 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                 },
                 {
                     title: 'Verander het ter plekke',
-                    body: 'Neem je laptop mee. Vraagt je klant of de tafel gedraaid kan, dan draai je hem en kijken jullie samen.',
+                    body: 'Houd je laptop erbij. Vraagt iemand of de tafel gedraaid kan, dan draai je hem en kijken jullie samen.',
                 },
                 {
                     title: 'Print op ware grootte',
@@ -1090,25 +1090,25 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                     answer: 'Ja. Importeer de tekening en laat de muren overnemen, of leg hem onder je plattegrond en teken hem over. Controleer daarna altijd de maten.',
                 },
                 {
-                    question: 'Kan mijn klant het ontwerp aanpassen?',
-                    answer: 'Nee, met een kijklink kun je alleen kijken. Je kunt het delen ook weer stoppen, dan werkt de link niet meer.',
+                    question: 'Kan iemand met de kijklink mijn ontwerp aanpassen?',
+                    answer: 'Nee, met die link kun je alleen kijken. Je kunt het delen ook weer stoppen, dan werkt de link niet meer.',
                 },
                 {
                     question: 'Krijg ik er fotorealistische beelden mee?',
                     answer: 'Nee. De 3D-beelden zijn heldere modellen die indeling, maten en kleuren laten zien. Voor foto-echte beelden heb je een renderprogramma nodig.',
                 },
             ],
-            finalTitle: 'Maak je volgende presentatie',
+            finalTitle: 'Maak je eigen presentatie',
             finalBody:
-                'Open de demo en kies Presenteren in het menu Meer, of maak een gratis account voor je eerste klant.',
+                'Open de demo en kies Presenteren in het menu Meer, of maak een gratis account en begin met je eigen plattegrond.',
         },
         'en-US': {
-            seoTitle: 'Interior design presentations for clients | InterieurPlanner',
+            seoTitle: 'Create an interior design presentation | InterieurPlanner',
             description:
                 'Present your interior design on a polished A3 sheet: a floor plan to scale, a 3D view and an item list, with your own logo. Print it, or send a PDF or view link.',
             link: 'Present an interior design',
-            title: 'Present your design the way clients want to see it',
-            intro: 'As an interior designer you want to spend your time on the design, not on laying out sheets. Turn your floor plan into an A3 presentation with a 3D view, an item list and your own logo.',
+            title: 'Show how your interior will look',
+            intro: 'A plan in your head is hard to explain, whether it is to your partner, a contractor or a client. Turn your floor plan into an A3 presentation with a 3D view and an item list. If you work as a designer, you can add your own logo.',
             hero: {
                 ...sheetImage('sheet-en'),
                 alt: 'A3 presentation sheet with a coloured floor plan, handwritten notes next to the furniture, a scale bar and a title block',
@@ -1154,25 +1154,25 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                 {
                     title: 'Print it, or send it',
                     body: [
-                        'Fill in the project, the client and your own name, and add your logo. Print the sheets on A3 or save them as a PDF.',
-                        'If your client would rather look around, share a view-only link. It opens the plan in 2D and 3D, also on a phone and without an account. When you change something, your client sees it automatically.',
+                        'Fill in what you need in the title block, such as the project, the address and your name. You can add a client and a logo too. Print the sheets on A3 or save them as a PDF.',
+                        'If someone would rather look around, share a view-only link. It opens the plan in 2D and 3D, also on a phone and without an account. When you change something, it shows up there automatically.',
                     ],
                 },
             ],
-            tipsTitle: 'Tips for the meeting with your client',
+            tipsTitle: 'Tips for showing your design',
             tipsIntro: 'A good sheet helps, but the conversation does the work.',
             tips: [
                 {
                     title: 'Start with the floor plan',
-                    body: 'Show where everything goes first. After that, your client will understand the 3D view much faster.',
+                    body: 'Show where everything goes first. After that, the 3D view is much easier to understand.',
                 },
                 {
                     title: 'Choose one strong 3D view',
-                    body: 'Pick the spot where your client will spend the most time, such as the sofa or the dining table.',
+                    body: 'Pick the spot where the people living there will spend the most time, such as the sofa or the dining table.',
                 },
                 {
                     title: 'Keep callouts short',
-                    body: 'Only write what your client needs to know on the sheet. The rest fits in the item list.',
+                    body: 'Only write what others need to know on the sheet. The rest fits in the item list.',
                 },
                 {
                     title: 'Say what stays',
@@ -1180,7 +1180,7 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                 },
                 {
                     title: 'Change it on the spot',
-                    body: 'Bring your laptop. If your client asks whether the table can be turned, turn it and look together.',
+                    body: 'Keep your laptop at hand. If someone asks whether the table can be turned, turn it and look together.',
                 },
                 {
                     title: 'Print at actual size',
@@ -1206,17 +1206,17 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
                     answer: 'Yes. Import the drawing and have the walls traced, or lay it under your floor plan and draw over it. Always check the dimensions afterwards.',
                 },
                 {
-                    question: 'Can my client change the design?',
-                    answer: 'No, a view-only link is only for looking. You can also stop sharing, and then the link no longer works.',
+                    question: 'Can someone with the view-only link change my design?',
+                    answer: 'No, that link is only for looking. You can also stop sharing, and then the link no longer works.',
                 },
                 {
                     question: 'Does it make photorealistic images?',
                     answer: 'No. The 3D views are clear models that show the layout, sizes and colours. For images that look like photos you need rendering software.',
                 },
             ],
-            finalTitle: 'Make your next presentation',
+            finalTitle: 'Make your own presentation',
             finalBody:
-                'Open the demo and choose Present in the More menu, or create a free account for your first client.',
+                'Open the demo and choose Present in the More menu, or create a free account and start with your own floor plan.',
         },
     },
 };

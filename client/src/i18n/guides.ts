@@ -1,8 +1,12 @@
 import type { GuideId } from '@shared/routes';
 
+import { SITE_URL } from '@/lib/app';
 import type { Locale } from '@/lib/languages';
 
 type GuideImage = { src: string; width: number; height: number; alt: string; caption?: string };
+
+/** An exchange with an AI assistant: the question, what the assistant did in the plan, and its answer. */
+type GuideChat = { user: string; tool: string; assistant: string };
 
 /** What a content page says. Its address is in GUIDE_PATHS (shared/routes.ts), its layout in pages/Guide.tsx. */
 export type GuideContent = {
@@ -15,7 +19,7 @@ export type GuideContent = {
     intro: string;
     hero: GuideImage;
     stepsTitle: string;
-    steps: { title: string; body: string[]; image?: GuideImage }[];
+    steps: { title: string; body: string[]; chat?: GuideChat; image?: GuideImage }[];
     tipsTitle: string;
     tipsIntro: string;
     tips: { title: string; body: string }[];
@@ -24,6 +28,9 @@ export type GuideContent = {
     finalTitle: string;
     finalBody: string;
 };
+
+/** What to enter in an assistant to connect it. */
+const CONNECTOR_URL = `${SITE_URL}/mcp`;
 
 const image = (name: string, width: number, height: number) => ({ src: `/guides/${name}.webp`, width, height });
 const planImage = (name: string) => image(name, 1600, 654);
@@ -483,6 +490,264 @@ export const GUIDES: Record<GuideId, Record<Locale, GuideContent>> = {
             ],
             finalTitle: 'Try it with your own floor plan',
             finalBody: 'Open the demo, choose More and then Import drawing. A free account saves the result.',
+        },
+    },
+    aiFloorPlan: {
+        'nl-NL': {
+            seoTitle: 'Plattegrond maken met AI: Claude en ChatGPT | InterieurPlanner',
+            description:
+                'Laat Claude of ChatGPT je plattegrond tekenen en inrichten. Je zegt wat je wilt en krijgt een echte plattegrond op schaal, die je zelf kunt aanpassen en in 3D bekijkt.',
+            link: 'Plattegrond maken met AI',
+            title: 'Vertel wat je wilt, AI tekent je plattegrond',
+            intro: 'Koppel InterieurPlanner aan je AI-assistent en ontwerp in gewone taal. Je krijgt geen plaatje, maar een plattegrond op schaal met echte muren en meubels, die je daarna zelf kunt aanpassen.',
+            hero: {
+                ...image('ai-furnished-nl', 1600, 868),
+                alt: 'Ingerichte plattegrond van een woonkamer met open keuken, in handgetekende stijl',
+                caption:
+                    'Claude tekende deze plattegrond via de koppeling met InterieurPlanner. Het gesprek hieronder hebben we voor deze pagina kort uitgeschreven.',
+            },
+            stepsTitle: 'Van gesprek naar plattegrond',
+            steps: [
+                {
+                    title: 'Koppel je assistent',
+                    body: [
+                        `Maak een gratis account bij InterieurPlanner. Voeg daarna in je assistent een eigen connector toe met het adres ${CONNECTOR_URL} en log in als daarom gevraagd wordt. Dat hoeft maar één keer.`,
+                        'In Claude doe je dat op de pagina Connectors, met Add custom connector. In ChatGPT open je op de website Plugins en kies je Add custom MCP server. In de vragen onderaan lees je welk abonnement je nodig hebt.',
+                    ],
+                },
+                {
+                    title: 'Beschrijf de ruimte',
+                    body: [
+                        'Noem de maten die je weet en waar de ramen en deuren zitten. De rest vult je assistent in.',
+                    ],
+                    chat: {
+                        user: 'Teken een woonkamer van 6 bij 4,5 meter met aan de oostkant een open keuken van 3 meter breed. Een groot raam op het zuiden, en een tuindeur in de keuken.',
+                        tool: 'Muren, ramen, deuren en vloeren getekend',
+                        assistant:
+                            'De ruimte staat erop: een woonkamer van 27 m² met een visgraatvloer en een keuken van 13,5 m² met tegels, zonder muur ertussen. Zal ik hem inrichten?',
+                    },
+                    image: {
+                        ...image('ai-room-nl', 1600, 868),
+                        alt: 'Lege plattegrond van een woonkamer met visgraatvloer en een open keuken met tegels',
+                    },
+                },
+                {
+                    title: 'Laat hem inrichten',
+                    body: [
+                        'Zeg voor wie het is en wat je mooi vindt. Je assistent kiest meubels en zet ze op ware grootte neer.',
+                    ],
+                    chat: {
+                        user: 'Richt het in voor een gezin van vier. Licht hout, een crèmekleurige bank en een eettafel voor zes.',
+                        tool: '16 meubels geplaatst',
+                        assistant:
+                            'Klaar. De bank staat onder het raam met de tv ertegenover. De eettafel staat tussen de zithoek en de keuken, en aan het werkblok kun je met z’n tweeën zitten.',
+                    },
+                },
+                {
+                    title: 'Stuur bij in gewone taal',
+                    body: [
+                        'Is iets niet goed, dan zeg je dat. Je assistent past de plattegrond aan die er al is en begint niet opnieuw.',
+                    ],
+                    chat: {
+                        user: 'Het is krap tussen de bank en de eettafel. Kan daar meer ruimte komen?',
+                        tool: 'Eettafel gedraaid en verschoven',
+                        assistant:
+                            'Ik heb de tafel een kwartslag gedraaid en iets naar de keuken geschoven. De doorgang naast de bank is nu 100 cm in plaats van 75 cm.',
+                    },
+                },
+                {
+                    title: 'Werk het zelf af',
+                    body: [
+                        'De plattegrond staat gewoon in je project. Open hem in de editor, versleep een stoel, bekijk alles in 3D of maak er een presentatieblad van. Je kunt steeds wisselen tussen zelf tekenen en vragen.',
+                    ],
+                    image: {
+                        ...image('ai-3d', 1600, 821),
+                        alt: 'Dezelfde woonkamer met open keuken in 3D, van schuin boven',
+                        caption: 'Dezelfde plattegrond in de 3D-weergave van de editor.',
+                    },
+                },
+            ],
+            tipsTitle: 'Wat kun je nog meer vragen?',
+            tipsIntro: 'Een paar opdrachten om mee te beginnen. Hoe concreter je bent, hoe beter het resultaat.',
+            tips: [
+                {
+                    title: '“Neem deze bouwtekening over”',
+                    body: 'Geef een pdf of afbeelding. Je assistent legt hem op schaal onder de plattegrond en tekent de muren eroverheen.',
+                },
+                {
+                    title: '“Maak dit meubel na”',
+                    body: 'Laat een foto zien van een kast of stoel, met de maten erbij. Hij komt in de meubelbibliotheek en je kunt hem meteen neerzetten.',
+                },
+                {
+                    title: '“Past er een bed van 180 breed?”',
+                    body: 'Je assistent kent de maten van de kamer, de deuren en de ramen en kan het meteen proberen.',
+                },
+                {
+                    title: '“Maak drie varianten”',
+                    body: 'Vraag om een paar indelingen van dezelfde kamer, elk als eigen plattegrond in je project.',
+                },
+                {
+                    title: '“Laat het er handgetekend uitzien”',
+                    body: 'Potloodlijnen, met stift gekleurde vloeren en zonlicht door de ramen. Het voorbeeld hierboven is ook in zo’n stijl getekend.',
+                },
+                {
+                    title: '“Zet alle meubels op een rij”',
+                    body: 'Je krijgt een lijst met de meubels uit je plattegrond en hun maten, handig als je gaat winkelen.',
+                },
+            ],
+            faqTitle: 'Veelgestelde vragen',
+            faq: [
+                {
+                    question: 'Welk abonnement heb ik nodig?',
+                    answer: 'InterieurPlanner is op dit moment gratis, ook met AI. Bij Claude kun je volgens Anthropic ook met een gratis account één eigen connector toevoegen. Bij ChatGPT noemt OpenAI de abonnementen Business, Enterprise en Edu, en werkt het alleen op de website. Dit hebben we in december 2026 nagekeken; het kan veranderen.',
+                },
+                {
+                    question: 'Wat is het verschil met een AI-plaatje van een interieur?',
+                    answer: 'Een gemaakt plaatje ziet er mooi uit, maar de maten kloppen niet en je kunt er niets in verschuiven. Hier tekent de AI in een echte editor: elke muur en elk meubel heeft een maat en je kunt alles aanpassen.',
+                },
+                {
+                    question: 'Maakt AI ook fouten?',
+                    answer: 'Ja. In ons voorbeeld vergat Claude eerst de spoelbak in de keuken. Kijk het resultaat dus na, en controleer de maten voordat je iets bestelt of verbouwt.',
+                },
+                {
+                    question: 'Wat kan mijn assistent in mijn account zien?',
+                    answer: 'Je projecten en plattegronden: hij kan ze bekijken, maken, aanpassen en verwijderen. In Instellingen zie je welke assistenten gekoppeld zijn en kun je ze weer loskoppelen.',
+                },
+                {
+                    question: 'Kan ik het proberen zonder account?',
+                    answer: 'De AI-koppeling heeft een account nodig, omdat je assistent de plattegrond in jouw project bewaart. De editor zelf kun je zonder account proberen in de demo.',
+                },
+            ],
+            finalTitle: 'Wat wil jij laten tekenen?',
+            finalBody: 'Maak een gratis account, koppel je assistent en beschrijf je eerste kamer.',
+        },
+        'en-US': {
+            seoTitle: 'Make a floor plan with AI: Claude and ChatGPT | InterieurPlanner',
+            description:
+                'Let Claude or ChatGPT draw and furnish your floor plan. Say what you want and get a real plan, to scale, that you can change yourself and view in 3D.',
+            link: 'Make a floor plan with AI',
+            title: 'Say what you want, AI draws your floor plan',
+            intro: 'Connect InterieurPlanner to your AI assistant and design in plain language. You do not get a picture but a floor plan to scale, with real walls and furniture that you can change yourself afterwards.',
+            hero: {
+                ...image('ai-furnished-en', 1600, 868),
+                alt: 'Furnished floor plan of a living room with an open kitchen, in a hand-drawn style',
+                caption:
+                    'Claude drew this floor plan through the InterieurPlanner connector. We wrote out the conversation below, in short, for this page.',
+            },
+            stepsTitle: 'From conversation to floor plan',
+            steps: [
+                {
+                    title: 'Connect your assistant',
+                    body: [
+                        `Create a free InterieurPlanner account. Then add a custom connector in your assistant with the address ${CONNECTOR_URL} and log in when asked. You only do this once.`,
+                        'In Claude, go to the Connectors page and choose Add custom connector. In ChatGPT, open Plugins on the website and choose Add custom MCP server. The questions below say which subscription you need.',
+                    ],
+                },
+                {
+                    title: 'Describe the space',
+                    body: [
+                        'Give the dimensions you know and say where the windows and doors are. Your assistant fills in the rest.',
+                    ],
+                    chat: {
+                        user: 'Draw a living room of 6 by 4.5 metres with an open kitchen, 3 metres wide, on the east side. A large window to the south, and a garden door in the kitchen.',
+                        tool: 'Drew walls, windows, doors and floors',
+                        assistant:
+                            'The space is ready: a 27 m² living room with a herringbone floor and a 13.5 m² tiled kitchen, with no wall in between. Shall I furnish it?',
+                    },
+                    image: {
+                        ...image('ai-room-en', 1600, 868),
+                        alt: 'Empty floor plan of a living room with a herringbone floor and an open, tiled kitchen',
+                    },
+                },
+                {
+                    title: 'Have it furnished',
+                    body: [
+                        'Say who it is for and what you like. Your assistant picks furniture and places it at its real size.',
+                    ],
+                    chat: {
+                        user: 'Furnish it for a family of four. Light wood, a cream sofa and a dining table for six.',
+                        tool: '16 pieces placed',
+                        assistant:
+                            'Done. The sofa is under the window, facing the TV. The dining table stands between the seating area and the kitchen, and the worktop block has two seats.',
+                    },
+                },
+                {
+                    title: 'Adjust it in plain language',
+                    body: [
+                        'If something is not right, say so. Your assistant changes the plan that is already there and does not start over.',
+                    ],
+                    chat: {
+                        user: 'It is tight between the sofa and the dining table. Can we have more room there?',
+                        tool: 'Turned and moved the dining table',
+                        assistant:
+                            'I gave the table a quarter turn and moved it slightly towards the kitchen. The gap beside the sofa is now 100 cm instead of 75 cm.',
+                    },
+                },
+                {
+                    title: 'Finish it yourself',
+                    body: [
+                        'The plan is right there in your project. Open it in the editor, move a chair, see everything in 3D or turn it into a presentation sheet. You can keep switching between drawing and asking.',
+                    ],
+                    image: {
+                        ...image('ai-3d', 1600, 821),
+                        alt: 'The same living room with open kitchen in 3D, seen from above at an angle',
+                        caption: 'The same floor plan in the editor’s 3D view.',
+                    },
+                },
+            ],
+            tipsTitle: 'What else can you ask?',
+            tipsIntro: 'A few requests to start with. The more specific you are, the better the result.',
+            tips: [
+                {
+                    title: '“Copy this architect’s drawing”',
+                    body: 'Hand over a PDF or image. Your assistant lays it under the plan, to scale, and draws the walls over it.',
+                },
+                {
+                    title: '“Recreate this piece of furniture”',
+                    body: 'Show a photo of a cabinet or chair and give its size. It goes into the furniture library, ready to place.',
+                },
+                {
+                    title: '“Does a 180 cm wide bed fit?”',
+                    body: 'Your assistant knows the size of the room and where the doors and windows are, and can try it right away.',
+                },
+                {
+                    title: '“Make three versions”',
+                    body: 'Ask for a few layouts of the same room, each as its own floor plan in your project.',
+                },
+                {
+                    title: '“Make it look hand-drawn”',
+                    body: 'Pencil lines, floors coloured in with markers and sunlight through the windows. The example above is drawn in a style like that too.',
+                },
+                {
+                    title: '“List all the furniture”',
+                    body: 'You get a list of the furniture in your plan with its sizes, handy when you go shopping.',
+                },
+            ],
+            faqTitle: 'Frequently asked questions',
+            faq: [
+                {
+                    question: 'Which subscription do I need?',
+                    answer: 'InterieurPlanner is free at the moment, AI included. According to Anthropic, you can add one custom connector to Claude with a free account too. For ChatGPT, OpenAI names the Business, Enterprise and Edu plans, and it only works on the website. We checked this in December 2026; it may change.',
+                },
+                {
+                    question: 'How is this different from an AI picture of an interior?',
+                    answer: 'A generated picture looks nice, but its dimensions are not right and you cannot move anything in it. Here the AI draws in a real editor: every wall and every piece of furniture has a size, and you can change all of it.',
+                },
+                {
+                    question: 'Does AI make mistakes?',
+                    answer: 'Yes. In our example, Claude first forgot the kitchen sink. So look the result over, and check the dimensions before you order or build anything.',
+                },
+                {
+                    question: 'What can my assistant see in my account?',
+                    answer: 'Your projects and floor plans: it can view, create, change and delete them. Settings shows which assistants are connected, and lets you disconnect them.',
+                },
+                {
+                    question: 'Can I try it without an account?',
+                    answer: 'The AI connection needs an account, because your assistant saves the floor plan in your project. You can try the editor itself without an account, in the demo.',
+                },
+            ],
+            finalTitle: 'What would you like drawn?',
+            finalBody: 'Create a free account, connect your assistant and describe your first room.',
         },
     },
 };

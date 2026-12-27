@@ -1,3 +1,5 @@
+import { Tick02Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { type GuideId } from '@shared/routes';
 import { useEffect } from 'react';
 import { Link, useNavigationType } from 'react-router-dom';
@@ -24,6 +26,22 @@ const Figure = ({ image, lazy = true }: { image: GuideContent['hero']; lazy?: bo
         {image.caption && <figcaption className="mt-3 text-sm text-muted-foreground">{image.caption}</figcaption>}
     </figure>
 );
+
+const Chat = ({ chat }: { chat: NonNullable<GuideContent['steps'][number]['chat']> }) => {
+    const { t } = useLanguage();
+    return (
+        <Shot className="max-w-2xl">
+            <figure aria-label={t.landing.aiChatLabel} className="flex flex-col gap-4 p-5 md:p-6">
+                <p className="ml-auto max-w-[85%] rounded-lg bg-muted px-4 py-3 text-sm text-foreground">{chat.user}</p>
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <HugeiconsIcon icon={Tick02Icon} size={14} className="shrink-0 text-brand-strong" />
+                    {APP_NAME} · {chat.tool}
+                </p>
+                <p className="max-w-[92%] text-sm leading-relaxed text-foreground">{chat.assistant}</p>
+            </figure>
+        </Shot>
+    );
+};
 
 /** A content page, for people who search for what the tool does. What it says is in i18n/guides.ts. */
 export const Guide = ({ id }: { id: GuideId }) => {
@@ -69,11 +87,16 @@ export const Guide = ({ id }: { id: GuideId }) => {
                                         <h3 className="text-xl font-medium text-foreground">
                                             {i + 1}. {step.title}
                                         </h3>
-                                        <div className="mt-3 max-w-2xl space-y-3 text-pretty text-muted-foreground">
+                                        <div className="mt-3 max-w-2xl space-y-3 text-pretty wrap-break-word text-muted-foreground">
                                             {step.body.map((paragraph) => (
                                                 <p key={paragraph}>{paragraph}</p>
                                             ))}
                                         </div>
+                                        {step.chat && (
+                                            <div className="mt-7">
+                                                <Chat chat={step.chat} />
+                                            </div>
+                                        )}
                                         {step.image && (
                                             <div className="mt-7">
                                                 <Figure image={step.image} />

@@ -252,6 +252,12 @@ export const Landing = () => {
                         ))}
                     </div>
                     <p className="mt-2 text-sm text-muted-foreground">{t.landing.aiHowTo}</p>
+                    <Link
+                        to={GUIDE_PATHS.aiFloorPlan[lang]}
+                        className="mt-3 inline-block text-sm font-medium text-brand-strong hover:underline"
+                    >
+                        {GUIDES.aiFloorPlan[lang].link} →
+                    </Link>
                 </Row>
 
                 {/* Everything else, as a plain list */}

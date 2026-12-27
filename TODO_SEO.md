@@ -58,7 +58,7 @@ Each with real examples and a link to the demo. No thin, near-identical keyword 
 - [ ] Kamer inrichten in 3D
 - [x] Bouwtekening of makelaarsplattegrond importeren: `/plattegrond-importeren` and `/en/import-floor-plan`
 - [ ] For interior designers: client presentations
-- [ ] Floor plans with Claude and ChatGPT
+- [x] Floor plans with Claude and ChatGPT: `/plattegrond-maken-met-ai` and `/en/ai-floor-plan`
 - [ ] Link each from a fitting place on the landing page (the footer and sitemap follow by themselves)
 
 ### Importer bugs found while making the import page
@@ -73,6 +73,13 @@ Visitors of `/plattegrond-importeren` try the importer with their own drawing, s
       `classifySpans` allows the swing only 3 px past the opening
 - [ ] An open doorway is imported as a hinged door
 - [ ] When fixed, update the tips and step 3 of `importFloorPlan` in `client/src/i18n/guides.ts`
+
+### Before the AI page goes live
+
+- [ ] The connector's `get_3d_picture` takes the live site down. One call on 26 December 2026 gave a 502 and about 40
+      seconds of downtime. Measured locally, one picture brings the server to 340 to 390 MB, while `ci/site.hcl` gave
+      it 128 MB; that is now 512 MB. Still to do: deploy it, then ask for one 3D picture on the live site to check.
+      If memory stays tight, make the render (`server/src/mcp/sceneRender.ts`) lighter
 
 ## 4. Outside the code (Alex)
 

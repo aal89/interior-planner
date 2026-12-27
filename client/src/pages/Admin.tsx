@@ -11,7 +11,7 @@ const TABS = [
     { path: 'support', label: 'Support' },
     { path: 'users', label: 'Users' },
     { path: 'settings', label: 'Site settings' },
-    { path: 'ip-access', label: 'IP access' },
+    { path: 'firewall', label: 'Firewall' },
     { path: 'feedback', label: 'Feedback' },
     { path: 'database', label: 'Database' },
 ];

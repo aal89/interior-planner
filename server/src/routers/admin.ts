@@ -16,19 +16,19 @@ import {
     restoreBackup,
     storeUpload,
 } from '../services/backup';
-import { addToAllowlist, listAllowlist, removeFromAllowlist } from '../db/data/ipAccess';
+import { deleteRule, listRules, saveRule } from '../db/data/firewall';
 import {
-    allowlistWithout,
-    forgetBlocked,
-    ipAccessStatus,
-    isBlocking,
+    firewallStatus,
     hasCountryRanges,
+    plainIp,
     refreshRanges,
-    reloadIpAccess,
-    setBlockingEnabled,
+    reloadFirewall,
+    rulesForSame,
+    setDutchOnly,
     verdictFor,
-} from '../services/ipAccess';
-import { parseAddress, parseCidr } from '../utils/ipRanges';
+    wouldLockOut,
+} from '../services/firewall';
+import { isInternal, parseAddress, parseCidr } from '../utils/ipRanges';
 import { ALLOWED_LANGS } from '../constants';
 import { log } from '../log';
 
@@ -69,28 +69,32 @@ adminRouter.patch('/admin/settings', authMiddleware, adminMiddleware, (req, res)
     return res.json({ ok: true });
 });
 
-// ─── IP access: the site for Dutch visitors only ──────────────────────────────
-// Enveloped, unlike the older routes above. Every change that could turn the admin's own address away
-// is refused while the check is on, so this page cannot lock out the person using it.
+// ─── Firewall: who may reach the site ─────────────────────────────────────────
+// Enveloped, unlike the older routes above. Every change that would turn the admin's own address away
+// is refused, so this page cannot lock out the person using it.
 
 const MAX_NOTE = 200;
 
-/** The admin's own address and whether it gets in. */
+/** The admin's own address and what the firewall makes of it. */
 const requester = (req: Request) => {
     const address = req.ip ? parseAddress(req.ip) : null;
-    return { ip: req.ip ?? null, address, verdict: address ? verdictFor(address) : ('blocked' as const) };
+    return {
+        ip: req.ip ? plainIp(req.ip) : null,
+        address,
+        verdict: address ? verdictFor(address) : ('abroad' as const),
+    };
 };
 
-const ipAccessOverview = (req: Request) => {
+const firewallOverview = (req: Request) => {
     const { ip, verdict } = requester(req);
-    return { ...ipAccessStatus(), allowlist: listAllowlist(), you: { ip, verdict } };
+    return { ...firewallStatus(), rules: listRules(), you: { ip, verdict } };
 };
 
-adminRouter.get('/admin/ip-access', authMiddleware, adminMiddleware, (req, res) => {
-    return res.json({ ok: true, data: ipAccessOverview(req) });
+adminRouter.get('/admin/firewall', authMiddleware, adminMiddleware, (req, res) => {
+    return res.json({ ok: true, data: firewallOverview(req) });
 });
 
-adminRouter.patch('/admin/ip-access', authMiddleware, adminMiddleware, (req, res) => {
+adminRouter.patch('/admin/firewall', authMiddleware, adminMiddleware, (req, res) => {
     const { enabled } = req.body ?? {};
     if (typeof enabled !== 'boolean') return res.status(400).json({ ok: false, message: 'enabled must be a boolean' });
     if (enabled) {
@@ -101,27 +105,32 @@ adminRouter.patch('/admin/ip-access', authMiddleware, adminMiddleware, (req, res
             });
         }
         const you = requester(req);
-        if (you.verdict === 'blocked') {
+        if (you.verdict === 'abroad') {
             return res.status(409).json({
                 ok: false,
-                message: `Your own address (${you.ip ?? 'unknown'}) is not Dutch and would be blocked. Add it to the allowlist first.`,
+                message: `Your own address (${you.ip ?? 'unknown'}) is not Dutch and would be blocked. Add it to the allow list first.`,
             });
         }
     }
-    setBlockingEnabled(enabled);
-    log().info({ enabled }, 'Dutch-only IP access switched');
-    return res.json({ ok: true, data: ipAccessOverview(req) });
+    setDutchOnly(enabled);
+    log().info({ enabled }, 'Dutch-only access switched');
+    return res.json({ ok: true, data: firewallOverview(req) });
 });
 
 // Downloads every list again. One that fails keeps its last ranges; `failed` says which, and why.
-adminRouter.post('/admin/ip-access/refresh', authMiddleware, adminMiddleware, async (req, res) => {
+adminRouter.post('/admin/firewall/refresh', authMiddleware, adminMiddleware, async (req, res) => {
     const { failed } = await refreshRanges({ onlyStale: false });
-    return res.json({ ok: true, data: { ...ipAccessOverview(req), failed } });
+    return res.json({ ok: true, data: { ...firewallOverview(req), failed } });
 });
 
-adminRouter.post('/admin/ip-access/allowlist', authMiddleware, adminMiddleware, (req, res) => {
-    const { cidr, note } = req.body ?? {};
-    if (typeof cidr !== 'string' || !parseCidr(cidr)) {
+// Lets an address or block in, or keeps it out. One that is on the other list moves to this one.
+adminRouter.post('/admin/firewall/rules', authMiddleware, adminMiddleware, (req, res) => {
+    const { cidr, action, note } = req.body ?? {};
+    if (action !== 'allow' && action !== 'block') {
+        return res.status(400).json({ ok: false, message: 'action must be allow or block' });
+    }
+    const block = typeof cidr === 'string' ? parseCidr(cidr) : null;
+    if (!block) {
         return res
             .status(400)
             .json({ ok: false, message: 'Not an IP address or CIDR block, e.g. 203.0.113.7 or 203.0.113.0/24' });
@@ -129,26 +138,39 @@ adminRouter.post('/admin/ip-access/allowlist', authMiddleware, adminMiddleware, 
     if (note !== undefined && (typeof note !== 'string' || note.length > MAX_NOTE)) {
         return res.status(400).json({ ok: false, message: `note must be text of at most ${MAX_NOTE} characters` });
     }
-    const entry = addToAllowlist(cidr.trim(), (note ?? '').trim());
-    if (!entry) return res.status(409).json({ ok: false, message: 'That is on the allowlist already' });
-    reloadIpAccess();
-    forgetBlocked(entry.cidr);
-    return res.json({ ok: true, data: ipAccessOverview(req) });
+    const { family, range } = block;
+    if (range.every((value) => isInternal({ family, value }))) {
+        return res.status(400).json({ ok: false, message: 'Internal addresses always get in' });
+    }
+    const same = rulesForSame(block);
+    if (same.some((rule) => rule.action === action)) {
+        return res.status(409).json({ ok: false, message: `That is on the ${action} list already` });
+    }
+    const replaces = same.map((rule) => rule.id);
+    const you = requester(req);
+    if (you.address && wouldLockOut(you.address, { without: replaces, add: { action, family, range } })) {
+        return res
+            .status(409)
+            .json({ ok: false, message: `That includes your own address (${you.ip}); it would lock you out.` });
+    }
+    saveRule({ cidr: cidr.trim(), action, note: (note ?? '').trim() }, replaces);
+    reloadFirewall();
+    log().info({ cidr: cidr.trim(), action }, 'Firewall rule added');
+    return res.json({ ok: true, data: firewallOverview(req) });
 });
 
-adminRouter.delete('/admin/ip-access/allowlist/:id', authMiddleware, adminMiddleware, (req, res) => {
+adminRouter.delete('/admin/firewall/rules/:id', authMiddleware, adminMiddleware, (req, res) => {
     ok(req.params.id && typeof req.params.id === 'string');
     const you = requester(req);
-    if (isBlocking() && you.address && verdictFor(you.address, allowlistWithout(req.params.id)) === 'blocked') {
+    if (you.address && wouldLockOut(you.address, { without: [req.params.id] })) {
         return res.status(409).json({
             ok: false,
             message: `This entry lets in your own address (${you.ip}); removing it would lock you out.`,
         });
     }
-    if (!removeFromAllowlist(req.params.id))
-        return res.status(404).json({ ok: false, message: 'Not on the allowlist' });
-    reloadIpAccess();
-    return res.json({ ok: true, data: ipAccessOverview(req) });
+    if (!deleteRule(req.params.id)) return res.status(404).json({ ok: false, message: 'Not on a list' });
+    reloadFirewall();
+    return res.json({ ok: true, data: firewallOverview(req) });
 });
 
 // ─── Users ────────────────────────────────────────────────────────────────────

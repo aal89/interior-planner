@@ -9,7 +9,7 @@ export const seoRouter = Router();
  * The crawlers let in: search engines, AI assistants (their search, their training and pages they open
  * for someone), and the ones that fetch a page to preview a link to it. Every other one is kept out.
  * The search engines and AI assistants also get through the Dutch-only IP check, by the addresses they
- * publish (services/ipAccess.ts).
+ * publish (services/firewall.ts).
  */
 const CRAWLERS = [
     'Googlebot',

@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
 
-// IP addresses and ranges, for the country check in middlewares/ipAccess.ts. Pure: no I/O.
+// IP addresses and ranges, for the firewall in services/firewall.ts. Pure: no I/O.
 //
 // Every address is a bigint (IPv4 in 32 bits, IPv6 in 128) with its family beside it, and a set of
 // ranges is two sorted lists of merged [first, last] pairs, one per family, searched by bisection.

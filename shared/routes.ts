@@ -52,7 +52,7 @@ export const PAGE_ROUTES: string[] = [
     '/dashboard/admin/support/:id',
     '/dashboard/admin/users',
     '/dashboard/admin/settings',
-    '/dashboard/admin/ip-access',
+    '/dashboard/admin/firewall',
     '/dashboard/admin/feedback',
     '/dashboard/admin/database',
     '/plans/:id',

@@ -2,7 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { ok } from 'assert';
 import config from '../config';
 import { log } from '../log';
-import { refreshIfStale } from '../services/ipAccess';
+import { refreshIfStale } from '../services/firewall';
 import { createBackup, getBackupVolume, listBackups, resolveBackupPath } from '../services/backup';
 
 export const cronRouter = Router();

@@ -13,8 +13,8 @@ import { promoteUserToAdmin } from './db/data/users';
 import { initDbPool } from './db/pool';
 import { runPendingMigrations } from './db/migrate';
 import { createMcpRouter } from './mcp/router';
-import { ipAccessMiddleware } from './middlewares/ipAccess';
-import { initIpAccess } from './services/ipAccess';
+import { dutchOnlyMiddleware, firewallMiddleware } from './middlewares/firewall';
+import { initFirewall } from './services/firewall';
 import { routes } from './routes';
 import { devRouter } from './routers/dev';
 import { seoRouter } from './routers/seo';
@@ -83,16 +83,17 @@ const app = express();
 
 // Exactly one reverse proxy sits in front of the app: req.ip is the address it saw, the last one in
 // X-Forwarded-For. Anything a client wrote further left in that header is ignored, which the Dutch-only
-// IP check (middlewares/ipAccess.ts) depends on.
+// IP check (middlewares/firewall.ts) depends on.
 app.set('trust proxy', 1);
 
 app.use(cookieParser());
 // MCP clients (and the OAuth endpoints they log in through) call from other origins with bearer
 // tokens, so they come before the app's own CORS policy and bring their own. See mcp/router.ts.
 app.use(contextMiddleware);
+app.use(firewallMiddleware);
 app.use(createMcpRouter());
 // After the MCP router, which stays open to AI assistants calling from abroad; before everything else.
-app.use(ipAccessMiddleware);
+app.use(dutchOnlyMiddleware);
 app.use(
     cors({
         // Same-origin requests (the SPA served from public/) never need CORS. This only matters when
@@ -189,7 +190,7 @@ const main = async () => {
     log().info('SQLite DB reachable');
 
     // The Dutch-only IP check: its settings and ranges, fetched from RIPE NCC in the background when stale.
-    initIpAccess();
+    initFirewall();
 
     const pgConnectionString = config.get('db.connectionString');
     if (pgConnectionString) {

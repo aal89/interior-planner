@@ -4,7 +4,7 @@ export type SiteSettings = {
     registration_enabled: boolean;
     registration_disabled_message: string;
     theme_toggle_enabled: boolean;
-    /** Only visitors from Dutch IP ranges (and the allowlist) get in; see services/ipAccess.ts. */
+    /** Only visitors from Dutch IP ranges (and addresses an admin allowed) get in; see services/firewall.ts. */
     geo_block_enabled: boolean;
 };
 

@@ -8,7 +8,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DatabaseSection } from '@/components/AdminDatabase';
 import { FeedbackSection } from '@/components/AdminFeedback';
-import { IpAccessSection } from '@/components/AdminIpAccess';
+import { FirewallSection } from '@/components/AdminFirewall';
 import { SiteSettingsSection } from '@/components/AdminSiteSettings';
 import { SupportSection } from '@/components/AdminSupport';
 import { UsersSection } from '@/components/AdminUsers';
@@ -91,7 +91,7 @@ function App() {
                                         <Route path="support/:id" element={<AdminSupportTicket />} />
                                         <Route path="users" element={<UsersSection />} />
                                         <Route path="settings" element={<SiteSettingsSection />} />
-                                        <Route path="ip-access" element={<IpAccessSection />} />
+                                        <Route path="firewall" element={<FirewallSection />} />
                                         <Route path="feedback" element={<FeedbackSection />} />
                                         <Route path="database" element={<DatabaseSection />} />
                                     </Route>

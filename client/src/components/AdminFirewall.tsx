@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -72,7 +73,10 @@ const when = (unix: number) =>
         minute: '2-digit',
     });
 
-/** The allow or the block list, with the form to add to it. `onAdd` resolves to whether it was added. */
+/**
+ * The allow or the block list, with the form to add to it. The entries are collapsed until clicked, as there
+ * can be many. `onAdd` resolves to whether it was added.
+ */
 const RuleList = ({
     action,
     rules,
@@ -127,45 +131,53 @@ const RuleList = ({
             {rules.length === 0 ? (
                 <p className="text-xs text-muted-foreground">{list.empty}</p>
             ) : (
-                <div className="rounded-xl border border-border">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Address</TableHead>
-                                <TableHead>Note</TableHead>
-                                <TableHead>Added</TableHead>
-                                <TableHead />
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {rules.map((rule) => (
-                                <TableRow key={rule.id}>
-                                    <TableCell className="font-mono text-xs">{rule.cidr}</TableCell>
-                                    <TableCell
-                                        className="max-w-40 truncate text-xs text-muted-foreground"
-                                        title={rule.note}
-                                    >
-                                        {rule.note}
-                                    </TableCell>
-                                    <TableCell className="text-xs text-muted-foreground">
-                                        {when(rule.created_at)}
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                        <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            className="h-7 text-xs"
-                                            disabled={loading}
-                                            onClick={() => onRemove(rule.id)}
-                                        >
-                                            Remove
-                                        </Button>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </div>
+                <Accordion className="rounded-xl">
+                    <AccordionItem value="rules" className="data-open:bg-transparent">
+                        <AccordionTrigger className="px-3 py-2 text-xs">
+                            {rules.length === 1 ? '1 entry' : `${rules.length.toLocaleString('en-GB')} entries`}
+                        </AccordionTrigger>
+                        {/* h-auto: the list can grow or shrink while it is open. */}
+                        <AccordionContent className="-mx-4 h-auto border-t border-border pb-0">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Address</TableHead>
+                                        <TableHead>Note</TableHead>
+                                        <TableHead>Added</TableHead>
+                                        <TableHead />
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {rules.map((rule) => (
+                                        <TableRow key={rule.id}>
+                                            <TableCell className="font-mono text-xs">{rule.cidr}</TableCell>
+                                            <TableCell
+                                                className="max-w-40 truncate text-xs text-muted-foreground"
+                                                title={rule.note}
+                                            >
+                                                {rule.note}
+                                            </TableCell>
+                                            <TableCell className="text-xs text-muted-foreground">
+                                                {when(rule.created_at)}
+                                            </TableCell>
+                                            <TableCell className="text-right">
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="h-7 text-xs"
+                                                    disabled={loading}
+                                                    onClick={() => onRemove(rule.id)}
+                                                >
+                                                    Remove
+                                                </Button>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </AccordionContent>
+                    </AccordionItem>
+                </Accordion>
             )}
         </div>
     );

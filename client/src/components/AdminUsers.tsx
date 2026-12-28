@@ -386,9 +386,9 @@ function UserRow({ user, onRefresh }: { user: AdminUser; onRefresh: () => void }
                                     <AlertDialogHeader>
                                         <AlertDialogTitle>Ban {user.name}?</AlertDialogTitle>
                                         <AlertDialogDescription>
-                                            This will prevent{' '}
-                                            <span className="font-medium text-foreground">{user.email}</span> from
-                                            logging in. The reason will be shown to them on login.
+                                            This logs <span className="font-medium text-foreground">{user.email}</span>{' '}
+                                            out right away and keeps them from logging in. The reason will be shown to
+                                            them.
                                         </AlertDialogDescription>
                                     </AlertDialogHeader>
                                     <div className="px-6 pb-2">

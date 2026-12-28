@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { clearCorrelationId } from '@/lib/http';
+import { toast } from 'sonner';
+import { clearCorrelationId, setBannedHandler } from '@/lib/http';
 
 export type AuthUser = { id: string; name: string; email: string; role: string; lang?: string };
 
@@ -64,6 +65,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(null);
         navigate('/login');
     }
+
+    // Banned while logged in: out at once, with the reason staying up until they close it.
+    useEffect(() => {
+        setBannedHandler((reason) => {
+            logout();
+            if (reason) toast.error(reason, { duration: Number.POSITIVE_INFINITY, closeButton: true });
+        });
+        return () => setBannedHandler(null);
+    });
 
     return <AuthContext value={{ token, user, state, login, logout }}>{children}</AuthContext>;
 }

@@ -33,6 +33,20 @@ const unwrap = (body: unknown): unknown =>
         ? (body as { data: unknown }).data
         : body;
 
+let onBanned: ((reason?: string) => void) | null = null;
+
+/** What to do when the server says the logged-in account is banned; AuthContext logs them out. */
+export const setBannedHandler = (handler: typeof onBanned): void => {
+    onBanned = handler;
+};
+
+// Only with a token: a banned account trying to log in gets the same answer, which the login form shows.
+const checkBanned = (status: number, body: unknown): void => {
+    if (status !== 403 || typeof body !== 'object' || body === null || !localStorage.getItem(TOKEN_KEY)) return;
+    const { banned, message } = body as { banned?: unknown; message?: unknown };
+    if (banned === true) onBanned?.(typeof message === 'string' ? message : undefined);
+};
+
 type ApiResponse<T> =
     | { ok: true; status: number; data: T }
     | { ok: false; status: number; data: { message?: string; error?: string } };
@@ -44,6 +58,7 @@ async function get<T>(url: string): Promise<ApiResponse<T>> {
     });
     syncCorrelationId(res);
     const data = await res.json();
+    checkBanned(res.status, data);
     return res.ok
         ? { ok: true, status: res.status, data: unwrap(data) as T }
         : { ok: false, status: res.status, data: data as { message?: string } };
@@ -57,6 +72,7 @@ async function post<T>(url: string, body: unknown): Promise<ApiResponse<T>> {
     });
     syncCorrelationId(res);
     const data = await res.json();
+    checkBanned(res.status, data);
     return res.ok
         ? { ok: true, status: res.status, data: unwrap(data) as T }
         : { ok: false, status: res.status, data: data as { message?: string } };
@@ -70,6 +86,7 @@ async function patch<T>(url: string, body: unknown): Promise<ApiResponse<T>> {
     });
     syncCorrelationId(res);
     const data = await res.json();
+    checkBanned(res.status, data);
     return res.ok
         ? { ok: true, status: res.status, data: unwrap(data) as T }
         : { ok: false, status: res.status, data: data as { message?: string } };
@@ -84,6 +101,7 @@ async function del(url: string): Promise<{ ok: boolean; status: number; message?
     syncCorrelationId(res);
     if (res.ok) return { ok: true, status: res.status };
     const body = (await res.json().catch(() => null)) as { message?: unknown } | null;
+    checkBanned(res.status, body);
     return {
         ok: false,
         status: res.status,
@@ -105,6 +123,7 @@ async function download(url: string, filename: string): Promise<{ ok: boolean; s
         // A failure still comes back as JSON, so the caller can show the same message it would on
         // any other call.
         const data = await res.json().catch(() => ({}) as { message?: string });
+        checkBanned(res.status, data);
         return { ok: false, status: res.status, message: (data as { message?: string }).message };
     }
 
@@ -131,6 +150,7 @@ async function upload<T>(url: string, file: File): Promise<ApiResponse<T>> {
     });
     syncCorrelationId(res);
     const data = await res.json();
+    checkBanned(res.status, data);
     return res.ok
         ? { ok: true, status: res.status, data: unwrap(data) as T }
         : { ok: false, status: res.status, data: data as { message?: string } };

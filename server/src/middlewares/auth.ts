@@ -1,7 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import config from '../config';
-import { touchLastActive } from '../db/data/users';
+import { findUserById, touchLastActive } from '../db/data/users';
+import { authMessages, getLocale } from '../i18n/translations';
 import { enrichLogContext } from '../log';
 import { plainIp } from '../services/firewall';
 
@@ -35,6 +36,13 @@ export const authMiddleware = (req: Request, res: Response, next: NextFunction) 
     }
 
     const { sub } = res.locals.user as AuthUser;
+
+    // Looked up on every request, as the token stays valid for up to 30 days after a ban.
+    const account = findUserById(sub);
+    if (account?.banned) {
+        const message = account.ban_reason ?? authMessages[getLocale(req.headers['accept-language'])].accountBanned;
+        return res.status(403).json({ ok: false, message, banned: true });
+    }
 
     touchLastActive(sub, req.ip ? plainIp(req.ip) : null);
     return next();

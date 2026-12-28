@@ -50,11 +50,11 @@ const instruments = (): Instruments => {
 
     cached = {
         httpRequests: meter.createCounter('http.server.requests', {
-            description: 'API requests, by route template and status code',
+            description: 'HTTP requests, by route template and status code',
             unit: '{request}',
         }),
         httpDuration: meter.createHistogram('http.server.duration', {
-            description: 'API request latency',
+            description: 'HTTP request latency',
             unit: 'ms',
         }),
         pageViews: meter.createCounter('app.page.views', {
@@ -90,6 +90,32 @@ export const recordHttpRequest = (method: string, route: string, statusCode: num
         'http.response.status_code': statusCode,
     });
     instruments().httpDuration.record(durationMs, { 'http.request.method': method, 'http.route': route });
+};
+
+// ─── Process ──────────────────────────────────────────────────────────────────
+
+// CPU and memory of this process, read once per export rather than recorded by anyone. Called once,
+// after sdk.start(): not part of instruments(), which a server without traffic would never build.
+export const observeProcess = (): void => {
+    const meter = api.metrics.getMeter(METER_NAME, METER_VERSION);
+
+    meter
+        .createObservableCounter('process.cpu.time', {
+            description: 'CPU time used since the process started; its rate is the number of cores in use',
+            unit: 's',
+        })
+        .addCallback((result) => {
+            const { user, system } = process.cpuUsage();
+            result.observe(user / 1_000_000, { 'cpu.mode': 'user' });
+            result.observe(system / 1_000_000, { 'cpu.mode': 'system' });
+        });
+
+    meter
+        .createObservableUpDownCounter('process.memory.usage', {
+            description: 'Physical memory in use (RSS), what the container memory limit counts',
+            unit: 'By',
+        })
+        .addCallback((result) => result.observe(process.memoryUsage.rss()));
 };
 
 // ─── Page views and sessions ──────────────────────────────────────────────────

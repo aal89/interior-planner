@@ -33,7 +33,7 @@ MCP server name) stays `interior-planner`.
 | Site flags | Registration on/off with a custom message, theme toggle on/off |
 | Mail | Branded HTML + text templates (registration, verification, password reset, support reply) with a dev preview at `/dev/mail` |
 | Cron | `POST /api/cron/run` (bearer secret) with a pluggable task list, plus backup endpoints |
-| Observability | Correlation IDs on every request and log line, manual spans, HTTP/page-view/session/auth metrics |
+| Observability | Correlation IDs on every request and log line, manual spans, HTTP/page-view/session/auth metrics, CPU and memory use |
 | Telemetry | Anonymous SPA page views and session length via `/api/telemetry/*` |
 
 ## Quick start

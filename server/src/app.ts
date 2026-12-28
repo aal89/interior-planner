@@ -21,8 +21,8 @@ import { seoRouter } from './routers/seo';
 import { NodeSDK, api, logs, resources, tracing } from '@opentelemetry/sdk-node';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
-import { otlpMetricReader, recordHttpRequest } from './metrics';
-import { routeTemplate } from './utils/route';
+import { observeProcess, otlpMetricReader } from './metrics';
+import { STATIC_ROUTE } from './utils/route';
 import { SERVICE_NAME, SERVICE_VERSION } from './constants';
 import { GUIDE_PAGES, isPagePath } from '../../shared/routes';
 
@@ -77,6 +77,7 @@ if (config.get('deploymentEnv') === 'prod') {
 
     // Only after start(), the stream resolves its logger from the provider the SDK just registered.
     attachOtelLogStream();
+    observeProcess();
 }
 
 const app = express();
@@ -112,6 +113,7 @@ app.use(
         index: false,
         redirect: false,
         setHeaders: (res, file) => {
+            res.locals.route = STATIC_ROUTE;
             // Vite puts a hash of the contents in these names, so a name never gets other contents.
             if (path.relative(path.resolve('public'), file).startsWith(`assets${path.sep}`)) {
                 res.set('Cache-Control', 'public, max-age=31536000, immutable');
@@ -129,9 +131,9 @@ app.use((req, res, next) => {
     const start = Date.now();
     res.on('finish', () => {
         const ms = Date.now() - start;
+        // Only the log line. The metric is recorded in contextMiddleware, which also sees the requests
+        // that never get this far: MCP, static files and visitors the firewall turned away.
         log().info({ method: req.method, url: req.url, status: res.statusCode, ms }, 'Incoming request resolved');
-        // The log line keeps the full url; the metric only ever sees the route template.
-        recordHttpRequest(req.method, routeTemplate(req), res.statusCode, ms);
     });
     next();
 });

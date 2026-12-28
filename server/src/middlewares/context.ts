@@ -1,12 +1,17 @@
 import { NextFunction, Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { context, nonCorrelatedLogger } from '../log';
+import { recordHttpRequest } from '../metrics';
 import { SpanKind, SpanStatusCode, startSpan } from '../trace';
 import { routeTemplate } from '../utils/route';
 
 export const correlationIdHeader = 'x-correlation-id';
 
+// What nginx logs when the client hangs up before there is a response. Express would still say 200.
+const CLIENT_CLOSED_REQUEST = 499;
+
 export const contextMiddleware = (req: Request, res: Response, next: NextFunction): void => {
+    const start = performance.now();
     const correlationId = (req.headers[correlationIdHeader] as string) ?? uuidv4();
     res.set(correlationIdHeader, correlationId);
 
@@ -36,11 +41,14 @@ export const contextMiddleware = (req: Request, res: Response, next: NextFunctio
                     ended = true;
 
                     const route = routeTemplate(req);
+                    const status = res.headersSent ? res.statusCode : CLIENT_CLOSED_REQUEST;
+
+                    recordHttpRequest(req.method, route, status, performance.now() - start);
 
                     span.updateName(`${req.method} ${route}`);
-                    span.setAttributes({ 'http.route': route, 'http.response.status_code': res.statusCode });
+                    span.setAttributes({ 'http.route': route, 'http.response.status_code': status });
 
-                    if (res.statusCode >= 500) {
+                    if (status >= 500) {
                         span.setStatus({ code: SpanStatusCode.ERROR });
                     }
 

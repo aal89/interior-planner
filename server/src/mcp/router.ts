@@ -5,7 +5,7 @@ import { getOAuthProtectedResourceMetadataUrl, mcpAuthRouter } from '@modelconte
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import config from '../config';
 import { APP_NAME } from '../constants';
-import { findUserById } from '../db/data/users';
+import { findUserById, touchLastActive } from '../db/data/users';
 import { log } from '../log';
 import { MCP_SCOPE, oauthProvider } from './oauthProvider';
 import { buildMcpServer } from './server';
@@ -55,6 +55,8 @@ export const createMcpRouter = () => {
                 .status(403)
                 .json({ jsonrpc: '2.0', error: { code: -32001, message: 'This account cannot be used' }, id: null });
         }
+        // An assistant working for them counts as using the account, but its address is not theirs.
+        touchLastActive(user.id, null);
         try {
             const server = buildMcpServer(user.id, req.auth?.clientId ?? null, user.role === 'admin');
             const transport = new StreamableHTTPServerTransport({});

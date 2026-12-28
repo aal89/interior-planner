@@ -1,7 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import config from '../config';
+import { touchLastActive } from '../db/data/users';
 import { enrichLogContext } from '../log';
+import { plainIp } from '../services/firewall';
 
 export type AuthUser = { sub: string; email: string; name: string; role: string };
 
@@ -28,9 +30,12 @@ export const authMiddleware = (req: Request, res: Response, next: NextFunction) 
         // Every log line from here on carries the user id. It is the counterpart to the metrics,
         // which are anonymous by design and can never answer "what happened to this person".
         enrichLogContext({ userId: payload.sub });
-
-        return next();
     } catch {
         return res.status(401).json({ message: 'Invalid or expired token' });
     }
+
+    const { sub } = res.locals.user as AuthUser;
+
+    touchLastActive(sub, req.ip ? plainIp(req.ip) : null);
+    return next();
 };

@@ -86,6 +86,19 @@ export const listPlans = (projectId: string, userId: string): PlanListing[] =>
         )
         .all(projectId, userId) as PlanListing[];
 
+export type PlanName = { id: string; name: string; project_name: string };
+
+/** Every plan of a user, project by project, by names and id only: what the Admin pages may see of them. */
+export const listPlanNames = (userId: string): PlanName[] =>
+    getDb()
+        .prepare(
+            `SELECT pl.id, pl.name, p.name AS project_name
+             FROM plans pl JOIN projects p ON p.id = pl.project_id
+             WHERE p.user_id = ?
+             ORDER BY p.updated_at DESC, p.id, pl.updated_at DESC`,
+        )
+        .all(userId) as PlanName[];
+
 export const getPlan = (id: string, userId: string): Plan | null =>
     getDb()
         .prepare(

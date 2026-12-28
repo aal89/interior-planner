@@ -26,6 +26,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { http } from '@/lib/http';
 import {
+    ArrowDown01Icon,
+    ArrowRight01Icon,
     PencilEdit01Icon,
     Tick01Icon,
     Cancel01Icon,
@@ -37,7 +39,7 @@ import {
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { cn } from '@/lib/utils';
-import { formatDate } from '@/lib/admin';
+import { formatDate, formatDateTime } from '@/lib/admin';
 
 // Part of the Admin pages, so its copy is hardcoded English — see DESIGN_PATTERNS.md.
 
@@ -51,14 +53,62 @@ interface AdminUser {
     banned: number;
     ban_reason: string | null;
     created_at: number;
+    /** Null when they have not used the site since this was first recorded. */
+    last_active_at: number | null;
+    last_ip: string | null;
 }
+
+type PlanName = { id: string; name: string; project_name: string };
 
 type UserPatch = Partial<Pick<AdminUser, 'name' | 'role' | 'lang'>>;
 
 const PAGE_SIZE = 20;
 
+const COLUMN_COUNT = 7;
+
+/** The projects, names and ids of a user's plans, to match with the paths on the Firewall page. Not links, on purpose. */
+const UserPlans = ({ userId }: { userId: string }) => {
+    const [plans, setPlans] = useState<PlanName[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        let gone = false;
+        const load = async () => {
+            const res = await http.get<PlanName[]>(`/api/admin/users/${userId}/plans`).catch(() => null);
+            if (gone) return;
+            if (res?.ok) setPlans(res.data);
+            else setError('Could not load the plans');
+        };
+        load();
+        return () => {
+            gone = true;
+        };
+    }, [userId]);
+
+    if (error) return <p className="text-xs text-destructive">{error}</p>;
+    if (!plans) return <p className="text-xs text-muted-foreground">Loading…</p>;
+    if (plans.length === 0) return <p className="text-xs text-muted-foreground">No plans.</p>;
+
+    return (
+        <ul className="max-h-80 space-y-1 overflow-y-auto text-xs">
+            {plans.map((plan) => (
+                <li key={plan.id} className="flex flex-wrap gap-x-4">
+                    <span className="w-48 truncate text-muted-foreground" title={plan.project_name}>
+                        {plan.project_name}
+                    </span>
+                    <span className="w-48 truncate text-foreground" title={plan.name}>
+                        {plan.name}
+                    </span>
+                    <span className="font-mono text-muted-foreground select-all">{plan.id}</span>
+                </li>
+            ))}
+        </ul>
+    );
+};
+
 function UserRow({ user, onRefresh }: { user: AdminUser; onRefresh: () => void }) {
     const [loading, setLoading] = useState(false);
+    const [expanded, setExpanded] = useState(false);
     const [editingName, setEditingName] = useState(false);
     const [nameValue, setNameValue] = useState(user.name);
     const nameInputRef = useRef<HTMLInputElement>(null);
@@ -139,7 +189,7 @@ function UserRow({ user, onRefresh }: { user: AdminUser; onRefresh: () => void }
 
     return (
         <>
-            <TableRow>
+            <TableRow className="cursor-pointer" onClick={() => setExpanded((open) => !open)}>
                 <TableCell>
                     {editingName ? (
                         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -175,6 +225,19 @@ function UserRow({ user, onRefresh }: { user: AdminUser; onRefresh: () => void }
                         </div>
                     ) : (
                         <div className="group flex items-center gap-1.5">
+                            {/* The whole row toggles; this is the same for the keyboard and screen readers. */}
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setExpanded((open) => !open);
+                                }}
+                                aria-expanded={expanded}
+                                aria-label={`Plans of ${user.name}`}
+                                className="text-muted-foreground"
+                            >
+                                <HugeiconsIcon icon={expanded ? ArrowDown01Icon : ArrowRight01Icon} size={14} />
+                            </button>
                             <div>
                                 <div className="flex items-center gap-1.5">
                                     <p className="font-medium text-foreground">{user.name}</p>
@@ -220,6 +283,20 @@ function UserRow({ user, onRefresh }: { user: AdminUser; onRefresh: () => void }
                 </TableCell>
 
                 <TableCell className="text-xs text-muted-foreground">{formatDate(user.created_at)}</TableCell>
+
+                <TableCell
+                    className="text-xs text-muted-foreground"
+                    title={user.last_active_at === null ? 'Not active since this was first recorded' : undefined}
+                >
+                    {user.last_active_at === null ? '—' : formatDateTime(user.last_active_at)}
+                </TableCell>
+
+                <TableCell className="font-mono text-xs text-muted-foreground">
+                    {/* Selecting the address to copy it should not toggle the row. */}
+                    <span className="cursor-text select-all" onClick={(e) => e.stopPropagation()}>
+                        {user.last_ip ?? '—'}
+                    </span>
+                </TableCell>
 
                 <TableCell>
                     <div onClick={(e) => e.stopPropagation()}>
@@ -378,6 +455,13 @@ function UserRow({ user, onRefresh }: { user: AdminUser; onRefresh: () => void }
                     </div>
                 </TableCell>
             </TableRow>
+            {expanded && (
+                <TableRow className="bg-muted/30 hover:bg-muted/30">
+                    <TableCell colSpan={COLUMN_COUNT} className="pl-8">
+                        <UserPlans userId={user.id} />
+                    </TableCell>
+                </TableRow>
+            )}
         </>
     );
 }
@@ -457,6 +541,8 @@ export function UsersSection() {
                                 <TableRow>
                                     <TableHead>User</TableHead>
                                     <TableHead>Joined</TableHead>
+                                    <TableHead>Last active</TableHead>
+                                    <TableHead>Last IP</TableHead>
                                     <TableHead>Role</TableHead>
                                     <TableHead>Language</TableHead>
                                     <TableHead />

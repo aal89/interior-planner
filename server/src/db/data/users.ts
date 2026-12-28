@@ -1,3 +1,4 @@
+import { nowSec } from '../../utils/time';
 import { getDb } from '../sqlite';
 
 export type User = {
@@ -13,12 +14,16 @@ export type User = {
     password_reset_token: string | null;
     password_reset_token_expires_at: number | null;
     created_at: number;
+    /** To the minute; null when the account has not been used since this was first recorded. */
+    last_active_at: number | null;
+    /** The address they last used the site from; null like last_active_at. */
+    last_ip: string | null;
 };
 
 export type UserSummary = Omit<User, 'password_hash'>;
 
 const USER_COLUMNS =
-    'id, name, email, password_hash, role, banned, ban_reason, email_verified, email_verification_token, password_reset_token, password_reset_token_expires_at, created_at';
+    'id, name, email, password_hash, role, banned, ban_reason, email_verified, email_verification_token, password_reset_token, password_reset_token_expires_at, created_at, last_active_at, last_ip';
 
 export const findUserById = (id: string): User | null => {
     return getDb().prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).get(id) as User | null;
@@ -38,6 +43,20 @@ export const findUserByPasswordResetToken = (token: string): User | null => {
     return getDb()
         .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE password_reset_token = ?`)
         .get(token) as User | null;
+};
+
+/**
+ * Called with every request an account makes; writes at most once a minute, or when the address changed.
+ * Without an address (an AI assistant's request comes from its own servers) the last one is kept.
+ */
+export const touchLastActive = (id: string, ip: string | null): void => {
+    const now = nowSec();
+    getDb()
+        .prepare(
+            `UPDATE users SET last_active_at = ?1, last_ip = COALESCE(?2, last_ip)
+             WHERE id = ?3 AND (last_active_at IS NULL OR last_active_at < ?4 OR (?2 IS NOT NULL AND last_ip IS NOT ?2))`,
+        )
+        .run(now, ip, id, now - 60);
 };
 
 export const setPasswordResetToken = (id: string, token: string, expiresAt: number): void => {
@@ -70,6 +89,7 @@ export const getAllUsersWithLang = (): UserSummaryWithLang[] => {
     return getDb()
         .prepare(
             `SELECT u.id, u.name, u.email, u.role, u.banned, u.ban_reason, u.email_verified, u.created_at,
+                    u.last_active_at, u.last_ip,
                     COALESCE(s.lang, 'en-US') AS lang
              FROM users u
              LEFT JOIN user_settings s ON s.user_id = u.id

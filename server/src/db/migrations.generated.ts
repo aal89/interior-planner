@@ -18,6 +18,9 @@ import * as m20261221140000_ip_access from './migrations/20261221140000_ip_acces
 import * as m20261222120000_plan_underlay_revision from './migrations/20261222120000_plan_underlay_revision';
 import * as m20261227120000_support from './migrations/20261227120000_support';
 import * as m20261228120000_firewall_rules from './migrations/20261228120000_firewall_rules';
+import * as m20261228130000_user_last_login from './migrations/20261228130000_user_last_login';
+import * as m20261228140000_user_last_active from './migrations/20261228140000_user_last_active';
+import * as m20261228150000_user_last_ip from './migrations/20261228150000_user_last_ip';
 
 export const bundledMigrations: Record<string, Knex.Migration> = {
     '20261031120000_init.ts': m20261031120000_init,
@@ -36,4 +39,7 @@ export const bundledMigrations: Record<string, Knex.Migration> = {
     '20261222120000_plan_underlay_revision.ts': m20261222120000_plan_underlay_revision,
     '20261227120000_support.ts': m20261227120000_support,
     '20261228120000_firewall_rules.ts': m20261228120000_firewall_rules,
+    '20261228130000_user_last_login.ts': m20261228130000_user_last_login,
+    '20261228140000_user_last_active.ts': m20261228140000_user_last_active,
+    '20261228150000_user_last_ip.ts': m20261228150000_user_last_ip,
 };

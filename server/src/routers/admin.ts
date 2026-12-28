@@ -1,7 +1,16 @@
 import { type Request, Router } from 'express';
 import { ok } from 'assert';
 import { authMiddleware, adminMiddleware, type AuthUser } from '../middlewares/auth';
-import { getAllUsersWithLang, updateUserRole, updateUserName, deleteUser, banUser, unbanUser } from '../db/data/users';
+import {
+    getAllUsersWithLang,
+    findUserById,
+    updateUserRole,
+    updateUserName,
+    deleteUser,
+    banUser,
+    unbanUser,
+} from '../db/data/users';
+import { listPlanNames } from '../db/data/projects';
 import { getUserSettings, patchUserSettings } from '../db/data/userSettings';
 import { getAllSiteSettings, setSiteSetting } from '../db/data/siteSettings';
 import { deleteFeedback, listFeedback, setFeedbackResolved } from '../db/data/feedback';
@@ -177,6 +186,14 @@ adminRouter.delete('/admin/firewall/rules/:id', authMiddleware, adminMiddleware,
 
 adminRouter.get('/admin/users', authMiddleware, adminMiddleware, (_req, res) => {
     return res.json(getAllUsersWithLang());
+});
+
+// Names and ids only, to match with the paths in the firewall's recent visits; not the plans themselves.
+adminRouter.get('/admin/users/:id/plans', authMiddleware, adminMiddleware, (req, res) => {
+    ok(req.params.id && typeof req.params.id === 'string');
+
+    if (!findUserById(req.params.id)) return res.status(404).json({ ok: false, message: 'Not found' });
+    return res.json({ ok: true, data: listPlanNames(req.params.id) });
 });
 
 adminRouter.patch('/admin/users/:id', authMiddleware, adminMiddleware, (req, res) => {

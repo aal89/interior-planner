@@ -441,6 +441,10 @@ A content page (a guide such as `/plattegrond-tekenen`) needs only two of these:
 language switch and footer link follow from those. Its pictures go in `client/public/guides`. Write for the person
 searching, with a real example, and claim only what the editor does.
 
+The get started page (`/dashboard/get-started`) has its text in both languages in `client/src/i18n/get-started.ts` and
+its screenshots, one per language, in `client/public/get-started`. Update both when the editor changes. The tour
+(`components/EditorTour.tsx`) points at elements marked with `data-tour`; keep the marks when moving those.
+
 Whatever is pre-rendered with its content runs once without a browser: no `window` or `localStorage` while
 rendering, only in effects and handlers.
 
@@ -484,6 +488,7 @@ and `x-correlation-id` are unprefixed by convention.
 | `app_floor_plan_rotation` | Editor view rotation in quarter turns (0–3); turns the view only, not the plan |
 | `app_floor_plan_sketch` | Pencil-style settings (JSON: on/off, thickness, grain, second pass, colour, rug wander, walls); a view preference, not part of the plan |
 | `app_floor_plan_shadow` | Shadow settings (JSON: on/off, strength, softness, distance, direction, walls); a view preference, not part of the plan |
+| `app_editor_tour_done` | `'1'` once the tour of the editor was finished or skipped in this browser; for accounts it is also `user_settings.editor_tour_done` |
 | `app_session_*` | Per-tab telemetry state (sessionStorage) |
 
 `index.html` reads `app_theme` and `app_theme_toggle` in its inline pre-paint script — keep it in

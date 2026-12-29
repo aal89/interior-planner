@@ -53,7 +53,7 @@ export const en = {
         more: 'More',
         emptyTitle: 'Draw your floor plan',
         emptyBody:
-            'Pick the wall tool (W) and click to place the first corner, or import a drawing. No account needed: your plan is saved in this browser.',
+            'Pick the wall tool (W) and click to place the first corner. Already have a drawing? Choose More, Import drawing.',
         hintSelect: 'Click a wall to select it. Drag a wall or its end points to move it. Drag empty space to pan.',
         hintWallIdle: 'Click to place the first corner.',
         hintWallDrawing:
@@ -111,6 +111,67 @@ export const en = {
         hintWindow: 'Click on a wall to place a window.',
         hintStairs:
             'Drag to draw a staircase. It climbs along its longer side, in the direction you drag. Click for a standard flight.',
+    },
+    tour: {
+        menu: 'Tour of the editor',
+        progress: (step: number, count: number) => `${step} of ${count}`,
+        skip: 'Skip tour',
+        back: 'Back',
+        next: 'Next',
+        done: 'Done',
+        showAi: 'How it works',
+        steps: {
+            tools: {
+                title: 'Start with the walls',
+                body: 'Pick the wall tool and click from corner to corner. Then add doors, windows and stairs. Point at a button to see what it does and its shortcut.',
+            },
+            canvas: {
+                title: 'Click anything to change it',
+                body: 'With the select tool (V), click a wall, door or piece of furniture to type its exact size, or drag it. Scroll to zoom, and hold Space while dragging to move around.',
+            },
+            furniture: {
+                title: 'Furnish the rooms',
+                body: 'Click a piece and then your plan, or drag it there. Cabinets, beds and sofas line up against the walls. L opens and closes this library.',
+            },
+            more: {
+                title: 'There is more in here',
+                body: 'Import an existing drawing, give your plan a hand-drawn look, list all the furniture, or make a sheet to print. You can also start this tour again here.',
+            },
+            view: {
+                title: 'See it in 3D',
+                body: 'Switch to 3D at any time to look around your plan or walk through it, and back to 2D to go on drawing.',
+            },
+            ai: {
+                title: 'Or let AI do the drawing',
+                body: 'Connect Claude or ChatGPT and say what you want: “Furnish the living room for a family of four.” It appears right here in your plan.',
+            },
+        },
+    },
+    ai: {
+        button: 'AI',
+        title: 'Work on your plan with AI',
+        body: 'Connect your own AI assistant, such as Claude or ChatGPT, and tell it what you want. It draws and furnishes the plan for you, and you see the changes appear in the editor.',
+        howTitle: 'Connect it once',
+        steps: [
+            'Open Settings and copy the address under AI assistants.',
+            'Add that address as a custom connector in Claude or ChatGPT, and log in when it asks.',
+            'Ask your assistant to work on your plan. Mention its name, so it picks the right one.',
+        ],
+        stepsDemo: [
+            'AI assistants cannot reach this demo: they work on the plans in your account. So make a plan in one of your projects first.',
+            'Connect your assistant in Settings, under AI assistants.',
+            'Ask your assistant to work on your plan. Mention its name, so it picks the right one.',
+        ],
+        connected: 'Connected to {names}. Go there and ask it to work on this plan.',
+        promptsTitle: 'For example, ask',
+        prompts: [
+            'Draw a living room of 6 by 4.5 metres in InterieurPlanner, with a large window to the south.',
+            'Furnish the living room for a family of four, in light wood with a cream sofa.',
+            'Does a bed 180 cm wide fit in the bedroom? Try it.',
+        ],
+        tutorial: 'Read the AI tutorial',
+        openSettings: 'Go to Settings',
+        manage: 'Manage in Settings',
     },
     furniture: {
         library: 'Furniture',
@@ -539,6 +600,7 @@ export const en = {
     dashboardPage: {
         navDashboard: 'Projects',
         navStudio: 'Studio',
+        navGetStarted: 'Get started',
         navSupport: 'Support',
         navSettings: 'Settings',
         unreadReplies: 'unread replies',
@@ -881,6 +943,7 @@ export const en = {
         title: 'AI assistants',
         description: 'Let an AI assistant such as Claude or ChatGPT work on your plans for you.',
         howTo: 'In your assistant, add a custom connector (MCP server) with this address, then log in when it asks:',
+        address: 'Connector address',
         copy: 'Copy',
         copied: 'Copied',
         connected: 'Connected',
@@ -1066,7 +1129,7 @@ export const nl: typeof en = {
         more: 'Meer',
         emptyTitle: 'Teken je plattegrond',
         emptyBody:
-            'Kies het muurgereedschap (W) en klik om de eerste hoek te plaatsen, of importeer een tekening. Geen account nodig: je plattegrond wordt in deze browser bewaard.',
+            'Kies het muurgereedschap (W) en klik om de eerste hoek te plaatsen. Heb je al een tekening? Kies Meer, Tekening importeren.',
         hintSelect:
             'Klik op een muur om hem te selecteren. Sleep een muur of de eindpunten om hem te verplaatsen. Sleep over een leeg vlak om te verschuiven.',
         hintWallIdle: 'Klik om de eerste hoek te plaatsen.',
@@ -1125,6 +1188,67 @@ export const nl: typeof en = {
         hintWindow: 'Klik op een muur om een raam te plaatsen.',
         hintStairs:
             'Sleep om een trap te tekenen. Hij loopt op langs de lange kant, in de richting waarin je sleept. Klik voor een standaardtrap.',
+    },
+    tour: {
+        menu: 'Rondleiding',
+        progress: (step: number, count: number) => `${step} van ${count}`,
+        skip: 'Overslaan',
+        back: 'Terug',
+        next: 'Volgende',
+        done: 'Klaar',
+        showAi: 'Zo werkt het',
+        steps: {
+            tools: {
+                title: 'Begin met de muren',
+                body: 'Kies het muurgereedschap en klik van hoek naar hoek. Zet er daarna deuren, ramen en trappen in. Wijs een knop aan om te zien wat hij doet en welke sneltoets erbij hoort.',
+            },
+            canvas: {
+                title: 'Klik op iets om het aan te passen',
+                body: 'Klik met het selectiegereedschap (V) op een muur, deur of meubel om de precieze maat in te typen, of sleep het. Scroll om te zoomen en houd de spatiebalk ingedrukt terwijl je sleept om te verschuiven.',
+            },
+            furniture: {
+                title: 'Richt de kamers in',
+                body: 'Klik op een meubel en dan in je plattegrond, of sleep het erheen. Kasten, bedden en banken gaan vanzelf tegen de muur staan. Met L open en sluit je deze bibliotheek.',
+            },
+            more: {
+                title: 'Hier zit nog meer',
+                body: 'Importeer een bestaande tekening, geef je plattegrond een handgetekende look, zet alle meubels op een rij of maak een blad om te printen. Je kunt deze rondleiding hier ook opnieuw starten.',
+            },
+            view: {
+                title: 'Bekijk het in 3D',
+                body: 'Schakel wanneer je wilt naar 3D om rond te kijken of door je plattegrond te lopen, en terug naar 2D om verder te tekenen.',
+            },
+            ai: {
+                title: 'Of laat AI het tekenen',
+                body: 'Koppel Claude of ChatGPT en zeg wat je wilt: “Richt de woonkamer in voor een gezin van vier.” Het verschijnt hier in je plattegrond.',
+            },
+        },
+    },
+    ai: {
+        button: 'AI',
+        title: 'Met AI aan je plattegrond werken',
+        body: 'Koppel je eigen AI-assistent, zoals Claude of ChatGPT, en vertel wat je wilt. Hij tekent de plattegrond en richt hem in, en je ziet de wijzigingen in de editor verschijnen.',
+        howTitle: 'Eén keer koppelen',
+        steps: [
+            'Open Instellingen en kopieer het adres onder AI-assistenten.',
+            'Voeg dat adres in Claude of ChatGPT toe als eigen connector en log in als daarom gevraagd wordt.',
+            'Vraag je assistent om aan je plattegrond te werken. Noem de naam erbij, dan kiest hij de juiste.',
+        ],
+        stepsDemo: [
+            'AI-assistenten kunnen niet bij deze demo: ze werken aan de plattegronden in je account. Maak dus eerst een plattegrond in een van je projecten.',
+            'Koppel je assistent in Instellingen, onder AI-assistenten.',
+            'Vraag je assistent om aan je plattegrond te werken. Noem de naam erbij, dan kiest hij de juiste.',
+        ],
+        connected: 'Gekoppeld aan {names}. Vraag daar om aan deze plattegrond te werken.',
+        promptsTitle: 'Vraag bijvoorbeeld',
+        prompts: [
+            'Teken in InterieurPlanner een woonkamer van 6 bij 4,5 meter met een groot raam op het zuiden.',
+            'Richt de woonkamer in voor een gezin van vier, in licht hout met een crèmekleurige bank.',
+            'Past er een bed van 180 cm breed in de slaapkamer? Probeer het eens.',
+        ],
+        tutorial: 'Lees de uitleg over AI',
+        openSettings: 'Naar Instellingen',
+        manage: 'Beheren in Instellingen',
     },
     furniture: {
         library: 'Meubels',
@@ -1557,6 +1681,7 @@ export const nl: typeof en = {
     dashboardPage: {
         navDashboard: 'Projecten',
         navStudio: 'Studio',
+        navGetStarted: 'Aan de slag',
         navSupport: 'Support',
         navSettings: 'Instellingen',
         unreadReplies: 'ongelezen antwoorden',
@@ -1906,6 +2031,7 @@ export const nl: typeof en = {
         title: 'AI-assistenten',
         description: 'Laat een AI-assistent zoals Claude of ChatGPT voor je aan je plattegronden werken.',
         howTo: 'Voeg in je assistent een eigen connector (MCP-server) toe met dit adres en log in als daarom gevraagd wordt:',
+        address: 'Adres van de connector',
         copy: 'Kopiëren',
         copied: 'Gekopieerd',
         connected: 'Gekoppeld',

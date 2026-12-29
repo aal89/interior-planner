@@ -44,6 +44,7 @@ export const PAGE_ROUTES: string[] = [
     '/dashboard',
     '/dashboard/projects/:id',
     '/dashboard/studio',
+    '/dashboard/get-started',
     '/dashboard/support',
     '/dashboard/support/:id',
     '/dashboard/settings',

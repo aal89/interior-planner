@@ -12,6 +12,8 @@ import {
     ImageUpload01Icon,
     Presentation01Icon,
     ShoppingCart01Icon,
+    SparklesIcon,
+    Route01Icon,
     Share08Icon,
     MagnetIcon,
     Menu01Icon,
@@ -35,6 +37,8 @@ import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { type FinishStretch, FloorPlanCanvas, type Selection, type Tool } from '@/components/FloorPlanCanvas';
+import { AiDialog } from '@/components/AiDialog';
+import { EditorTour, type TourStep } from '@/components/EditorTour';
 import { DrawingDialog, type ScaledDrawing } from '@/components/DrawingDialog';
 import { FloorPlanImportDialog } from '@/components/FloorPlanImportDialog';
 import { RescaleDialog } from '@/components/RescaleDialog';
@@ -71,6 +75,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Toggle } from '@/components/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLanguage } from '@/context/LanguageContext';
+import { useEditorTour } from '@/hooks/use-editor-tour';
 import { type PlanSource, useFloorPlan } from '@/hooks/use-floor-plan';
 import { type UnderlaySource, useUnderlay } from '@/hooks/use-underlay';
 import { type Underlay, underlaySized } from '@shared/underlay';
@@ -190,11 +195,14 @@ export const FloorPlanEditor = ({
     source,
     status,
     onShare,
+    demo = false,
 }: {
     source: { plan: PlanSource; underlay: UnderlaySource; settings: SettingsSource };
     status: React.ReactNode;
     /** Offers the plan's view-only link in the More menu (only for a plan saved in a project). */
     onShare?: () => void;
+    /** The plan is the demo's, which AI assistants cannot reach. */
+    demo?: boolean;
 }) => {
     const { t } = useLanguage();
     const { plan, commit, undo, redo, clear, canUndo, canRedo } = useFloorPlan(source.plan);
@@ -220,6 +228,8 @@ export const FloorPlanEditor = ({
     /** The dialog for the drawing under the plan: to choose one, or to set the scale of the one there. */
     const [drawingDialog, setDrawingDialog] = useState<'choose' | 'scale' | null>(null);
     const [sheetOpen, setSheetOpen] = useState(false);
+    const [aiOpen, setAiOpen] = useState(false);
+    const tour = useEditorTour();
     /** Length (cm) of the distance just measured with the rescale tool, while asking for its real length. */
     const [rescaleMeasured, setRescaleMeasured] = useState<number | null>(null);
     const slot = useEditorSettings(source.settings);
@@ -286,6 +296,11 @@ export const FloorPlanEditor = ({
         if (next === '3d') setSelection(null);
         // Back from 3D, the drawing is found where it always is: in the middle.
         else if (view === '3d') setCenterRequest((n) => n + 1);
+    };
+
+    /** The tour shows the library, which is otherwise tucked away in a menu; it stays open to start with. */
+    const onTourStep = (step: TourStep) => {
+        if (step === 'furniture') setDrawer('furniture');
     };
 
     const deleteSelected = () => {
@@ -555,7 +570,7 @@ export const FloorPlanEditor = ({
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            if (isTypingTarget(e.target) || importOpen) return;
+            if (isTypingTarget(e.target) || importOpen || aiOpen || tour.open) return;
             const mod = e.metaKey || e.ctrlKey;
             const key = e.key.toLowerCase();
             if (mod && key === 'z') {
@@ -647,6 +662,7 @@ export const FloorPlanEditor = ({
                     className="flex shrink-0 rounded-4xl border border-border p-0.5"
                     role="group"
                     aria-label={t.view3d.switchView}
+                    data-tour="view"
                 >
                     {(['2d', '3d'] as const).map((value) => (
                         <Toggle
@@ -686,7 +702,12 @@ export const FloorPlanEditor = ({
                     </>
                 ) : (
                     <>
-                        <div className="flex items-center gap-0.5" role="toolbar" aria-label={t.editor.toolWall}>
+                        <div
+                            className="flex items-center gap-0.5"
+                            role="toolbar"
+                            aria-label={t.editor.toolWall}
+                            data-tour="tools"
+                        >
                             {tools.map(({ value, label, icon }) => (
                                 <Tooltip key={value}>
                                     <TooltipTrigger
@@ -785,7 +806,15 @@ export const FloorPlanEditor = ({
 
                         <DropdownMenu>
                             <DropdownMenuTrigger
-                                render={<Button variant="outline" size="sm" className="relative shrink-0" />}
+                                render={
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        // In sight beside the AI button, however far the toolbar scrolls.
+                                        className="sticky right-17 z-10 shrink-0 bg-background dark:bg-background"
+                                        data-tour="more"
+                                    />
+                                }
                             >
                                 <HugeiconsIcon icon={Menu01Icon} data-icon="inline-start" />
                                 {t.editor.more}
@@ -866,6 +895,11 @@ export const FloorPlanEditor = ({
                                         </DropdownMenuItem>
                                     </>
                                 )}
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onClick={tour.start}>
+                                    <HugeiconsIcon icon={Route01Icon} />
+                                    {t.tour.menu}
+                                </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </>
@@ -873,6 +907,26 @@ export const FloorPlanEditor = ({
                 <span className="ml-auto hidden shrink-0 items-center gap-2 text-xs text-muted-foreground sm:flex">
                     {status}
                 </span>
+                {/* Stays in sight: the toolbar is wider than many laptop screens, and scrolls. */}
+                <div className="sticky -right-3 z-10 -mr-3 -ml-2 flex h-full shrink-0 items-center bg-background pr-3 pl-1">
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="border-brand/60 bg-brand/10 hover:bg-brand/20 dark:bg-brand/10 dark:hover:bg-brand/20"
+                                    onClick={() => setAiOpen(true)}
+                                    data-tour="ai"
+                                />
+                            }
+                        >
+                            <HugeiconsIcon icon={SparklesIcon} data-icon="inline-start" />
+                            {t.ai.button}
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom">{t.ai.title}</TooltipContent>
+                    </Tooltip>
+                </div>
             </div>
 
             {view === '3d' && (
@@ -950,7 +1004,7 @@ export const FloorPlanEditor = ({
                         onClose={() => setDrawer(null)}
                     />
                 )}
-                <div className="relative min-w-0 flex-1">
+                <div className="relative min-w-0 flex-1" data-tour="canvas">
                     <FloorPlanCanvas
                         plan={plan}
                         onCommit={commit}
@@ -1088,6 +1142,18 @@ export const FloorPlanEditor = ({
                 </div>
             </div>
 
+            {/* It points at things of the 2D view. */}
+            {tour.open && view === '2d' && (
+                <EditorTour
+                    onStep={onTourStep}
+                    onClose={tour.finish}
+                    onShowAi={() => {
+                        tour.finish();
+                        setAiOpen(true);
+                    }}
+                />
+            )}
+            <AiDialog open={aiOpen} onOpenChange={setAiOpen} demo={demo} />
             <FloorPlanImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={importDrawing} />
             <DrawingDialog
                 open={drawingDialog !== null}

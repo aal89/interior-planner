@@ -3,6 +3,7 @@ import {
     DashboardSquare01Icon,
     Logout01Icon,
     PaintBrush01Icon,
+    Rocket01Icon,
     Settings01Icon,
     UserShield01Icon,
 } from '@hugeicons/core-free-icons';
@@ -35,11 +36,12 @@ import { useSupportCounts } from '@/hooks/use-support-counts';
 
 // To add a dashboard page: add an id here, an icon and a path below, a label in NAV_ITEMS, and a
 // child <Route> under /dashboard in App.tsx (plus the route pattern in lib/telemetry.ts).
-type NavId = 'dashboard' | 'studio' | 'support' | 'settings' | 'admin';
+type NavId = 'dashboard' | 'studio' | 'getStarted' | 'support' | 'settings' | 'admin';
 
 const NAV_ICONS: Record<NavId, typeof DashboardSquare01Icon> = {
     dashboard: DashboardSquare01Icon,
     studio: PaintBrush01Icon,
+    getStarted: Rocket01Icon,
     support: BubbleChatQuestionIcon,
     settings: Settings01Icon,
     admin: UserShield01Icon,
@@ -48,6 +50,7 @@ const NAV_ICONS: Record<NavId, typeof DashboardSquare01Icon> = {
 const NAV_PATHS: Record<NavId, string> = {
     dashboard: '/dashboard',
     studio: '/dashboard/studio',
+    getStarted: '/dashboard/get-started',
     support: '/dashboard/support',
     settings: '/dashboard/settings',
     admin: '/dashboard/admin',
@@ -107,6 +110,7 @@ export function DashboardPage({ actions }: DashboardPageProps) {
     const NAV_ITEMS: NavItem[] = [
         { id: 'dashboard', label: t.dashboardPage.navDashboard },
         { id: 'studio', label: t.dashboardPage.navStudio },
+        { id: 'getStarted', label: t.dashboardPage.navGetStarted },
         {
             id: 'support',
             label: t.dashboardPage.navSupport,

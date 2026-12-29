@@ -6,18 +6,24 @@ import { getDb } from '../sqlite';
 export type UserSettings = {
     user_id: string;
     lang: string;
+    /** They finished or skipped the tour of the editor. */
+    editor_tour_done: boolean;
     updated_at: number;
 };
+
+type UserSettingsRow = Omit<UserSettings, 'editor_tour_done'> & { editor_tour_done: number };
 
 export const getUserSettings = (userId: string): UserSettings => {
     const db = getDb();
     const now = Math.floor(Date.now() / 1000);
     db.prepare('INSERT OR IGNORE INTO user_settings (user_id, updated_at) VALUES (?, ?)').run(userId, now);
-    return db.prepare('SELECT * FROM user_settings WHERE user_id = ?').get(userId) as UserSettings;
+    const row = db.prepare('SELECT * FROM user_settings WHERE user_id = ?').get(userId) as UserSettingsRow;
+    return { ...row, editor_tour_done: row.editor_tour_done === 1 };
 };
 
 export type SettingsPatch = {
     lang?: string;
+    editor_tour_done?: boolean;
 };
 
 export const patchUserSettings = (userId: string, patch: SettingsPatch): void => {
@@ -28,6 +34,10 @@ export const patchUserSettings = (userId: string, patch: SettingsPatch): void =>
     if ('lang' in patch) {
         updates.push('lang = ?');
         values.push(patch.lang);
+    }
+    if ('editor_tour_done' in patch) {
+        updates.push('editor_tour_done = ?');
+        values.push(patch.editor_tour_done ? 1 : 0);
     }
 
     if (updates.length === 0) return;

@@ -21,6 +21,7 @@ import * as m20261228120000_firewall_rules from './migrations/20261228120000_fir
 import * as m20261228130000_user_last_login from './migrations/20261228130000_user_last_login';
 import * as m20261228140000_user_last_active from './migrations/20261228140000_user_last_active';
 import * as m20261228150000_user_last_ip from './migrations/20261228150000_user_last_ip';
+import * as m20261229120000_editor_tour from './migrations/20261229120000_editor_tour';
 
 export const bundledMigrations: Record<string, Knex.Migration> = {
     '20261031120000_init.ts': m20261031120000_init,
@@ -42,4 +43,5 @@ export const bundledMigrations: Record<string, Knex.Migration> = {
     '20261228130000_user_last_login.ts': m20261228130000_user_last_login,
     '20261228140000_user_last_active.ts': m20261228140000_user_last_active,
     '20261228150000_user_last_ip.ts': m20261228150000_user_last_ip,
+    '20261229120000_editor_tour.ts': m20261229120000_editor_tour,
 };

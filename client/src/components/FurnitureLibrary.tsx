@@ -105,6 +105,7 @@ export const FurnitureLibrary = ({
         <aside
             className="flex w-72 shrink-0 flex-col border-r border-border bg-background"
             aria-label={t.furniture.library}
+            data-tour="furniture"
         >
             <div className="flex items-center justify-between px-3 pt-3">
                 <h2 className="text-sm font-semibold text-foreground">{t.furniture.library}</h2>

@@ -18,12 +18,15 @@ settingsRouter.get('/settings', authMiddleware, (_req, res) => {
         email: user.email,
         email_verified: fullUser?.email_verified === 1,
         lang: settings.lang,
+        editor_tour_done: settings.editor_tour_done,
     });
 });
 
 settingsRouter.patch('/settings', authMiddleware, (req, res) => {
     const user = res.locals.user as AuthUser;
-    const { name, lang } = req.body ?? {};
+    const { name, lang, editor_tour_done } = req.body ?? {};
+    if (editor_tour_done !== undefined && typeof editor_tour_done !== 'boolean')
+        return res.status(400).json({ message: 'editor_tour_done must be a boolean' });
 
     let newToken: string | undefined;
 
@@ -39,6 +42,7 @@ settingsRouter.patch('/settings', authMiddleware, (req, res) => {
 
     const patch: SettingsPatch = {};
     if (lang !== undefined && (ALLOWED_LANGS as readonly string[]).includes(lang)) patch.lang = lang;
+    if (editor_tour_done !== undefined) patch.editor_tour_done = editor_tour_done;
 
     patchUserSettings(user.sub, patch);
 

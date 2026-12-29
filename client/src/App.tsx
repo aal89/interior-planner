@@ -18,6 +18,7 @@ import { PageHead } from '@/components/PageHead';
 import { PageTelemetry } from '@/components/PageTelemetry';
 import { HOME_PATHS, storedLocale } from '@/lib/languages';
 import { ForgotPassword } from '@/pages/ForgotPassword';
+import { GetStarted } from '@/pages/GetStarted';
 import { Guide } from '@/pages/Guide';
 import { Landing } from '@/pages/Landing';
 import { Login } from '@/pages/Login';
@@ -82,6 +83,7 @@ function App() {
                                     <Route index element={<Projects />} />
                                     <Route path="projects/:id" element={<Project />} />
                                     <Route path="studio" element={<Studio />} />
+                                    <Route path="get-started" element={<GetStarted />} />
                                     <Route path="support" element={<Support />} />
                                     <Route path="support/:id" element={<SupportTicket />} />
                                     <Route path="settings" element={<Settings />} />

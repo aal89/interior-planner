@@ -136,7 +136,7 @@ export const Editor = () => {
                     isMobile ? (
                         <PlanViewer key={generation} plan={demo.plan} settings={demo.settings} />
                     ) : (
-                        <FloorPlanEditor key={generation} source={source} status={status} />
+                        <FloorPlanEditor key={generation} source={source} status={status} demo />
                     )
                 ) : (
                     <div className="flex h-full items-center justify-center">

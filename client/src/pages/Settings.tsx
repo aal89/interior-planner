@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { CheckmarkCircle02Icon, AlertCircleIcon, Logout01Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 
+import { ConnectorAddress } from '@/components/CopyParts';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { ThemeSelector } from '@/components/ThemeSelector';
 import { Button } from '@/components/ui/button';
@@ -10,11 +11,23 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useTheme } from '@/context/ThemeContext';
+import { useHashScroll } from '@/hooks/use-hash-scroll';
 import { http } from '@/lib/http';
 
-function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+function Section({
+    id,
+    title,
+    description,
+    children,
+}: {
+    /** For links straight to it (#id). */
+    id?: string;
+    title: string;
+    description?: string;
+    children: React.ReactNode;
+}) {
     return (
-        <div className="rounded-xl border border-border bg-card">
+        <div id={id} className="scroll-mt-4 rounded-xl border border-border bg-card">
             <div className="border-b border-border px-5 py-4">
                 <h3 className="text-sm font-semibold text-foreground">{title}</h3>
                 {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
@@ -42,8 +55,8 @@ type Connection = { client_id: string; name: string; connected_at: number; last_
 function ConnectedApps() {
     const { t, lang } = useLanguage();
     const [connections, setConnections] = useState<Connection[] | null>(null);
-    const [copied, setCopied] = useState(false);
-    const address = `${window.location.origin}/mcp`;
+    // Here, not in the page: this shows only once the page has loaded.
+    useHashScroll();
     const date = (sec: number) =>
         new Date(sec * 1000).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -58,22 +71,10 @@ function ConnectedApps() {
     };
 
     return (
-        <Section title={t.connections.title} description={t.connections.description}>
+        <Section id="ai-assistants" title={t.connections.title} description={t.connections.description}>
             <div className="flex flex-col gap-1.5">
                 <p className="text-sm text-foreground">{t.connections.howTo}</p>
-                <div className="flex gap-2">
-                    <Input readOnly value={address} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
-                    <Button
-                        variant="outline"
-                        onClick={() => {
-                            void navigator.clipboard.writeText(address);
-                            setCopied(true);
-                            setTimeout(() => setCopied(false), 1500);
-                        }}
-                    >
-                        {copied ? t.connections.copied : t.connections.copy}
-                    </Button>
-                </div>
+                <ConnectorAddress />
             </div>
             <div className="flex flex-col gap-2">
                 <p className="text-sm font-medium text-foreground">{t.connections.connected}</p>

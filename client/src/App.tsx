@@ -1,4 +1,4 @@
-import { GUIDE_PAGES } from '@shared/routes';
+import { GUIDE_PAGES, PRIVACY_PATHS } from '@shared/routes';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import { AuthProvider } from '@/context/AuthContext';
@@ -6,6 +6,7 @@ import { LanguageProvider } from '@/context/LanguageContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { CookieConsent } from '@/components/CookieConsent';
 import { DatabaseSection } from '@/components/AdminDatabase';
 import { FeedbackSection } from '@/components/AdminFeedback';
 import { FirewallSection } from '@/components/AdminFirewall';
@@ -26,6 +27,7 @@ import { ResetPassword } from '@/pages/ResetPassword';
 import { Signup } from '@/pages/Signup';
 import { Editor } from '@/pages/Editor';
 import { PlanEditor } from '@/pages/PlanEditor';
+import { Privacy } from '@/pages/Privacy';
 import { Project } from '@/pages/Project';
 import { OAuthConsent } from '@/pages/OAuthConsent';
 import { Projects } from '@/pages/Projects';
@@ -58,12 +60,16 @@ function App() {
                             {/* Inside AuthProvider so a page view knows whether it was logged in. */}
                             <PageTelemetry />
                             <PageHead />
+                            <CookieConsent />
                             <Routes>
                                 <Route path="/" element={<Home />} />
                                 <Route path="/nl" element={<Landing />} />
                                 <Route path="/en" element={<Landing />} />
                                 {GUIDE_PAGES.map((page) => (
                                     <Route key={page.path} path={page.path} element={<Guide id={page.id} />} />
+                                ))}
+                                {Object.values(PRIVACY_PATHS).map((path) => (
+                                    <Route key={path} path={path} element={<Privacy />} />
                                 ))}
                                 <Route path="/editor" element={<Editor />} />
                                 <Route path="/login" element={<Login />} />

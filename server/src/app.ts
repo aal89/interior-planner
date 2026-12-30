@@ -24,7 +24,7 @@ import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { observeProcess, otlpMetricReader } from './metrics';
 import { STATIC_ROUTE } from './utils/route';
 import { SERVICE_NAME, SERVICE_VERSION } from './constants';
-import { GUIDE_PAGES, isPagePath } from '../../shared/routes';
+import { GUIDE_PAGES, isPagePath, PRIVACY_PATHS } from '../../shared/routes';
 
 process.on('uncaughtException', (err, origin) => {
     try {
@@ -152,6 +152,8 @@ const PRERENDERED: Record<string, string> = {
     '/editor': 'editor.html',
     '/login': 'login.html',
     '/signup': 'signup.html',
+    [PRIVACY_PATHS['nl-NL']]: 'privacy.nl.html',
+    [PRIVACY_PATHS['en-US']]: 'privacy.en.html',
     ...Object.fromEntries(GUIDE_PAGES.map((page) => [page.path, page.file])),
 };
 

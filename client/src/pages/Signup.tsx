@@ -1,3 +1,4 @@
+import { PRIVACY_PATHS } from '@shared/routes';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -7,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
+import { PRIVACY } from '@/i18n/privacy';
 import { http } from '@/lib/http';
 import type { AuthUser } from '@/context/AuthContext';
 
@@ -124,6 +126,17 @@ export function Signup() {
                                 placeholder="••••••••"
                             />
                         </div>
+
+                        <p className="text-xs text-muted-foreground">
+                            {t.signup.privacy} {/* In a new tab, so what is filled in here stays. */}
+                            <Link
+                                to={PRIVACY_PATHS[lang]}
+                                target="_blank"
+                                className="font-medium text-brand-strong hover:underline dark:text-brand"
+                            >
+                                {PRIVACY[lang].link}
+                            </Link>
+                        </p>
 
                         {error && <p className="text-sm text-destructive">{error}</p>}
 

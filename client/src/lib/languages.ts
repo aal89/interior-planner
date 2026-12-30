@@ -1,4 +1,4 @@
-import { GUIDE_IDS, GUIDE_PATHS, type GuideId } from '@shared/routes';
+import { GUIDE_IDS, GUIDE_PATHS, type GuideId, PRIVACY_PATHS } from '@shared/routes';
 
 import { storageKey } from '@/lib/app';
 
@@ -33,7 +33,9 @@ export const guideOfPath = (pathname: string): GuideId | null => {
 export const translationsOfPath = (pathname: string): Record<Locale, string> | null => {
     const guide = guideOfPath(pathname);
     if (guide) return GUIDE_PATHS[guide];
-    return ['', '/nl', '/en'].includes(normalized(pathname)) ? HOME_PATHS : null;
+    const path = normalized(pathname);
+    if (Object.values(PRIVACY_PATHS).some((p) => p === path)) return PRIVACY_PATHS;
+    return ['', '/nl', '/en'].includes(path) ? HOME_PATHS : null;
 };
 
 /** The language an address is in, or null for the pages that follow the visitor's own choice. */

@@ -1,10 +1,12 @@
-import { GUIDE_IDS, GUIDE_PATHS } from '@shared/routes';
+import { GUIDE_IDS, GUIDE_PATHS, PRIVACY_PATHS } from '@shared/routes';
 import { Link } from 'react-router-dom';
 
 import { AppLogo } from '@/components/AppLogo';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { GUIDES } from '@/i18n/guides';
+import { PRIVACY } from '@/i18n/privacy';
+import { setAdChoice } from '@/lib/ads';
 import { APP_NAME } from '@/lib/app';
 
 /** The foot of the public pages, with links to all of them. */
@@ -82,8 +84,18 @@ export const PublicFooter = () => {
                     </ul>
                 </div>
             </div>
-            <div className="mx-auto max-w-6xl border-t border-border px-4 py-6 text-xs text-muted-foreground md:px-6">
-                © {new Date().getFullYear()} {APP_NAME}
+            <div className="mx-auto flex max-w-6xl justify-between gap-4 border-t border-border px-4 py-6 text-xs text-muted-foreground md:px-6">
+                <span>
+                    © {new Date().getFullYear()} {APP_NAME}
+                </span>
+                <span className="flex gap-4">
+                    <Link to={PRIVACY_PATHS[lang]} className="hover:text-foreground">
+                        {PRIVACY[lang].link}
+                    </Link>
+                    <button type="button" onClick={() => setAdChoice(null)} className="hover:text-foreground">
+                        {t.cookieConsent.change}
+                    </button>
+                </span>
             </div>
         </footer>
     );

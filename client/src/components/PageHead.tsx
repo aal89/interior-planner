@@ -1,9 +1,11 @@
+import { PRIVACY_PATHS } from '@shared/routes';
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { useLanguage } from '@/context/LanguageContext';
 import { APP_NAME } from '@/lib/app';
 import { GUIDES } from '@/i18n/guides';
+import { PRIVACY } from '@/i18n/privacy';
 import { guideOfPath, localeOfPath } from '@/lib/languages';
 
 // Renders nothing: keeps the tab's title and the document's language right while someone moves through the
@@ -24,13 +26,14 @@ export const PageHead = () => {
             '/editor': t.seo.editorTitle,
             '/login': t.seo.loginTitle,
             '/signup': t.seo.signupTitle,
+            [PRIVACY_PATHS[lang]]: PRIVACY[lang].seoTitle,
         };
         const guide = guideOfPath(pathname);
         if (guide) {
             document.title = GUIDES[guide][lang].seoTitle;
             return;
         }
-        document.title = localeOfPath(pathname) ? t.seo.homeTitle : (titles[path] ?? APP_NAME);
+        document.title = titles[path] ?? (localeOfPath(pathname) ? t.seo.homeTitle : APP_NAME);
     }, [pathname, lang, t]);
 
     return null;

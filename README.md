@@ -36,6 +36,8 @@ MCP server name) stays `interior-planner`.
 | Cron | `POST /api/cron/run` (bearer secret) with a pluggable task list, plus backup endpoints |
 | Observability | Correlation IDs on every request and log line, manual spans, HTTP/page-view/session/auth metrics, CPU and memory use |
 | Telemetry | Anonymous SPA page views and session length via `/api/telemetry/*` |
+| Google Ads | The Google Ads tag (`client/src/lib/ads.ts`), loaded only after a visitor accepts it in the banner on the landing and content pages; the footer has a link to change that choice |
+| Privacy page | `/privacy` and `/en/privacy`: what is kept about people, why and for how long (`client/src/i18n/privacy.ts`); update it when that changes. Who is responsible is `PRIVACY_CONTACT` in `client/src/lib/app.ts` |
 
 ## Quick start
 

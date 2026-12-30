@@ -5,7 +5,7 @@
 // browser the app then renders over them as usual (createRoot, no hydration).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { GUIDE_PAGES, GUIDE_PATHS } from '@shared/routes';
+import { GUIDE_PAGES, GUIDE_PATHS, PRIVACY_PATHS } from '@shared/routes';
 import { renderToString } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom';
 
@@ -14,11 +14,13 @@ import { AuthProvider } from '@/context/AuthContext';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { GUIDES } from '@/i18n/guides';
+import { PRIVACY } from '@/i18n/privacy';
 import { en, nl } from '@/i18n/translations';
 import { APP_NAME, SITE_URL } from '@/lib/app';
 import { HOME_PATHS, type Locale } from '@/lib/languages';
 import { Guide } from '@/pages/Guide';
 import { Landing } from '@/pages/Landing';
+import { Privacy } from '@/pages/Privacy';
 
 const DIST = path.resolve(import.meta.dirname, process.argv[2] ?? '../dist');
 
@@ -161,6 +163,18 @@ for (const { id, lang, path: pagePath, file } of GUIDE_PAGES) {
         description: guide.description,
         head: [...alternates(GUIDE_PATHS[id]), breadcrumb(lang, guide.link, pagePath)],
         body: renderPage(pagePath, <Guide id={id} />),
+    });
+}
+
+for (const lang of ['nl-NL', 'en-US'] as const) {
+    writePage({
+        file: `privacy.${lang.slice(0, 2)}.html`,
+        lang,
+        path: PRIVACY_PATHS[lang],
+        title: PRIVACY[lang].seoTitle,
+        description: PRIVACY[lang].description,
+        head: alternates(PRIVACY_PATHS),
+        body: renderPage(PRIVACY_PATHS[lang], <Privacy />),
     });
 }
 

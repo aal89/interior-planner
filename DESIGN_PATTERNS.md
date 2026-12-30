@@ -489,6 +489,7 @@ and `x-correlation-id` are unprefixed by convention.
 | `app_floor_plan_sketch` | Pencil-style settings (JSON: on/off, thickness, grain, second pass, colour, rug wander, walls); a view preference, not part of the plan |
 | `app_floor_plan_shadow` | Shadow settings (JSON: on/off, strength, softness, distance, direction, walls); a view preference, not part of the plan |
 | `app_editor_tour_done` | `'1'` once the tour of the editor was finished or skipped in this browser; for accounts it is also `user_settings.editor_tour_done` |
+| `app_cookie_consent` | `'granted'` \| `'denied'`: whether Google Ads may measure the visit; absent means not asked yet |
 | `app_session_*` | Per-tab telemetry state (sessionStorage) |
 
 `index.html` reads `app_theme` and `app_theme_toggle` in its inline pre-paint script — keep it in

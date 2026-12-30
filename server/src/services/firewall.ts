@@ -65,6 +65,15 @@ const CRAWLER_SOURCES: Source[] = [
         least: 1,
     },
     {
+        // AdsBot, which checks the pages our Google ads lead to: an ad whose page it cannot open is
+        // disapproved. Not in Googlebot's list.
+        key: 'crawler:google-special',
+        name: 'Google AdsBot',
+        url: 'https://developers.google.com/static/search/apis/ipranges/special-crawlers.json',
+        parse: prefixList,
+        least: 1,
+    },
+    {
         key: 'crawler:bingbot',
         name: 'Bingbot',
         url: 'https://www.bing.com/toolbox/bingbot.json',

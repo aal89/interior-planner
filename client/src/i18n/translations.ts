@@ -554,6 +554,7 @@ export const en = {
         forgotPassword: 'Forgot password?',
     },
     signup: {
+        privacy: 'Read what we do with your data:',
         title: 'Create an account',
         subtitle: 'Fill in your details to get started.',
         name: 'Name',
@@ -629,6 +630,14 @@ export const en = {
         loadError: 'Could not load the plan',
         updated: 'This plan was changed: you are seeing the latest version.',
         madeWith: 'Made with',
+    },
+    cookieConsent: {
+        title: 'Cookies on InterieurPlanner',
+        body: 'We store what the site needs to work, such as your language and login. If you agree, we also use cookies from Google to measure how visitors find us. You can change your choice at the bottom of the page.',
+        more: 'Privacy and cookies',
+        accept: 'Accept',
+        deny: 'Decline',
+        change: 'Cookie choice',
     },
     smallScreen: {
         title: 'The editor needs a bigger screen',
@@ -989,9 +998,11 @@ export const en = {
         saveChanges: 'Save changes',
         dangerZone: 'Danger zone',
         deleteAccount: 'Delete account',
-        deleteAccountDesc: 'Permanently remove your account and all of its data. This cannot be undone.',
+        deleteAccountDesc:
+            'Permanently remove your account, projects and floor plans. Furniture you made in the Studio and feedback from your AI assistant stay, but are no longer linked to you. This cannot be undone.',
         deleteConfirmTitle: 'Delete your account?',
-        deleteConfirmBody: 'This will permanently delete your account and all associated data. To confirm, type',
+        deleteConfirmBody:
+            'This permanently deletes your account, projects, floor plans, support questions and AI connections. Studio furniture and AI feedback stay, no longer linked to you. To confirm, type',
         deleteConfirmKeyword: 'DELETE',
         deleteConfirmPlaceholder: 'Type DELETE to confirm',
         deleteConfirmAction: 'Delete my account',
@@ -1635,6 +1646,7 @@ export const nl: typeof en = {
         forgotPassword: 'Wachtwoord vergeten?',
     },
     signup: {
+        privacy: 'Lees wat we met je gegevens doen:',
         title: 'Account aanmaken',
         subtitle: 'Vul je gegevens in om te beginnen.',
         name: 'Naam',
@@ -1711,6 +1723,14 @@ export const nl: typeof en = {
         loadError: 'Kon de plattegrond niet laden',
         updated: 'Deze plattegrond is aangepast: je ziet nu de nieuwste versie.',
         madeWith: 'Gemaakt met',
+    },
+    cookieConsent: {
+        title: 'Cookies op InterieurPlanner',
+        body: 'We bewaren wat de site nodig heeft om te werken, zoals je taal en of je bent ingelogd. Als je dat goed vindt, gebruiken we ook cookies van Google om te meten hoe bezoekers ons vinden. Onderaan de pagina kun je je keuze aanpassen.',
+        more: 'Privacy en cookies',
+        accept: 'Accepteren',
+        deny: 'Weigeren',
+        change: 'Cookiekeuze',
     },
     smallScreen: {
         title: 'De editor heeft een groter scherm nodig',
@@ -2077,9 +2097,11 @@ export const nl: typeof en = {
         saveChanges: 'Wijzigingen opslaan',
         dangerZone: 'Gevarenzone',
         deleteAccount: 'Account verwijderen',
-        deleteAccountDesc: 'Verwijder je account en al je gegevens permanent. Dit kan niet ongedaan worden gemaakt.',
+        deleteAccountDesc:
+            'Verwijder je account, projecten en plattegronden permanent. Meubels die je in de Studio maakte en feedback van je AI-assistent blijven bestaan, maar zijn niet meer aan jou gekoppeld. Dit kan niet ongedaan worden gemaakt.',
         deleteConfirmTitle: 'Account verwijderen?',
-        deleteConfirmBody: 'Dit verwijdert permanent je account en alle bijbehorende gegevens. Typ ter bevestiging',
+        deleteConfirmBody:
+            'Dit verwijdert permanent je account, projecten, plattegronden, hulpvragen en AI-koppelingen. Studio-meubels en AI-feedback blijven bestaan, maar niet meer aan jou gekoppeld. Typ ter bevestiging',
         deleteConfirmKeyword: 'VERWIJDER',
         deleteConfirmPlaceholder: 'Typ VERWIJDER ter bevestiging',
         deleteConfirmAction: 'Mijn account verwijderen',

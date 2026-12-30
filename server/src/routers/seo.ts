@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { GUIDE_PAGES } from '../../../shared/routes';
+import { GUIDE_PAGES, PRIVACY_PATHS } from '../../../shared/routes';
 import config from '../config';
 
 /** What search engines and other crawlers read first: /robots.txt and /sitemap.xml. Mounted at the root. */
@@ -44,7 +44,13 @@ const PRIVATE_PATHS = [
 ];
 
 /** The pages to be found by. */
-const SITEMAP_PATHS = ['/', '/en/', '/editor', ...GUIDE_PAGES.map((page) => page.path)];
+const SITEMAP_PATHS = [
+    '/',
+    '/en/',
+    '/editor',
+    ...GUIDE_PAGES.map((page) => page.path),
+    ...Object.values(PRIVACY_PATHS),
+];
 
 /** Both files need full addresses; empty without PUBLIC_URL, which only happens in development. */
 const siteUrl = () => config.get('publicUrl');

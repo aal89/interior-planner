@@ -25,6 +25,9 @@ export const GUIDE_PAGES = GUIDE_IDS.flatMap((id) =>
     })),
 );
 
+/** The privacy and cookie statement (client/src/i18n/privacy.ts), per language. */
+export const PRIVACY_PATHS = { 'nl-NL': '/privacy', 'en-US': '/en/privacy' } as const;
+
 /**
  * Every page of the client, as react-router patterns. The one list behind three things: the client's
  * page view telemetry, the server's allowlist for it, and which addresses the server answers with the app
@@ -60,6 +63,7 @@ export const PAGE_ROUTES: string[] = [
     '/view/:token',
     '/oauth/consent',
     ...GUIDE_PAGES.map((page) => page.path),
+    ...Object.values(PRIVACY_PATHS),
 ];
 
 const segmentsOf = (path: string) => path.split('/').filter(Boolean);

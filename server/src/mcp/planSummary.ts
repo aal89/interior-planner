@@ -28,7 +28,7 @@ import {
     stairwellSideNormal,
 } from '../../../shared/furniture';
 import { allRooms, isOutdoors, roomsAlong } from '../../../shared/rooms';
-import { compassOf, facingOf, furnitureLabel, nearestCompass, sideNormal } from './planEdits';
+import { compassOf, facingOf, itemLabel, nearestCompass, sideNormal } from './planEdits';
 import { stairEnds } from './stairEnds';
 
 // A plan described for an AI model: everything it needs to talk about the plan and edit it by id,
@@ -37,7 +37,7 @@ import { stairEnds } from './stairEnds';
 const r = (v: number) => Math.round(v * 10) / 10;
 const rp = (p: Point) => ({ x: r(p.x), y: r(p.y) });
 
-export { furnitureLabel };
+export { itemLabel };
 
 /** A railing in the terms of add_railing: its two ends, and how it is made. */
 const describeRailing = (f: FurnitureItem) => {
@@ -174,7 +174,7 @@ export const describePlan = (plan: FloorPlan) => {
             return {
                 id: f.id,
                 type: f.type,
-                name: f.spec?.name ?? furnitureLabel(f.type),
+                name: itemLabel(f),
                 x: r(f.x),
                 y: r(f.y),
                 width: r(f.width),

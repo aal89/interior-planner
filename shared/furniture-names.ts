@@ -65,6 +65,9 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         veranda: 'Veranda',
         canopy: 'Canopy',
         pergola: 'Pergola',
+        heatPump: 'Heat pump (indoor unit)',
+        boiler: 'Boiler / hot water tank',
+        ventilationUnit: 'Heat recovery ventilation unit',
         stairwell: 'Stairwell opening',
         roundStairwell: 'Round stairwell opening',
         railing: 'Railing',
@@ -131,9 +134,20 @@ export const FURNITURE_NAMES: Record<'en' | 'nl', Names> = {
         veranda: 'Veranda',
         canopy: 'Overkapping',
         pergola: 'Pergola',
+        heatPump: 'Warmtepomp (binnenunit)',
+        boiler: 'Boiler / warmwatervat',
+        ventilationUnit: 'WTW-unit (ventilatie)',
         stairwell: 'Trapgat',
         roundStairwell: 'Rond trapgat',
         railing: 'Balustrade',
         glassRailing: 'Glazen balustrade',
     },
+};
+
+/** Other words people search a piece by, in either language, next to its names. */
+export const FURNITURE_SEARCH_WORDS: Names = {
+    heatPump: 'heatpump hybrid technical installation hybride technische installatie',
+    boiler: 'water heater cylinder buffer tank boilervat buffervat technical installation technische installatie',
+    ventilationUnit:
+        'hrv mvhr wtw warmteterugwinning ventilatie-unit ventilatiebox mechanische ventilatie technical installation technische installatie',
 };

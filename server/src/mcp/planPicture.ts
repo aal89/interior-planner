@@ -54,7 +54,7 @@ import { finishBands } from '../../../shared/wall-finish';
 import { darken, type Pt, Raster, type RGB, rgb } from './modelPreview';
 import { floorColours, roomPixels } from './floorPixels';
 import { freehand, Mask, noise, PENCIL } from './pictureStyles';
-import { furnitureLabel } from './planSummary';
+import { itemLabel } from './planSummary';
 
 // A plan seen from above, for the AI assistant that drew it to look at its own work: floors, walls with
 // their doors (leaf and dashed swing) and windows (blue), stairs, and every piece of furniture in its
@@ -363,7 +363,7 @@ export const planPicture = (
                 if (front) lines?.stroke(corners[2]!, corners[3]!, sketch.thickness + 1.5);
             }
             const key = String(n);
-            legend[key] = { id: f.id, what: furnitureLabel(f.type) };
+            legend[key] = { id: f.id, what: itemLabel(f) };
             // A rug lies under other furniture: its number goes towards a corner, clear of what stands on it.
             const [cx, cy] = px({ x: f.x, y: f.y });
             const at: Pt = entry.flat ? [cx + (corners[0]![0] - cx) * 0.7, cy + (corners[0]![1] - cy) * 0.7] : [cx, cy];
@@ -406,7 +406,7 @@ export const planPicture = (
                 rgb(f.color ?? CANOPY_MATERIAL_LOOK[well.railing.material].color),
             );
         const key = String(n);
-        legend[key] = { id: f.id, what: furnitureLabel(f.type) };
+        legend[key] = { id: f.id, what: itemLabel(f) };
         labels.push({ key, at: px(f) });
     }
     const rugs = items.filter((i) => i.entry.flat && !isStairwell(i.f) && !isOverhead(i.f));
@@ -557,7 +557,7 @@ export const planPicture = (
         const at = `overhead, from ${Math.round(canopy.length > 0 ? under : furnitureSpan(f).bottom)} cm up`;
         legend[key] = {
             id: f.id,
-            what: `${furnitureLabel(f.type)} (${at}${overhead === 'hidden' ? ', not drawn' : ''})`,
+            what: `${itemLabel(f)} (${at}${overhead === 'hidden' ? ', not drawn' : ''})`,
         };
         if (overhead === 'hidden') continue;
         const outline = furnitureOutline(f).map(px);

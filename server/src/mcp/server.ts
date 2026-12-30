@@ -35,7 +35,7 @@ import {
     PART_MATERIALS,
     SHAPE_BODY_COLOR,
 } from '../../../shared/furniture-models';
-import { FURNITURE_NAMES } from '../../../shared/furniture-names';
+import { FURNITURE_NAMES, FURNITURE_SEARCH_WORDS } from '../../../shared/furniture-names';
 import { FINISH_DESCRIPTIONS, FINISHES } from '../../../shared/materials';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -975,7 +975,7 @@ export const buildMcpServer = (userId: string, clientId: string | null = null, i
                           width: c.width,
                           depth: c.depth,
                           stands_against_wall: c.againstWall,
-                          text: `${c.type} ${FURNITURE_NAMES.en[c.type]} ${FURNITURE_NAMES.nl[c.type]} ${c.shape}`,
+                          text: `${c.type} ${FURNITURE_NAMES.en[c.type]} ${FURNITURE_NAMES.nl[c.type]} ${c.shape} ${FURNITURE_SEARCH_WORDS[c.type] ?? ''}`,
                       }))),
                 ...(source === 'catalogue'
                     ? []

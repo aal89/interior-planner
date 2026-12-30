@@ -40,6 +40,7 @@ export const FURNITURE_CATEGORIES = [
     'rugs',
     'decor',
     'outdoor',
+    'technical',
     'stairs',
 ] as const;
 export type FurnitureCategory = (typeof FURNITURE_CATEGORIES)[number];
@@ -65,6 +66,9 @@ export type FurnitureShape =
     | 'fridge'
     | 'appliance'
     | 'washer'
+    | 'heatPump'
+    | 'boiler'
+    | 'ventilationUnit'
     | 'bed'
     | 'wardrobe'
     | 'toilet'
@@ -151,6 +155,9 @@ export const SHAPE_DESCRIPTIONS: Record<FurnitureShape, string> = {
     fridge: 'a fridge or freezer',
     appliance: 'a built-in appliance such as a dishwasher or oven',
     washer: 'a washing machine or dryer',
+    heatPump: 'the indoor unit of a heat pump: a tall, closed technical cabinet with a display',
+    boiler: 'a boiler or hot water tank: an upright round cylinder',
+    ventilationUnit: 'a (heat recovery) ventilation unit: a box with round air ducts on top',
     bed: 'a bed',
     wardrobe: 'a wardrobe or closet',
     toilet: 'a toilet',
@@ -203,6 +210,9 @@ export const SHAPE_HEIGHT: Record<FurnitureShape, number> = {
     fridge: 190,
     appliance: 85,
     washer: 85,
+    heatPump: 185,
+    boiler: 150,
+    ventilationUnit: 95,
     bed: 55,
     wardrobe: 220,
     toilet: 75,
@@ -330,7 +340,16 @@ export const canopyPostItems = (item: FurnitureItem): FurnitureItem[] => {
 };
 
 /** Shapes that are round (or oval) seen from above. */
-const ROUND_SHAPES: FurnitureShape[] = ['roundTable', 'ovalTable', 'roundRug', 'stool', 'plant', 'lamp', 'basket'];
+const ROUND_SHAPES: FurnitureShape[] = [
+    'roundTable',
+    'ovalTable',
+    'roundRug',
+    'stool',
+    'plant',
+    'lamp',
+    'basket',
+    'boiler',
+];
 
 /** An item's outline seen from above, for drawing only that: an ellipse for round things, else its rectangle. */
 export const furnitureOutline = (item: FurnitureItem): Point[] => {
@@ -429,6 +448,10 @@ export const CATALOG: CatalogItem[] = [
         height: 240,
         canopy: { roof: 'slats', slope: 0, freestanding: true, frame: 'oak', roofing: 'oak' },
     },
+
+    item('heatPump', 'technical', 'heatPump', 60, 65, true),
+    item('boiler', 'technical', 'boiler', 60, 60, true),
+    item('ventilationUnit', 'technical', 'ventilationUnit', 75, 55, true),
 
     { ...item('stairwell', 'stairs', 'stairwell', 220, 100), flat: true, stairwell: DEFAULT_STAIRWELL },
     {

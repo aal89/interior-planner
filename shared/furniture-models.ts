@@ -469,6 +469,35 @@ const washer = (w: number, d: number, h: number): ModelPart[] => {
     ];
 };
 
+/** The indoor unit of a heat pump: a tall closed cabinet, a seam across it and a display. */
+const heatPump = (w: number, d: number, h: number): ModelPart[] => [
+    slab(-w / 2 + 2, w / 2 - 2, -d / 2 + 2, d / 2 - 3, 0, 4, 'dark'),
+    slab(-w / 2, w / 2, -d / 2, d / 2 - 1, 4, h, 'body'),
+    slab(-w / 2 + 1, w / 2 - 1, d / 2 - 1, d / 2 - 0.6, h * 0.62, h * 0.62 + 1, 'dark'),
+    slab(-w * 0.18, w * 0.18, d / 2 - 1, d / 2, h * 0.8, h * 0.8 + 9, 'dark'),
+];
+
+/** A hot water tank: an upright cylinder with its pipes on top and a thermostat on the front. */
+const boiler = (w: number, d: number, h: number): ModelPart[] => [
+    post(0, 0, 0, w * 0.86, d * 0.86, 4, 'dark'),
+    post(0, 0, 4, w, d, h - 12, 'body'),
+    post(-w * 0.2, 0, h - 8, 4, 4, 8, 'metal'),
+    post(w * 0.2, 0, h - 8, 4, 4, 8, 'metal'),
+    { ...part('cylinder', 0, d / 2 - 0.5, h * 0.45, 9, 2, 9, 'dark'), axis: 'y' },
+];
+
+/** A ventilation unit: a box with four round air ducts on top and a display. */
+const ventilationUnit = (w: number, d: number, h: number): ModelPart[] => {
+    const duct = Math.min(w * 0.21, d * 0.4, 18);
+    const top = h - Math.min(12, h * 0.15);
+    return [
+        slab(-w / 2, w / 2, -d / 2, d / 2 - 1, 0, top, 'body'),
+        slab(-w / 2 + 1, w / 2 - 1, d / 2 - 1, d / 2 - 0.6, top * 0.7, top * 0.7 + 1, 'dark'),
+        slab(-w * 0.12, w * 0.12, d / 2 - 1, d / 2, top * 0.82, top * 0.82 + 5, 'dark'),
+        ...[-0.36, -0.12, 0.12, 0.36].map((x) => post(x * w, 0, top, duct, duct, h - top, 'metal')),
+    ];
+};
+
 /** A bed: a frame on short legs, a mattress, pillows, a duvet and a headboard. */
 const bed = (w: number, d: number, h: number): ModelPart[] => {
     const hw = w / 2;
@@ -733,6 +762,12 @@ export const shapeModel = (shape: FurnitureShape, w: number, d: number, h: numbe
             return appliance(w, d, h);
         case 'washer':
             return washer(w, d, h);
+        case 'heatPump':
+            return heatPump(w, d, h);
+        case 'boiler':
+            return boiler(w, d, h);
+        case 'ventilationUnit':
+            return ventilationUnit(w, d, h);
         case 'bed':
             return bed(w, d, h);
         case 'toilet':
@@ -804,6 +839,9 @@ export const SHAPE_BODY_COLOR: Record<FurnitureShape, string> = {
     fridge: WHITE_GOODS,
     appliance: WHITE_GOODS,
     washer: WHITE_GOODS,
+    heatPump: WHITE_GOODS,
+    boiler: WHITE_GOODS,
+    ventilationUnit: WHITE_GOODS,
     toilet: SANITARY,
     basin: SANITARY,
     bathtub: SANITARY,

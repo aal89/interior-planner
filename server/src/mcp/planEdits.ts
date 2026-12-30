@@ -654,8 +654,10 @@ export type Operation = z.infer<typeof operationSchema>;
 const round = (v: number) => Math.round(v * 10) / 10;
 
 /** The furniture's name: a Studio piece's own, else the catalogue's English one. */
-export const furnitureLabel = (type: string) => catalogItem(type).name ?? FURNITURE_NAMES.en[type] ?? type;
-const where = (f: FurnitureItem) => `${f.id} (${furnitureLabel(f.type)} at ${round(f.x)}, ${round(f.y)})`;
+const furnitureLabel = (type: string) => catalogItem(type).name ?? FURNITURE_NAMES.en[type] ?? type;
+/** What a placed item is called: the name the user gave it, else its type's. */
+export const itemLabel = (f: FurnitureItem) => f.spec?.name?.trim() || furnitureLabel(f.type);
+const where = (f: FurnitureItem) => `${f.id} (${itemLabel(f)} at ${round(f.x)}, ${round(f.y)})`;
 const roundPoint = (p: Point): Point => ({ x: round(p.x), y: round(p.y) });
 
 const wallById = (plan: FloorPlan, id: string): Wall => {

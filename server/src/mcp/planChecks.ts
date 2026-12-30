@@ -22,7 +22,7 @@ import {
     isStairwell,
     stairwellRailItems,
 } from '../../../shared/furniture';
-import { furnitureLabel } from './planSummary';
+import { itemLabel } from './planSummary';
 
 // Things a plan drawn from above hides, worth telling the AI assistant that drew it: a window whose
 // sill is below the furniture standing in front of it (a floor-to-ceiling window behind a kitchen
@@ -43,7 +43,7 @@ const pointOn = (w: Wall, t: number, off: number): Point => {
     return add(add(w.a, scale(d, t)), scale(n, off));
 };
 
-const name = (f: FurnitureItem) => `${f.id} (${furnitureLabel(f.type)})`;
+const name = (f: FurnitureItem) => `${f.id} (${itemLabel(f)})`;
 
 /** Windows with furniture in front that stands higher than their sill. */
 const windowChecks = (plan: FloorPlan, items: FurnitureItem[]): string[] => {

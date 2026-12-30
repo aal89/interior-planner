@@ -18,6 +18,7 @@ import {
     studioCatalog,
 } from '@shared/furniture';
 import { cn } from '@/lib/utils';
+import { FURNITURE_SEARCH_WORDS } from '@shared/furniture-names';
 
 /** The item's name in the current language (Studio pieces have their own); unknown types show their id. */
 export const furnitureName = (t: typeof en, type: string) =>
@@ -46,7 +47,8 @@ export const FurnitureLibrary = ({
     const q = query.trim().toLowerCase();
     const studio = studioCatalog();
     const found = (c: CatalogItem) =>
-        !q || furnitureName(t, c.type).toLowerCase().includes(q) || c.type.toLowerCase().includes(q);
+        !q ||
+        `${furnitureName(t, c.type)}\n${c.type}\n${FURNITURE_SEARCH_WORDS[c.type] ?? ''}`.toLowerCase().includes(q);
     // Studio pieces get their own group on top; picking a category shows them in it with the rest.
     const groups = [
         ...(category === null || category === 'studio'

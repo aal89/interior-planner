@@ -605,6 +605,46 @@ export const FurnitureSymbol = ({
                     <Circle r={m * 0.2} className={line} />
                 </>
             );
+        case 'heatPump':
+            // A closed cabinet with its display at the front, and a fan to tell it from other cabinets.
+            return (
+                <>
+                    <Rect x={-hw} y={-hd} w={w} h={d} r={2} />
+                    <Line x1={-hw} y1={hd - 4} x2={hw} y2={hd - 4} />
+                    <g transform="translate(0 -2)">
+                        <Circle r={m * 0.3} className={line} />
+                        {[0, 60, 120].map((a) => {
+                            const r = (a * Math.PI) / 180;
+                            const x = Math.cos(r) * m * 0.3;
+                            const y = Math.sin(r) * m * 0.3;
+                            return <Line key={a} x1={-x} y1={-y} x2={x} y2={y} />;
+                        })}
+                    </g>
+                </>
+            );
+        case 'boiler':
+            // A round tank with its two pipes.
+            return (
+                <>
+                    <ellipse rx={hw} ry={hd} className={body} />
+                    <ellipse rx={hw * 0.86} ry={hd * 0.86} className={line} />
+                    <Circle cx={-hw * 0.4} r={m * 0.06} className={line} />
+                    <Circle cx={hw * 0.4} r={m * 0.06} className={line} />
+                </>
+            );
+        case 'ventilationUnit': {
+            // A box with its four air ducts.
+            const r = Math.min(w * 0.21, d * 0.4, 18) / 2;
+            return (
+                <>
+                    <Rect x={-hw} y={-hd} w={w} h={d} r={2} />
+                    <Line x1={-hw} y1={hd - 4} x2={hw} y2={hd - 4} />
+                    {[-0.36, -0.12, 0.12, 0.36].map((x) => (
+                        <Circle key={x} cx={x * w} r={r} className={line} />
+                    ))}
+                </>
+            );
+        }
         case 'bed':
             return <Bed w={w} d={d} detail={detail} />;
         case 'toilet': {

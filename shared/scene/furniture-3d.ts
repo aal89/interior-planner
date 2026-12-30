@@ -22,6 +22,7 @@ const WALNUT = mat('walnut', '#6b4a33', 0.5);
 const METAL = mat('metal', '#b9bdc2', 0.35, { metalness: 0.9 });
 const CHROME = mat('chrome', '#e9ebee', 0.12, { metalness: 1 });
 const BRASS = mat('brass', '#c9a66b', 0.3, { metalness: 1 });
+const COPPER = mat('copper', '#b87345', 0.3, { metalness: 1 });
 const DARK = mat('dark', '#2e2d2b', 0.6);
 const BLACK = mat('black', '#151515', 0.5);
 const BLACK_GLASS = mat('blackglass', '#141516', 0.06);
@@ -57,6 +58,9 @@ export const BODY_ROUGHNESS: Partial<Record<FurnitureShape, number>> = {
     fridge: 0.3,
     appliance: 0.3,
     washer: 0.3,
+    heatPump: 0.35,
+    boiler: 0.4,
+    ventilationUnit: 0.4,
     toilet: 0.1,
     basin: 0.1,
     bathtub: 0.1,
@@ -1214,6 +1218,65 @@ const washer = (k: Kit, w: number, d: number, h: number, dryer: boolean) => {
     k.box(CHROME, r * 0.8, r * 0.8 + 3, hd + 1.5, hd + 3.6, zc - 4, zc + 4, 0.8);
 };
 
+// ---------- technical installations ----------
+
+/** The indoor unit of a heat pump: a tall cabinet in two panels, with a display. */
+const heatPump = (k: Kit, w: number, d: number, h: number) => {
+    const hw = w / 2;
+    const hd = d / 2;
+    const split = h * 0.62;
+    plinth(k, w, d, 4, 3);
+    k.box(BODY, -hw, hw, -hd, hd - 2, 4, h, 1);
+    front(k, -hw, hw, 4, split, hd - 1.8, BODY, { r: 0.8 });
+    front(k, -hw, hw, split, h, hd - 1.8, BODY, { r: 0.8 });
+    const zc = split + (h - split) * 0.55;
+    k.box(BLACK_GLASS, -w * 0.18, w * 0.18, hd - 0.5, hd, zc - 5, zc + 5, 0.4);
+    dial(k, w * 0.18 + 5, hd - 0.3, zc, 1.8, 0.8, METAL);
+};
+
+/** A hot water tank: a round insulated cylinder, its pipes on top and a thermostat on the front. */
+const boiler = (k: Kit, w: number, d: number, h: number) => {
+    const hw = w / 2;
+    const hd = d / 2;
+    const top = h - 9;
+    k.lathe(DARK, 0, 0, hw, hd, [
+        [4, 0],
+        [4, 4],
+    ]);
+    k.lathe(BODY, 0, 0, hw, hd, [
+        [2, 4],
+        [0, 6],
+        [0, top - 4],
+        [1.2, top - 1.2],
+        [4, top],
+    ]);
+    for (const sx of [-1, 1]) {
+        k.cyl(METAL, sx * hw * 0.4, 0, top - 0.2, top + 2, 3);
+        k.cyl(COPPER, sx * hw * 0.4, 0, top + 2, h, 1.4);
+    }
+    k.box(PANEL, -7, 7, hd - 3, hd + 0.4, h * 0.45 - 9, h * 0.45 + 9, 0.8);
+    dial(k, 0, hd + 0.3, h * 0.45 - 3, 2.6, 0.5, DARK);
+    k.box(BLACK_GLASS, -4, 4, hd + 0.3, hd + 0.6, h * 0.45 + 2, h * 0.45 + 6, 0.1);
+};
+
+/** A ventilation unit: a box with a service panel and a display, four air ducts on top. */
+const ventilationUnit = (k: Kit, w: number, d: number, h: number) => {
+    const hw = w / 2;
+    const hd = d / 2;
+    const top = h - Math.min(12, h * 0.15);
+    const split = top * 0.72;
+    const r = Math.min(w * 0.21, d * 0.4, 18) / 2;
+    k.box(BODY, -hw, hw, -hd, hd - 2, 0, top, 1);
+    front(k, -hw, hw, 0, split, hd - 1.8, BODY, { r: 0.8 });
+    front(k, -hw, hw, split, top, hd - 1.8, PANEL, { r: 0.8 });
+    const zc = (split + top) / 2;
+    k.box(BLACK_GLASS, -w * 0.1, w * 0.1, hd - 0.5, hd, zc - 3, zc + 3, 0.3);
+    for (const x of [-0.36, -0.12, 0.12, 0.36]) {
+        k.cyl(DARK, x * w, 0, top - 0.2, top + 1.5, r + 0.8);
+        k.cyl(METAL, x * w, 0, top + 1.5, h, r);
+    }
+};
+
 // ---------- decor ----------
 
 const piano = (k: Kit, w: number, d: number, h: number) => {
@@ -1498,6 +1561,15 @@ export const buildFurnitureModel = (k: Kit, shape: FurnitureShape, type: string,
             return true;
         case 'washer':
             washer(k, w, d, h, type === 'dryer');
+            return true;
+        case 'heatPump':
+            heatPump(k, w, d, h);
+            return true;
+        case 'boiler':
+            boiler(k, w, d, h);
+            return true;
+        case 'ventilationUnit':
+            ventilationUnit(k, w, d, h);
             return true;
         case 'piano':
             piano(k, w, d, h);

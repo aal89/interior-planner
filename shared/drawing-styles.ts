@@ -92,8 +92,9 @@ export type ShadowStyle = {
     walls: boolean;
 };
 
+/** On by default: a plan nobody styled yet gets shadows and sunlight, for depth. */
 export const DEFAULT_SHADOW: ShadowStyle = {
-    enabled: false,
+    enabled: true,
     strength: 0.25,
     softness: 8,
     distance: 10,
@@ -133,7 +134,7 @@ export type SunStyle = {
 };
 
 export const DEFAULT_SUN: SunStyle = {
-    enabled: false,
+    enabled: true,
     direction: 45,
     height: 35,
     strength: 0.45,

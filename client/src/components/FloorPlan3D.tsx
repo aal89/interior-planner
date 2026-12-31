@@ -33,6 +33,8 @@ import { EYE_HEIGHT, walkColliders, walkStart } from '@shared/scene/walk';
 /** An empty plan still gets a floor to look at, this big (cm). */
 const EMPTY_BOUNDS = { min: { x: -300, y: -300 }, max: { x: 300, y: 300 } };
 const FOV = 40;
+/** The light on a single piece of furniture: the default side, at the height without plan sunlight. */
+const PREVIEW_SUN: SunStyle = { ...DEFAULT_SUN, enabled: false };
 
 type Bounds = { min: Point; max: Point };
 /** Where the camera was last asked to go, with the plan's extent at that moment (each request a new object). */
@@ -748,7 +750,7 @@ export const FurniturePreview3D = ({ entry, className }: { entry: CatalogItem; c
                 gl={{ antialias: true, alpha: true }}
             >
                 <Environment />
-                <PlanModel plan={plan} bounds={bounds} cut={null} sun={DEFAULT_SUN} rotation={0} entryOf={entryOf} />
+                <PlanModel plan={plan} bounds={bounds} cut={null} sun={PREVIEW_SUN} rotation={0} entryOf={entryOf} />
                 <Controls spin={false} />
                 <CameraRig
                     rotation={0}

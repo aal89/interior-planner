@@ -249,7 +249,7 @@ const drawPicture = async (plan: FloorPlan, view: SceneView, light?: { sun: SunS
         // The sun as the 3D view has it: from the side of the plan's sunlight, at its height or else 50°.
         const centre = new THREE.Vector3((bounds.min.x + bounds.max.x) / 200, 0, (bounds.min.y + bounds.max.y) / 200);
         const radius = Math.max(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y) / 200 + FLOOR_MARGIN / 100;
-        const { sun, rotation } = light ?? { sun: DEFAULT_SUN, rotation: 0 };
+        const { sun, rotation } = light ?? { sun: { ...DEFAULT_SUN, enabled: false }, rotation: 0 };
         const travels = ((sun.direction - rotation * 90) * Math.PI) / 180;
         const high = ((sun.enabled ? sun.height : 50) * Math.PI) / 180;
         const towardsSun = new THREE.Vector3(

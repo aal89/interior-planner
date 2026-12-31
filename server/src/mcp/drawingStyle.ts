@@ -218,11 +218,12 @@ export const applyDrawingStyle = (stored: string | null, input: DrawingStyleInpu
 
     if (input.preset) {
         const preset: { [K in keyof Styles]?: Partial<Styles[K]> } = DRAWING_PRESETS[input.preset].styles;
+        // Only what the preset names is on, whatever a new plan starts with.
         styles = {
-            sketch: { ...DEFAULT_SKETCH, ...preset.sketch },
-            shadow: { ...DEFAULT_SHADOW, direction: styles.shadow.direction, ...preset.shadow },
-            sun: { ...DEFAULT_SUN, direction: styles.sun.direction, ...preset.sun },
-            marker: { ...DEFAULT_MARKER, ...preset.marker },
+            sketch: { ...DEFAULT_SKETCH, enabled: false, ...preset.sketch },
+            shadow: { ...DEFAULT_SHADOW, enabled: false, direction: styles.shadow.direction, ...preset.shadow },
+            sun: { ...DEFAULT_SUN, enabled: false, direction: styles.sun.direction, ...preset.sun },
+            marker: { ...DEFAULT_MARKER, enabled: false, ...preset.marker },
         };
     }
 
